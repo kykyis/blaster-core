@@ -1,6 +1,7 @@
 package io.blaster.core;
 
 import io.blaster.api.Action;
+import io.blaster.api.Chain;
 import io.blaster.api.Failure;
 import io.blaster.api.Iteration;
 import io.blaster.api.Scenario;
@@ -28,6 +29,19 @@ final class IterationExecutor {
         if (iteration == null) {
             return new IterationResult(new Failure("INVALID_ITERATION", BUILD_ITERATION, null));
         }
-        return new IterationResult(actions.execute((Action<?>) iteration, user).failure());
+        return switch (iteration) {
+            case Action<?> action -> new IterationResult(actions.execute(action, user).failure());
+            case Chain<?> chain -> executeChain(chain, user);
+        };
+    }
+
+    private IterationResult executeChain(Chain<?> chain, UserContext user) {
+        for (var action : chain.steps()) {
+            var outcome = actions.execute(action, user);
+            if (outcome.failure() != null) {
+                return new IterationResult(outcome.failure());
+            }
+        }
+        return new IterationResult(null);
     }
 }
