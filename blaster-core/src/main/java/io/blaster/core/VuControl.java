@@ -11,6 +11,7 @@ final class VuControl {
     private String cancellation;
     private DeadlineTimer.Ticket timer;
     private Thread owner;
+    private InterruptDelivery pendingSignal;
     private boolean cleaning;
 
     VuControl(Object lock) {
@@ -39,16 +40,22 @@ final class VuControl {
     }
 
     void cancelAndSignal(String reason) {
-        Thread thread;
+        InterruptDelivery signal = reserveSignal(reason);
+        if (signal != null) {
+            Thread.startVirtualThread(signal::deliver);
+        }
+    }
+
+    InterruptDelivery reserveSignal(String reason) {
         synchronized (lock) {
             if (cleaning || cancellation != null) {
-                return;
+                return null;
             }
             chooseCancellation(reason);
-            thread = owner;
-        }
-        if (thread != null && thread.isAlive()) {
-            Thread.startVirtualThread(thread::interrupt);
+            if (owner != null && owner.isAlive()) {
+                pendingSignal = new InterruptDelivery(owner);
+            }
+            return pendingSignal;
         }
     }
 
@@ -78,14 +85,20 @@ final class VuControl {
     }
 
     String enterCleanup() {
+        InterruptDelivery signal;
+        String reason;
         synchronized (lock) {
-            String reason = currentCancellation();
+            reason = currentCancellation();
             cleaning = true;
             if (timer != null) {
                 timer.cancel();
             }
-            return reason;
+            signal = pendingSignal;
         }
+        if (signal != null) {
+            signal.await();
+        }
+        return reason;
     }
 
     private boolean deadlineReached() {

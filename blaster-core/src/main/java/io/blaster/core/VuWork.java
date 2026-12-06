@@ -85,8 +85,15 @@ final class VuWork {
                 var cancelled = new Failure(cancellation, previous == null ? phase : previous.phase(), cause);
                 result = new VuResult(VuResult.Status.CANCELLED, cancelled, result.iterations());
             }
-            scope.close(result, cleanup, error -> {});
-            user.vars().local().clear();
+            boolean interrupted = Thread.interrupted();
+            try {
+                scope.close(result, cleanup, error -> {});
+                user.vars().local().clear();
+            } finally {
+                if (interrupted || cleanup.interrupted()) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
         if (fatal != null) {
             for (var failure : cleanup.all()) {
