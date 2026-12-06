@@ -1,0 +1,46 @@
+package io.blaster.core;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RunnerPreparationTest {
+    @Test
+    void rollsBackPartialPreparationInReverseOrder() throws Exception {
+        var order = new ArrayList<String>();
+        var external = new ResourceScope();
+        external.register(() -> order.add("external close"));
+        var first = new ScenarioPlan("first", user -> fail("User must not start"),
+                hooks("first", order), Lifecycle.none());
+        var second = new ScenarioPlan("second", user -> fail("User must not start"),
+                new Lifecycle<>(scope -> {
+                    scope.registerResource(() -> order.add("second close"));
+                    throw new IOException("Second setup failed");
+                }, (scope, result) -> order.add("second teardown")), Lifecycle.none());
+
+        var handle = new Runner().start(new RunPlan(List.of(first, second), hooks("run", order)), external);
+        var result = handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertEquals(RunOutcome.Status.FAILED, result.status());
+        assertEquals(RunOutcome.Window.NOT_STARTED, result.window());
+        assertEquals("Second setup failed", result.failure().cause().getMessage());
+        assertEquals(List.of("second close", "first teardown", "first close",
+                "run teardown", "run close", "external close"), order);
+        handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void validatesDuplicateScenarioIds() {
+        var scenario = new ScenarioPlan("orders", user -> fail());
+        assertThrows(IllegalArgumentException.class, () -> new RunPlan(List.of(scenario, scenario)));
+    }
+
+    private static Lifecycle<ScopeContext, ScopeResult> hooks(String name, List<String> order) {
+        return new Lifecycle<>(scope -> scope.registerResource(() -> order.add(name + " close")),
+                (scope, result) -> order.add(name + " teardown"));
+    }
+}
