@@ -14,7 +14,7 @@ class NettyGetTest {
     void sendsOneGetAndLeavesTheEventLoopFreeWhileWaitingForTheBody() throws Exception {
         try (var transport = new NettyHttpTransport(); var server = Loopback.listen()) {
             server.setSoTimeout(5000);
-            var result = transport.exchange(HttpRequestSpec.get(Loopback.uri(server, "/path?q=1")).build(), ExchangeContext.unbounded()).result();
+            var result = transport.exchange(HttpRequestSpec.get(Loopback.uri(server, "/path?q=1")).header("Connection", "close").build(), ExchangeContext.unbounded()).result();
             try (var socket = server.accept()) {
                 socket.setSoTimeout(5000);
                 assertEquals("GET /path?q=1 HTTP/1.1", Loopback.request(socket).getFirst());

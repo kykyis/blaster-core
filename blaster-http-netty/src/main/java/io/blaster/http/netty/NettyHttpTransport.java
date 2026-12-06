@@ -1,12 +1,15 @@
 package io.blaster.http.netty;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.Origin;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
@@ -21,6 +24,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     private final Duration connectTimeout;
     private final Duration exchangeTimeout;
     private final Set<HttpExchange> active = new HashSet<>();
+    private final Map<Origin, OriginPool> pools = new HashMap<>();
     private boolean closed;
 
     public NettyHttpTransport() {
@@ -57,7 +61,8 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
                         TransportFailure.Phase.ACQUIRE, null);
                 return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {});
             }
-            operation = new HttpExchange(nextLoop(), request, context, lookup, connector, connectTimeout, exchangeTimeout);
+            var pool = pools.computeIfAbsent(request.origin(), origin -> new OriginPool(nextLoop()));
+            operation = new HttpExchange(pool, request, context, lookup, connector, connectTimeout, exchangeTimeout);
             active.add(operation);
         }
         var handle = operation.handle();
@@ -73,11 +78,17 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     @Override
     public void close() {
         List<HttpExchange> snapshot;
+        List<OriginPool> poolSnapshot;
         synchronized (active) {
+            if (closed) {
+                return;
+            }
             closed = true;
             snapshot = List.copyOf(active);
+            poolSnapshot = List.copyOf(pools.values());
         }
         snapshot.forEach(HttpExchange::shutdown);
+        poolSnapshot.forEach(OriginPool::close);
         resources.close();
     }
 }

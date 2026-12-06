@@ -39,6 +39,7 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
     private boolean informational;
     private boolean bodyless;
     private boolean closeDelimited;
+    private boolean keepAlive;
 
     static HttpClientCodec codec() {
         var config = new HttpDecoderConfig().setMaxInitialLineLength(4096)
@@ -92,6 +93,7 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
                 return;
             }
             closeDelimited = !bodyless && encodings.isEmpty() && declared == -1;
+            keepAlive = !closeDelimited && HttpUtil.isKeepAlive(response);
             var grouped = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
             for (var header : response.headers()) {
                 grouped.computeIfAbsent(header.getKey(), key -> new ArrayList<>()).add(header.getValue());
@@ -132,6 +134,10 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
                 }
             }
         }
+    }
+
+    boolean keepAlive() {
+        return keepAlive;
     }
 
     boolean closeDelimited() {

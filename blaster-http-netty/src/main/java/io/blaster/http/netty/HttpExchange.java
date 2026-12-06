@@ -17,6 +17,7 @@ import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ConnectTimeoutException;
 import io.netty.channel.EventLoop;
 import io.netty.channel.socket.SocketChannel;
+import io.netty.handler.codec.http.HttpUtil;
 import io.netty.util.NetUtil;
 import io.netty.util.ReferenceCountUtil;
 import io.netty.util.concurrent.Future;
@@ -25,6 +26,7 @@ import static io.blaster.http.transport.TransportFailure.Reason.*;
 
 final class HttpExchange {
     private final EventLoop loop;
+    private final OriginPool pool;
     private final HttpRequestSpec request;
     private final ExchangeContext context;
     private final AddressLookup lookup;
@@ -38,11 +40,14 @@ final class HttpExchange {
     private ScheduledFuture<?> deadlineTimer;
     private Future<InetSocketAddress> resolving;
     private Channel channel;
+    private ResponseReader reader;
+    private boolean requestKeepAlive;
     private boolean finished;
 
-    HttpExchange(EventLoop loop, HttpRequestSpec request, ExchangeContext context,
+    HttpExchange(OriginPool pool, HttpRequestSpec request, ExchangeContext context,
                  AddressLookup lookup, ChannelConnector connector, Duration connectTimeout, Duration exchangeTimeout) {
-        this.loop = loop;
+        this.pool = pool;
+        this.loop = pool.loop();
         this.request = request;
         this.context = context;
         this.lookup = lookup;
@@ -67,29 +72,41 @@ final class HttpExchange {
                 return;
             }
             deadlineTimer = loop.schedule(() -> fail(TIMEOUT, null), Math.max(0, deadline - now()), TimeUnit.NANOSECONDS);
-            var origin = request.origin();
-            var ip = NetUtil.createInetAddressFromIpAddressString(origin.host());
-            if (ip != null) {
-                connect(new InetSocketAddress(ip, origin.port()));
-            } else {
-                phase = TransportFailure.Phase.DNS;
-                try {
-                    resolving = lookup.resolve(loop, origin);
-                    resolving.addListener(future -> onLoop(() -> {
-                        if (finished) {
-                            return;
-                        }
-                        if (future.isSuccess()) {
-                            connect(resolving.getNow());
-                        } else {
-                            fail(DNS_FAILED, future.cause());
-                        }
-                    }));
-                } catch (RuntimeException cause) {
-                    fail(DNS_FAILED, cause);
-                }
-            }
+            pool.acquire(this);
         });
+    }
+
+    void openConnection() {
+        if (!mayProceed()) {
+            return;
+        }
+        var origin = request.origin();
+        var ip = NetUtil.createInetAddressFromIpAddressString(origin.host());
+        if (ip != null) {
+            connect(new InetSocketAddress(ip, origin.port()));
+        } else {
+            phase = TransportFailure.Phase.DNS;
+            try {
+                resolving = lookup.resolve(loop, origin);
+                resolving.addListener(future -> onLoop(() -> {
+                    if (finished) {
+                        return;
+                    }
+                    if (future.isSuccess()) {
+                        connect(resolving.getNow());
+                    } else {
+                        fail(DNS_FAILED, future.cause());
+                    }
+                }));
+            } catch (RuntimeException cause) {
+                fail(DNS_FAILED, cause);
+            }
+        }
+    }
+
+    void borrow(Channel borrowed) {
+        channel = borrowed;
+        write(true);
     }
 
     private void connect(InetSocketAddress address) {
@@ -100,16 +117,17 @@ final class HttpExchange {
         long budget = Math.min(connectTimeoutNanos, Math.max(1, deadline - now()));
         long separateDeadline = now() + budget;
         long millis = TimeUnit.NANOSECONDS.toMillis(budget - 1) + 1;
-        var reader = new ResponseReader();
         connectTimer = loop.schedule(() -> fail(CONNECT_TIMEOUT, null), budget, TimeUnit.NANOSECONDS);
         try {
             var connect = connector.connect(loop, address, new ChannelInitializer<SocketChannel>() {
                 @Override
                 protected void initChannel(SocketChannel socket) {
-                    socket.pipeline().addLast(ResponseReader.codec(), reader);
+                    socket.pipeline().addLast(ResponseReader.codec());
+                    socket.pipeline().addLast(IdleGuard.NAME, new IdleGuard());
                 }
             }, (int) Math.min(millis, Integer.MAX_VALUE));
             channel = connect.channel();
+            pool.opened(this, channel);
             connect.addListener(connected -> onLoop(() -> {
                 connectTimer.cancel(false);
                 if (finished) {
@@ -117,7 +135,7 @@ final class HttpExchange {
                 } else if (now() - separateDeadline >= 0) {
                     fail(CONNECT_TIMEOUT, connected.cause());
                 } else if (connected.isSuccess()) {
-                    write(reader);
+                    write(false);
                 } else {
                     fail(connected.cause() instanceof ConnectTimeoutException ? CONNECT_TIMEOUT : CONNECT_FAILED,
                             connected.cause());
@@ -128,12 +146,30 @@ final class HttpExchange {
         }
     }
 
-    private void write(ResponseReader reader) {
+    private void write(boolean borrowed) {
+        if (!channel.isActive()) {
+            if (borrowed) {
+                pool.release(this, channel, false);
+                channel = null;
+                pool.acquire(this);
+            } else {
+                fail(CONNECT_FAILED, null);
+            }
+            return;
+        }
         if (!mayProceed()) {
             return;
         }
         phase = TransportFailure.Phase.WRITE;
         var outgoing = RequestWriter.encode(request);
+        requestKeepAlive = HttpUtil.isKeepAlive(outgoing);
+        reader = new ResponseReader();
+        var pipeline = channel.pipeline();
+        if (pipeline.context(IdleGuard.NAME) == null) {
+            pipeline.addLast(reader);
+        } else {
+            pipeline.addBefore(IdleGuard.NAME, "active-http-reader", reader);
+        }
         try {
             context.onAttempt().run();
         } catch (RuntimeException cause) {
@@ -182,9 +218,12 @@ final class HttpExchange {
         if (resolving != null) {
             resolving.cancel(false);
         }
-        if (channel != null) {
-            channel.close();
+        boolean reusable = outcome instanceof ExchangeResult.Success && requestKeepAlive
+                && reader != null && reader.keepAlive();
+        if (channel != null && reader != null && channel.pipeline().context(reader) != null) {
+            channel.pipeline().remove(reader);
         }
+        pool.release(this, channel, reusable);
         result.complete(outcome);
     }
 
