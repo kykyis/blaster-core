@@ -3,8 +3,9 @@ package io.blaster.http.netty;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -13,8 +14,8 @@ import io.blaster.http.Origin;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
-import io.blaster.http.transport.TransportFailure;
 import io.blaster.http.transport.HttpTransport;
+import io.blaster.http.transport.TransportFailure;
 import io.netty.channel.EventLoop;
 import io.netty.handler.ssl.SslContext;
 
@@ -47,7 +48,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     NettyHttpTransport(NioResources resources, AddressLookup lookup, ChannelConnector connector,
                        NettyHttpSettings settings) {
         this.resources = resources;
-        this.settings = java.util.Objects.requireNonNull(settings, "settings");
+        this.settings = Objects.requireNonNull(settings, "settings");
         try {
             this.tls = TlsContexts.create(settings.trustStore());
         } catch (RuntimeException cause) {
@@ -97,6 +98,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
             closed = true;
             snapshot = List.copyOf(active);
             poolSnapshot = List.copyOf(pools.values());
+            poolSnapshot.forEach(OriginPool::stopAdmission);
         }
         snapshot.forEach(HttpExchange::shutdown);
         poolSnapshot.forEach(OriginPool::close);

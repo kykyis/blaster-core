@@ -17,7 +17,7 @@ final class OriginPool {
     private final Set<HttpExchange> opening = new HashSet<>();
     private final Deque<Channel> idle = new ArrayDeque<>();
     private final Deque<HttpExchange> waiting = new ArrayDeque<>();
-    private boolean closed;
+    private volatile boolean closing;
     private boolean drainScheduled;
 
     OriginPool(EventLoop loop, int maxConnections, int maxPending) {
@@ -31,7 +31,7 @@ final class OriginPool {
     }
 
     void acquire(HttpExchange operation) {
-        if (closed) {
+        if (closing) {
             operation.shutdown();
             return;
         }
@@ -80,7 +80,7 @@ final class OriginPool {
         waiting.remove(operation);
         opening.remove(operation);
         if (channel != null) {
-            if (!closed && reusable && channel.isActive()) {
+            if (!closing && reusable && channel.isActive()) {
                 idle.addLast(channel);
             } else {
                 channel.close();
@@ -90,7 +90,7 @@ final class OriginPool {
     }
 
     private void scheduleDrain() {
-        if (!closed && !drainScheduled && !waiting.isEmpty()) {
+        if (!closing && !drainScheduled && !waiting.isEmpty()) {
             drainScheduled = true;
             loop.execute(this::drain);
         }
@@ -98,7 +98,7 @@ final class OriginPool {
 
     private void drain() {
         drainScheduled = false;
-        while (!closed && !waiting.isEmpty()) {
+        while (!closing && !waiting.isEmpty()) {
             var next = waiting.removeFirst();
             if (!tryAdmit(next)) {
                 waiting.addFirst(next);
@@ -107,9 +107,17 @@ final class OriginPool {
         }
     }
 
+    boolean isClosing() {
+        return closing;
+    }
+
+    void stopAdmission() {
+        closing = true;
+    }
+
     void close() {
+        stopAdmission();
         loop.execute(() -> {
-            closed = true;
             idle.clear();
             waiting.clear();
             List.copyOf(channels).forEach(Channel::close);

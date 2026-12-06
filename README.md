@@ -2,7 +2,9 @@
 
 Blaster Core is a local load-testing engine for Java 25. A scenario runs as a chain of Java actions. The runner gives each virtual user a dedicated virtual thread and keeps that user's state across iterations.
 
-The current runner supports fixed user groups, iteration limits and time windows, named checks, failure recovery, and setup and teardown at run, scenario, and user scope. The HTTP transport, console metrics report, and JFR profiling command are planned for later work.
+The current runner supports fixed user groups, iteration limits and time windows, named checks, failure recovery, and setup and teardown at run, scenario, and user scope.
+
+The Netty HTTP/1.1 transport supports GET and byte-array POST, connection reuse, HTTPS with JDK TLS, and configurable exchange deadlines and response size limits. Use `HttpClient` with a `NettyHttpTransport` to build deferred actions such as `client.get(uri).send().asText()`. Keep the transport open until the run's cleanup stage completes. The console metrics report and JFR profiling command are planned for later work.
 
 ## Build
 

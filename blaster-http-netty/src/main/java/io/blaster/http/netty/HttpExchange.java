@@ -16,6 +16,7 @@ import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ConnectTimeoutException;
 import io.netty.channel.EventLoop;
 import io.netty.channel.socket.SocketChannel;
+import io.netty.handler.codec.http.FullHttpRequest;
 import io.netty.handler.codec.http.HttpUtil;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslHandler;
@@ -218,9 +219,20 @@ final class HttpExchange {
             return;
         }
         phase = TransportFailure.Phase.WRITE;
-        var outgoing = RequestWriter.encode(request);
+        FullHttpRequest outgoing;
+        try {
+            outgoing = RequestWriter.encode(request);
+        } catch (RuntimeException cause) {
+            fail(WRITE_FAILED, cause);
+            return;
+        }
+        if (!mayProceed()) {
+            outgoing.release();
+            return;
+        }
         requestKeepAlive = HttpUtil.isKeepAlive(outgoing);
-        reader = new ResponseReader(responseLimit);
+        var activeReader = new ResponseReader(responseLimit);
+        reader = activeReader;
         var pipeline = channel.pipeline();
         if (pipeline.context(IdleGuard.NAME) == null) {
             pipeline.addLast(reader);
@@ -244,7 +256,7 @@ final class HttpExchange {
             }
         }));
 
-        reader.result.whenComplete((response, error) -> onLoop(() -> {
+        activeReader.result.whenComplete((response, error) -> onLoop(() -> {
             if (error == null) {
                 finish(new ExchangeResult.Success(response));
             } else if (error instanceof ReadFailure failure) {
@@ -286,12 +298,19 @@ final class HttpExchange {
             channel.pipeline().remove(reader);
         }
         pool.release(this, channel, reusable);
+        channel = null;
+        reader = null;
+        resolving = null;
         result.complete(outcome);
     }
 
     boolean mayProceed() {
-        if (!finished && now() - deadline >= 0) {
-            fail(TIMEOUT, null);
+        if (!finished) {
+            if (now() - deadline >= 0) {
+                fail(TIMEOUT, null);
+            } else if (pool.isClosing()) {
+                fail(TRANSPORT_CLOSED, null);
+            }
         }
         return !finished;
     }
