@@ -7,6 +7,7 @@ import io.netty.channel.SimpleChannelInboundHandler;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.http.HttpClientCodec;
 import io.netty.handler.codec.http.HttpContent;
+import io.netty.handler.codec.http.HttpDecoderConfig;
 import io.netty.handler.codec.http.HttpHeaderNames;
 import io.netty.handler.codec.http.HttpObject;
 import io.netty.handler.codec.http.HttpResponse;
@@ -15,9 +16,11 @@ import io.netty.handler.codec.http.LastHttpContent;
 
 import static io.blaster.http.transport.TransportFailure.Reason.INVALID_HTTP_RESPONSE;
 import static io.blaster.http.transport.TransportFailure.Reason.RESPONSE_INCOMPLETE;
+import static io.blaster.http.transport.TransportFailure.Reason.RESPONSE_TOO_LARGE;
 import static io.blaster.http.transport.TransportFailure.Reason.UNSUPPORTED_PROTOCOL_SWITCH;
 
 final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
+    static final int DEFAULT_BODY_LIMIT = 1024 * 1024;
     final CompletableFuture<Integer> result = new CompletableFuture<>();
     private int status;
     private long declared = -1;
@@ -27,7 +30,9 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
     private boolean closeDelimited;
 
     static HttpClientCodec codec() {
-        return new HttpClientCodec();
+        var config = new HttpDecoderConfig().setMaxInitialLineLength(4096)
+                .setMaxHeaderSize(8192).setMaxChunkSize(8192).setValidateHeaders(true);
+        return new HttpClientCodec(config, false, false);
     }
 
     @Override
@@ -71,6 +76,10 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
                 return;
             }
             declared = bodyless || !encodings.isEmpty() ? -1 : HttpUtil.getContentLength(response, -1);
+            if (declared > DEFAULT_BODY_LIMIT) {
+                fail(context, new ReadFailure(RESPONSE_TOO_LARGE, null));
+                return;
+            }
             closeDelimited = !bodyless && encodings.isEmpty() && declared == -1;
         } catch (IllegalArgumentException cause) {
             fail(context, new ReadFailure(INVALID_HTTP_RESPONSE, cause));
@@ -92,7 +101,9 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
             return;
         }
         observed += content.content().readableBytes();
-        if (bodyless && observed != 0) {
+        if (observed > DEFAULT_BODY_LIMIT) {
+            fail(context, new ReadFailure(RESPONSE_TOO_LARGE, null));
+        } else if (bodyless && observed != 0) {
             fail(context, new ReadFailure(INVALID_HTTP_RESPONSE, null));
         } else if (last) {
             if (declared != -1 && observed != declared) {

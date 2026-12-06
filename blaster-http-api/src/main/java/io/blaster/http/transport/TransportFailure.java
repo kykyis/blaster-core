@@ -4,7 +4,7 @@ import java.util.Objects;
 
 public record TransportFailure(Reason reason, Phase phase, Throwable cause) {
     public enum Reason {
-        CONNECT_FAILED, RESPONSE_INCOMPLETE, INVALID_HTTP_RESPONSE, UNSUPPORTED_PROTOCOL_SWITCH
+        CONNECT_FAILED, RESPONSE_INCOMPLETE, INVALID_HTTP_RESPONSE, UNSUPPORTED_PROTOCOL_SWITCH, RESPONSE_TOO_LARGE
     }
 
     public enum Phase {
