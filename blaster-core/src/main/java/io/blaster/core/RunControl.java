@@ -10,6 +10,7 @@ import java.util.function.BooleanSupplier;
 import io.blaster.api.Failure;
 
 final class RunControl {
+    private final UUID runId;
     private final VuAdmission slots;
     private final NanoClock clock;
     private final DeadlineTimer timer;
@@ -18,6 +19,13 @@ final class RunControl {
 
     private final Map<Long, VuControl> users = new LinkedHashMap<>();
     private final List<ActionResult<?>> actions = new ArrayList<>();
+    private final Map<Long, VuResult> confirmed = new LinkedHashMap<>();
+    private final List<Failure> cleanupFailures = new ArrayList<>();
+    private RunHandle handle;
+    private RunOutcome snapshot;
+    private RunOutcome.Window window = RunOutcome.Window.NOT_STARTED;
+    private RunOutcome.PendingStage stage = RunOutcome.PendingStage.PREPARATION;
+    private Failure workFailure;
     private Failure fatal;
     private boolean stopped;
     private boolean finished;
@@ -31,11 +39,16 @@ final class RunControl {
     }
 
     RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos) {
+        this.runId = runId;
         slots = new VuAdmission(this, runId, maxUsers, clock);
         this.clock = clock;
         this.timer = timer;
         this.graceNanos = graceNanos;
         this.interruptWaitNanos = interruptWaitNanos;
+    }
+
+    void attach(RunHandle handle) {
+        this.handle = handle;
     }
 
     VuAdmission slots() {
@@ -46,20 +59,47 @@ final class RunControl {
         users.put(id, user);
     }
 
-    synchronized void unregister(long id) {
+    synchronized boolean openWindow() {
+        if (stopped) {
+            return false;
+        }
+        window = RunOutcome.Window.PARTIAL;
+        stage = RunOutcome.PendingStage.VIRTUAL_USERS;
+        return true;
+    }
+
+    synchronized void confirmExit(long id, VirtualUser<VuResult> user, VuResult result) {
+        freezeIfDue();
+        slots.release(id, user);
         users.remove(id);
+        if (result != null) {
+            confirmed.put(id, result);
+            cleanupFailures.addAll(result.cleanupFailures());
+            if (workFailure == null && result.status() == VuResult.Status.FAILED) {
+                workFailure = result.failure();
+            }
+        }
+        if (slots.activeIds().isEmpty()) {
+            window = RunOutcome.Window.COMPLETE;
+        }
     }
 
     synchronized void record(ActionResult<?> action) {
-        actions.add(action);
+        freezeIfDue();
+        if (snapshot == null) {
+            actions.add(action);
+        }
     }
 
-    synchronized List<ActionResult<?>> actions() {
-        return List.copyOf(actions);
-    }
-
-    synchronized Failure fatal() {
-        return fatal;
+    synchronized void beginCleanup(Failure failure) {
+        freezeIfDue();
+        if (workFailure == null) {
+            workFailure = failure;
+        }
+        if (window == RunOutcome.Window.PARTIAL) {
+            window = RunOutcome.Window.COMPLETE;
+        }
+        stage = RunOutcome.PendingStage.CLEANUP;
     }
 
     void abort(Failure failure, VuControl caller) {
@@ -68,9 +108,11 @@ final class RunControl {
             if (fatal != null || finished) {
                 return;
             }
+            freezeIfDue();
             fatal = failure;
             if (!stopped) {
                 setStopBoundaries(0);
+                scheduleSnapshot();
             }
             signals = reserveSignals(caller);
         }
@@ -112,6 +154,7 @@ final class RunControl {
         setStopBoundaries(graceNanos);
         if (timer != null) {
             timer.schedule(forceAt, this::forceStop);
+            scheduleSnapshot();
         }
     }
 
@@ -126,8 +169,31 @@ final class RunControl {
         return fatal != null || forceAt != null && NanoClock.elapsed(forceAt, clock.now()) >= 0;
     }
 
-    synchronized Long resultAt() {
-        return resultAt;
+    private void scheduleSnapshot() {
+        if (timer != null) {
+            timer.schedule(resultAt, this::freezeIfDue);
+        }
+    }
+
+    private synchronized void freezeIfDue() {
+        if (snapshot == null && !finished && resultAt != null && NanoClock.elapsed(resultAt, clock.now()) >= 0) {
+            var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
+            publish(new RunOutcome(runId, status, window, fatal == null ? workFailure : fatal,
+                    cleanupFailures, confirmed, actions, slots.activeIds(), stage));
+        }
+    }
+
+    private void publish(RunOutcome result) {
+        snapshot = result;
+        if (handle != null) {
+            Thread.startVirtualThread(() -> {
+                RunOutcome selected;
+                synchronized (this) {
+                    selected = snapshot;
+                }
+                handle.publish(selected);
+            });
+        }
     }
 
     private void forceStop() {
@@ -166,7 +232,17 @@ final class RunControl {
         return stopped;
     }
 
-    synchronized void finish() {
+    synchronized List<Failure> finish(CleanupFailures cleanup) {
+        freezeIfDue();
         finished = true;
+        cleanupFailures.addAll(cleanup.all());
+        if (snapshot == null) {
+            var primary = fatal == null ? cleanup.primary(workFailure) : fatal;
+            var status = fatal != null ? RunOutcome.Status.ABORTED : stopped ? RunOutcome.Status.STOPPED
+                    : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
+            publish(new RunOutcome(runId, status, window, primary,
+                    cleanupFailures, confirmed, actions, List.of(), null));
+        }
+        return List.copyOf(cleanupFailures);
     }
 }

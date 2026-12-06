@@ -104,6 +104,10 @@ final class VuAdmission {
         if (user == null || !user.join(timeout)) {
             return false;
         }
+        return release(id, user);
+    }
+
+    boolean release(long id, VirtualUser<VuResult> user) {
         synchronized (lock) {
             return active.remove(id, user);
         }

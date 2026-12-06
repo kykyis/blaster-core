@@ -9,18 +9,24 @@ import java.util.UUID;
 import io.blaster.api.Failure;
 
 public record RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
-                         Map<Long, VuResult> users, List<ActionResult<?>> actions) {
+                         Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+                         PendingStage pendingStage) {
     public enum Status {
-        COMPLETED, STOPPED, FAILED, ABORTED
+        COMPLETED, STOPPED, FAILED, STOP_INCOMPLETE, ABORTED
     }
 
     public enum Window {
-        NOT_STARTED, COMPLETE
+        NOT_STARTED, PARTIAL, COMPLETE
+    }
+
+    public enum PendingStage {
+        PREPARATION, VIRTUAL_USERS, CLEANUP
     }
 
     public RunOutcome {
         cleanupFailures = List.copyOf(cleanupFailures);
-        actions = List.copyOf(actions);
         users = Collections.unmodifiableMap(new LinkedHashMap<>(users));
+        actions = List.copyOf(actions);
+        pendingUsers = List.copyOf(pendingUsers);
     }
 }

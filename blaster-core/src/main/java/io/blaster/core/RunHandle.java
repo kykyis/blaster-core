@@ -1,7 +1,10 @@
 package io.blaster.core;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+
+import io.blaster.api.Failure;
 
 public final class RunHandle {
     private final CompletableFuture<RunOutcome> outcome = new CompletableFuture<>();
@@ -28,14 +31,17 @@ public final class RunHandle {
         return publicCleanup;
     }
 
-    void finish(RunOutcome result) {
-        if (result.cleanupFailures().isEmpty()) {
+    void publish(RunOutcome result) {
+        outcome.complete(result);
+    }
+
+    void finishCleanup(List<Failure> failures) {
+        if (failures.isEmpty()) {
             cleanup.complete(null);
         } else {
-            var failure = new IllegalStateException("Run cleanup failed", result.cleanupFailures().getFirst().cause());
-            result.cleanupFailures().stream().skip(1).forEach(item -> failure.addSuppressed(item.cause()));
+            var failure = new IllegalStateException("Run cleanup failed", failures.getFirst().cause());
+            failures.stream().skip(1).forEach(item -> failure.addSuppressed(item.cause()));
             cleanup.completeExceptionally(failure);
         }
-        outcome.complete(result);
     }
 }

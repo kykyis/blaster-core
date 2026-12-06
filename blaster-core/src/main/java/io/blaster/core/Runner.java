@@ -53,9 +53,17 @@ public final class Runner {
         var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
                 settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos());
         var handle = new RunHandle(control::stop);
+        control.attach(handle);
         try {
             coordinators.newThread(() -> coordinate(runId, plan, externalResources, handle, control, timer)).start();
         } catch (RuntimeException | Error failure) {
+            var cleanup = new CleanupFailures();
+            externalResources.close(cleanup, error -> {});
+            for (var item : cleanup.all()) {
+                if (item.cause() != failure) {
+                    failure.addSuppressed(item.cause());
+                }
+            }
             timer.close();
             throw failure;
         }
@@ -68,8 +76,6 @@ public final class Runner {
         var scope = new LifecycleScope<>(new ScopeContext(runId, null, resources), plan.lifecycle(), resources);
         var scopes = new ArrayList<ScenarioScope>();
         var cleanup = new CleanupFailures();
-        Map<Long, VuResult> users = new LinkedHashMap<>();
-        RunOutcome.Window window = RunOutcome.Window.NOT_STARTED;
         Failure failure = null;
         try {
             try {
@@ -87,9 +93,8 @@ public final class Runner {
             } finally {
                 control.endPreparation();
             }
-            if (control.admit()) {
-                failure = runUsers(plan, users, control, timer);
-                window = RunOutcome.Window.COMPLETE;
+            if (control.openWindow()) {
+                failure = runUsers(plan, control, timer);
             }
         } catch (Throwable cause) {
             var reason = cause instanceof InterruptedException && control.forceDue()
@@ -100,6 +105,7 @@ public final class Runner {
             }
         } finally {
             Thread.interrupted();
+            control.beginCleanup(failure);
             java.util.function.Consumer<Error> onFatal = error -> control.abort(
                     new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
             for (var scenario : scopes.reversed()) {
@@ -108,16 +114,12 @@ public final class Runner {
             scope.close(new ScopeResult(cleanup.primary(failure)), cleanup, onFatal);
             externalResources.close(cleanup, onFatal);
         }
-        var fatal = control.fatal();
-        var primary = fatal == null ? cleanup.primary(failure) : fatal;
-        control.finish();
+        var failures = control.finish(cleanup);
         timer.close();
-        var status = fatal != null ? RunOutcome.Status.ABORTED : control.stopped() ? RunOutcome.Status.STOPPED
-                : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
-        handle.finish(new RunOutcome(runId, status, window, primary, cleanup.all(), users, control.actions()));
+        handle.finishCleanup(failures);
     }
 
-    private Failure runUsers(RunPlan plan, Map<Long, VuResult> results, RunControl control, DeadlineTimer timer) {
+    private Failure runUsers(RunPlan plan, RunControl control, DeadlineTimer timer) {
         var settings = plan.settings();
         var scenario = plan.selectedScenario();
         var slots = control.slots();
@@ -151,7 +153,7 @@ public final class Runner {
             while (entries.hasNext()) {
                 var entry = entries.next();
                 try {
-                    if (!slots.confirmExit(entry.getKey(), JOIN_POLL)) {
+                    if (!entry.getValue().join(JOIN_POLL)) {
                         continue;
                     }
                 } catch (InterruptedException ignored) {
@@ -159,10 +161,9 @@ public final class Runner {
                     continue;
                 }
                 entries.remove();
-                control.unregister(entry.getKey());
+                VuResult outcome = null;
                 try {
-                    var outcome = entry.getValue().outcome().toCompletableFuture().join();
-                    results.put(entry.getKey(), outcome);
+                    outcome = entry.getValue().outcome().toCompletableFuture().join();
                     if (failure == null && outcome.status() == VuResult.Status.FAILED) {
                         failure = outcome.failure();
                     }
@@ -171,6 +172,8 @@ public final class Runner {
                         failure = new Failure(ActionExecutor.exceptionReason(exception.getCause()),
                                 BODY, exception.getCause());
                     }
+                } finally {
+                    control.confirmExit(entry.getKey(), entry.getValue(), outcome);
                 }
             }
         }
