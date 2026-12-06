@@ -48,9 +48,11 @@ public final class Runner {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
         var runId = UUID.randomUUID();
-        var control = new RunControl(runId, plan.settings().maxActiveUsers(), clock);
-        var handle = new RunHandle(control::stop);
         var timer = timers.apply(clock);
+        var settings = plan.settings();
+        var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
+                settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos());
+        var handle = new RunHandle(control::stop);
         try {
             coordinators.newThread(() -> coordinate(runId, plan, externalResources, handle, control, timer)).start();
         } catch (RuntimeException | Error failure) {
@@ -70,27 +72,34 @@ public final class Runner {
         RunOutcome.Window window = RunOutcome.Window.NOT_STARTED;
         Failure failure = null;
         try {
-            if (control.admit()) {
-                scope.prepare();
-            }
-            for (var scenario : plan.scenarios()) {
-                if (!control.admit()) {
-                    break;
+            try {
+                if (control.beginPreparation()) {
+                    scope.prepare();
                 }
-                var scenarioScope = new ScenarioScope(runId, scenario);
-                scopes.add(scenarioScope);
-                scenarioScope.prepare();
+                for (var scenario : plan.scenarios()) {
+                    if (!control.beginPreparation()) {
+                        break;
+                    }
+                    var scenarioScope = new ScenarioScope(runId, scenario);
+                    scopes.add(scenarioScope);
+                    scenarioScope.prepare();
+                }
+            } finally {
+                control.endPreparation();
             }
             if (control.admit()) {
                 failure = runUsers(plan, users, control, timer);
                 window = RunOutcome.Window.COMPLETE;
             }
         } catch (Throwable cause) {
-            failure = new Failure(ActionExecutor.exceptionReason(cause), SETUP, cause);
+            var reason = cause instanceof InterruptedException && control.forceDue()
+                    ? "RUN_STOP" : ActionExecutor.exceptionReason(cause);
+            failure = new Failure(reason, SETUP, cause);
             if (cause instanceof Error && !(cause instanceof AssertionError)) {
                 control.abort(failure, null);
             }
         } finally {
+            Thread.interrupted();
             java.util.function.Consumer<Error> onFatal = error -> control.abort(
                     new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
             for (var scenario : scopes.reversed()) {

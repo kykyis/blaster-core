@@ -70,6 +70,9 @@ final class VuControl {
             if (!cleaning && deadlineReached()) {
                 chooseCancellation("VU_DEADLINE");
             }
+            if (!cleaning && lock instanceof RunControl run && run.forceDue()) {
+                chooseCancellation("RUN_STOP");
+            }
             if (Thread.currentThread().isInterrupted()) {
                 chooseCancellation("INTERRUPTED");
             }

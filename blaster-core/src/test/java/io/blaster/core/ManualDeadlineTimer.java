@@ -7,12 +7,12 @@ import java.util.concurrent.RejectedExecutionException;
 
 final class ManualDeadlineTimer implements DeadlineTimer {
     private final List<Task> pending = new ArrayList<>();
-    private long now;
+    private volatile long now;
     private boolean closed;
 
     final NanoClock clock = new NanoClock(() -> now);
 
-    void advance(long nanos) {
+    synchronized void advance(long nanos) {
         if (nanos < 0) {
             throw new IllegalArgumentException("Cannot move time backwards");
         }
@@ -20,6 +20,15 @@ final class ManualDeadlineTimer implements DeadlineTimer {
     }
 
     boolean runNextReady() {
+        Task next = takeNextReady();
+        if (next == null) {
+            return false;
+        }
+        next.callback.run();
+        return true;
+    }
+
+    private synchronized Task takeNextReady() {
         Task next = null;
         for (Task task : pending) {
             if (NanoClock.elapsed(task.deadline, now) >= 0
@@ -27,26 +36,28 @@ final class ManualDeadlineTimer implements DeadlineTimer {
                 next = task;
             }
         }
-        if (next == null) {
-            return false;
+        if (next != null) {
+            pending.remove(next);
         }
-        pending.remove(next);
-        next.callback.run();
-        return true;
+        return next;
     }
 
     @Override
-    public Ticket schedule(long deadline, Runnable callback) {
+    public synchronized Ticket schedule(long deadline, Runnable callback) {
         if (closed) {
             throw new RejectedExecutionException("Timer is closed");
         }
         var task = new Task(deadline, Objects.requireNonNull(callback, "callback"));
         pending.add(task);
-        return () -> pending.remove(task);
+        return () -> cancel(task);
+    }
+
+    private synchronized boolean cancel(Task task) {
+        return pending.remove(task);
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
         closed = true;
         pending.clear();
     }
