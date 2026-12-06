@@ -1,3 +1,4 @@
 rootProject.name = 'blaster'
 include 'blaster-api'
 include 'blaster-core'
+include 'blaster-http-api'
