@@ -19,7 +19,7 @@ class ResponseLimitTest {
             input(channel, "HTTP/1.1 200 OK\r\nContent-Length: " + DEFAULT_BODY_LIMIT + "\r\n\r\n");
             var buffer = Unpooled.buffer(DEFAULT_BODY_LIMIT).writeZero(DEFAULT_BODY_LIMIT);
             channel.writeInbound(buffer);
-            assertEquals(200, reader.result.join());
+            assertEquals(200, reader.result.join().status());
             assertEquals(0, buffer.refCnt());
         } finally {
             channel.finishAndReleaseAll();

@@ -17,7 +17,7 @@ class ResponseFramingTest {
             input(channel, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n");
             assertFalse(reader.result.isDone());
             input(channel, "0\r\nX-Trailer: ignored\r\n\r\n");
-            assertEquals(200, reader.result.join());
+            assertEquals(200, reader.result.join().status());
         } finally {
             channel.finishAndReleaseAll();
         }
@@ -36,7 +36,7 @@ class ResponseFramingTest {
         input(eof, "HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nabc");
         assertFalse(reader.result.isDone());
         eof.finishAndReleaseAll();
-        assertEquals(200, reader.result.join());
+        assertEquals(200, reader.result.join().status());
         assertTrue(reader.closeDelimited());
     }
 
@@ -49,7 +49,7 @@ class ResponseFramingTest {
                 input(channel, "HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 103 Early Hints\r\nLink: </a>\r\n\r\n");
                 assertFalse(reader.result.isDone());
                 input(channel, "HTTP/1.1 " + finalResponse + "\r\n");
-                assertEquals(Integer.parseInt(finalResponse.substring(0, 3)), reader.result.join());
+                assertEquals(Integer.parseInt(finalResponse.substring(0, 3)), reader.result.join().status());
             } finally {
                 channel.finishAndReleaseAll();
             }

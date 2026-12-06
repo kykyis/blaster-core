@@ -20,7 +20,7 @@ class ResponseReaderTest {
                 input(channel, "HTTP/1.1 " + status + "\r\nContent-Length: 4\r\n\r\nab");
                 assertFalse(reader.result.isDone());
                 input(channel, "cd");
-                assertEquals(Integer.parseInt(status.substring(0, 3)), reader.result.join());
+                assertEquals(Integer.parseInt(status.substring(0, 3)), reader.result.join().status());
             } finally {
                 channel.finishAndReleaseAll();
             }

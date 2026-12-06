@@ -1,6 +1,15 @@
 package io.blaster.http.netty;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.http.HttpHeaders;
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
+
+import io.blaster.http.RawResponse;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
@@ -21,7 +30,9 @@ import static io.blaster.http.transport.TransportFailure.Reason.UNSUPPORTED_PROT
 
 final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
     static final int DEFAULT_BODY_LIMIT = 1024 * 1024;
-    final CompletableFuture<Integer> result = new CompletableFuture<>();
+    final CompletableFuture<RawResponse> result = new CompletableFuture<>();
+    private final ByteArrayOutputStream body = new ByteArrayOutputStream();
+    private HttpHeaders headers;
     private int status;
     private long declared = -1;
     private long observed;
@@ -36,7 +47,7 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
     }
 
     @Override
-    protected void channelRead0(ChannelHandlerContext context, HttpObject message) {
+    protected void channelRead0(ChannelHandlerContext context, HttpObject message) throws IOException {
         if (result.isDone()) {
             return;
         }
@@ -81,12 +92,17 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
                 return;
             }
             closeDelimited = !bodyless && encodings.isEmpty() && declared == -1;
+            var grouped = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
+            for (var header : response.headers()) {
+                grouped.computeIfAbsent(header.getKey(), key -> new ArrayList<>()).add(header.getValue());
+            }
+            headers = HttpHeaders.of(grouped, (name, value) -> true);
         } catch (IllegalArgumentException cause) {
             fail(context, new ReadFailure(INVALID_HTTP_RESPONSE, cause));
         }
     }
 
-    private void receive(ChannelHandlerContext context, HttpContent content) {
+    private void receive(ChannelHandlerContext context, HttpContent content) throws IOException {
         boolean last = content instanceof LastHttpContent;
         if (informational) {
             if (content.content().isReadable()) {
@@ -105,11 +121,15 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
             fail(context, new ReadFailure(RESPONSE_TOO_LARGE, null));
         } else if (bodyless && observed != 0) {
             fail(context, new ReadFailure(INVALID_HTTP_RESPONSE, null));
-        } else if (last) {
-            if (declared != -1 && observed != declared) {
-                fail(context, new ReadFailure(RESPONSE_INCOMPLETE, null));
-            } else {
-                result.complete(status);
+        } else {
+            var bytes = content.content();
+            bytes.getBytes(bytes.readerIndex(), body, bytes.readableBytes());
+            if (last) {
+                if (declared != -1 && observed != declared) {
+                    fail(context, new ReadFailure(RESPONSE_INCOMPLETE, null));
+                } else {
+                    result.complete(RawResponse.copyOf(status, headers, ByteBuffer.wrap(body.toByteArray())));
+                }
             }
         }
     }
