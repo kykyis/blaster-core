@@ -17,6 +17,7 @@ final class VuWork {
     private final IterationPolicy policy;
     private final NanoClock clock;
     private final long windowStart;
+    private final RunControl run;
 
     VuWork(IterationExecutor executor, Scenario scenario, UserContext user) {
         this(executor, scenario, user, Lifecycle.none());
@@ -28,6 +29,13 @@ final class VuWork {
 
     VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
            IterationPolicy policy, NanoClock clock, long windowStart) {
+        this(executor, scenario, identity, hooks, policy, clock, windowStart,
+                new RunControl(identity.runId(), 1));
+    }
+
+    VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
+           IterationPolicy policy, NanoClock clock, long windowStart, RunControl run) {
+        this.run = run;
         this.policy = policy;
         this.clock = clock;
         this.windowStart = windowStart;
@@ -43,8 +51,12 @@ final class VuWork {
         Error fatal = null;
         var cleanup = new CleanupFailures();
         try {
-            scope.prepare();
-            result = executeIterations();
+            if (run.admit()) {
+                scope.prepare();
+                result = executeIterations();
+            } else {
+                result = stoppedBeforeFirstIteration();
+            }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             result = new VuResult(VuResult.Status.CANCELLED, new Failure("INTERRUPTED", SETUP, exception), List.of());
@@ -72,7 +84,7 @@ final class VuWork {
 
     private VuResult executeIterations() {
         var iterations = new ArrayList<IterationResult>();
-        while (policy.admits(iterations.size(), clock, windowStart)) {
+        while (run.admit(() -> policy.admits(iterations.size(), clock, windowStart))) {
             var iteration = executor.execute(scenario, user);
             iterations.add(iteration);
             if (iteration.status() == IterationResult.Status.CANCELLED) {
@@ -82,6 +94,11 @@ final class VuWork {
                 return new VuResult(VuResult.Status.FAILED, iteration.failure(), iterations);
             }
         }
-        return new VuResult(VuResult.Status.COMPLETED, null, iterations);
+        return iterations.isEmpty() && run.stopped() ? stoppedBeforeFirstIteration()
+                : new VuResult(VuResult.Status.COMPLETED, null, iterations);
+    }
+
+    private static VuResult stoppedBeforeFirstIteration() {
+        return new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), "STOPPED_BEFORE_FIRST_ITERATION");
     }
 }

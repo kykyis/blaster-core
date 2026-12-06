@@ -11,7 +11,7 @@ import io.blaster.api.Failure;
 public record RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
                          Map<Long, VuResult> users) {
     public enum Status {
-        COMPLETED, FAILED
+        COMPLETED, STOPPED, FAILED
     }
 
     public enum Window {

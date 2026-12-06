@@ -9,6 +9,17 @@ public final class RunHandle {
     private final CompletableFuture<Void> cleanup = new CompletableFuture<>();
     private final CompletionStage<Void> publicCleanup = cleanup.minimalCompletionStage();
 
+    private final Runnable requestStop;
+
+    RunHandle(Runnable requestStop) {
+        this.requestStop = requestStop;
+    }
+
+    public CompletionStage<RunOutcome> stop() {
+        requestStop.run();
+        return publicOutcome;
+    }
+
     public CompletionStage<RunOutcome> outcome() {
         return publicOutcome;
     }

@@ -5,7 +5,7 @@ import java.util.List;
 import io.blaster.api.Failure;
 
 public record VuResult(Status status, Failure failure, List<IterationResult> iterations,
-                       List<Failure> cleanupFailures) {
+                       List<Failure> cleanupFailures, String detail) {
     public enum Status {
         COMPLETED, FAILED, CANCELLED
     }
@@ -16,11 +16,11 @@ public record VuResult(Status status, Failure failure, List<IterationResult> ite
     }
 
     VuResult(Status status, Failure failure, List<IterationResult> iterations) {
-        this(status, failure, iterations, List.of());
+        this(status, failure, iterations, List.of(), null);
     }
 
     VuResult afterCleanup(CleanupFailures cleanup) {
         Status finalStatus = status == Status.COMPLETED && !cleanup.all().isEmpty() ? Status.FAILED : status;
-        return new VuResult(finalStatus, cleanup.primary(failure), iterations, cleanup.all());
+        return new VuResult(finalStatus, cleanup.primary(failure), iterations, cleanup.all(), detail);
     }
 }
