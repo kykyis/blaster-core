@@ -8,9 +8,11 @@ import io.blaster.api.Action;
 import io.blaster.api.ActionFailureException;
 import io.blaster.api.ActionOutcome;
 import io.blaster.api.Failure;
+import io.blaster.api.FailureDraft;
 import io.blaster.api.UserContext;
 
 import static io.blaster.api.Failure.Phase.BODY;
+import static io.blaster.api.Failure.Phase.ON_FAILURE;
 
 final class ActionExecutor {
     private final NanoClock clock;
@@ -26,20 +28,41 @@ final class ActionExecutor {
     <T> ActionOutcome<T> execute(Action<T> action, UserContext user) {
         long start = clock.now();
         ActionOutcome<T> outcome;
+        boolean interrupted = false;
         try {
             outcome = ActionOutcome.success(action.body().run(user));
         } catch (InterruptedException exception) {
+            interrupted = true;
             outcome = ActionOutcome.failed(interrupted(BODY, exception));
         } catch (ActionFailureException exception) {
             outcome = ActionOutcome.failed(new Failure(exception.reason(), BODY, exception));
         } catch (Exception | AssertionError exception) {
             outcome = ActionOutcome.failed(new Failure(exceptionReason(exception), BODY, exception));
         } catch (Error error) {
-            recordFatal(action.name(), start, BODY, error);
+            recordFatal(action.name(), NanoClock.elapsed(start, clock.now()), BODY, error);
             throw error;
         }
-        results.accept(new ActionResult<>(action.name(), outcome, NanoClock.elapsed(start, clock.now())));
+        long duration = NanoClock.elapsed(start, clock.now());
+        if (!interrupted && outcome.failure() != null && action.failureHandler() != null) {
+            outcome = handleFailure(action, outcome.failure(), duration);
+        }
+        results.accept(new ActionResult<>(action.name(), outcome, duration));
         return outcome;
+    }
+
+    private <T> ActionOutcome<T> handleFailure(Action<T> action, Failure original, long duration) {
+        var draft = new FailureDraft<T>(original);
+        try {
+            action.failureHandler().handle(original, draft);
+            return draft.outcome();
+        } catch (InterruptedException exception) {
+            return ActionOutcome.failed(interrupted(ON_FAILURE, exception));
+        } catch (Exception | AssertionError exception) {
+            return ActionOutcome.failed(new Failure(exceptionReason(exception), ON_FAILURE, exception));
+        } catch (Error error) {
+            recordFatal(action.name(), duration, ON_FAILURE, error);
+            throw error;
+        }
     }
 
     Failure interrupted(Failure.Phase phase, InterruptedException exception) {
@@ -53,10 +76,10 @@ final class ActionExecutor {
         return name.isEmpty() ? exception.getClass().getName() : name;
     }
 
-    private void recordFatal(String name, long start, Failure.Phase phase, Error error) {
+    private void recordFatal(String name, long duration, Failure.Phase phase, Error error) {
         try {
             var outcome = ActionOutcome.failed(new Failure(exceptionReason(error), phase, error));
-            results.accept(new ActionResult<>(name, outcome, NanoClock.elapsed(start, clock.now())));
+            results.accept(new ActionResult<>(name, outcome, duration));
         } catch (RuntimeException | Error reportingFailure) {
             if (reportingFailure != error) {
                 error.addSuppressed(reportingFailure);

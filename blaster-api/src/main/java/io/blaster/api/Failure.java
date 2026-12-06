@@ -4,7 +4,7 @@ import java.util.Objects;
 
 public record Failure(String reason, Phase phase, Throwable cause, Failure originalFailure) {
     public enum Phase {
-        BODY, BUILD_ITERATION, BUILD_NEXT_ACTION
+        BODY, BUILD_ITERATION, BUILD_NEXT_ACTION, ON_FAILURE
     }
 
     public Failure {
