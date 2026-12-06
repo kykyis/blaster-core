@@ -4,9 +4,9 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
@@ -23,14 +23,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class HttpExchangeStateTest {
     @Test
     void recordsOneAttemptAtTheWriteBoundaryAndKeepsTheFirstFailure() throws Exception {
-        var attempts = new AtomicInteger();
+        var attempts = new AttemptCounter();
         var cause = new java.io.IOException("Test write failure");
         try (var client = new NettyHttpTransport(new NioResources(1), null, (loop, address, handler, timeout) -> {
             var channel = new EmbeddedChannel(new ChannelOutboundHandlerAdapter() {
                 @Override
                 public void write(ChannelHandlerContext context, Object message, ChannelPromise promise) {
                     assertTrue(loop.inEventLoop());
-                    assertEquals(1, attempts.get());
+                    assertEquals(1, attempts.count());
                     ReferenceCountUtil.release(message);
                     promise.setFailure(cause);
                 }
@@ -38,14 +38,14 @@ class HttpExchangeStateTest {
             return new DefaultChannelPromise(channel, loop).setSuccess();
         }, Duration.ofSeconds(1))) {
             var request = HttpRequestSpec.get(URI.create("http://127.0.0.1")).build();
-            var context = new ExchangeContext(Optional.empty(), System::nanoTime, attempts::incrementAndGet);
+            var context = new ExchangeContext(Optional.empty(), System::nanoTime, attempts);
             var exchange = client.exchange(request, context);
             var failed = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().get(5, TimeUnit.SECONDS));
             exchange.cancel();
             assertEquals(TransportFailure.Reason.WRITE_FAILED, failed.failure().reason());
             assertSame(cause, failed.failure().cause());
             assertSame(failed, exchange.result().join());
-            assertEquals(1, attempts.get());
+            assertEquals(1, attempts.count());
         }
     }
 }

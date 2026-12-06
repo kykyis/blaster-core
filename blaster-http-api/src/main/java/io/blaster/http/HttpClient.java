@@ -8,6 +8,7 @@ import io.blaster.api.Action;
 import io.blaster.api.ActionOutcome;
 import io.blaster.api.Failure;
 import io.blaster.api.UserContext;
+import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
@@ -88,7 +89,7 @@ public final class HttpClient {
 
     private ActionOutcome<Response<String>> readText(HttpRequestSpec request, UserContext user)
             throws InterruptedException, ExecutionException {
-        var exchange = transport.exchange(request, new ExchangeContext(user.remainingBudget(), System::nanoTime, () -> {}));
+        var exchange = transport.exchange(request, new ExchangeContext(user.remainingBudget(), System::nanoTime, new AttemptCounter()));
         return switch (await(exchange)) {
             case ExchangeResult.Success success -> decodeText(success.response());
             case ExchangeResult.Failed failed -> {

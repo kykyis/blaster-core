@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -20,6 +19,7 @@ import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 
 import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
@@ -60,7 +60,7 @@ class TlsTest {
     @Test
     void acceptsTheConfiguredTrustStoreAndMatchesTheOriginalDnsName() throws Exception {
         try (var transport = client(trustStore); var server = listen()) {
-            var attempts = new AtomicInteger();
+            var attempts = new AttemptCounter();
             var exchange = transport.exchange(target(server, "api.blaster.test"), context(attempts));
             try (var socket = (SSLSocket) server.accept()) {
                 socket.setSoTimeout(5000);
@@ -69,7 +69,7 @@ class TlsTest {
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
                 var response = assertInstanceOf(ExchangeResult.Success.class, exchange.result().get(5, TimeUnit.SECONDS));
                 assertEquals("ok", response.response().asText().body());
-                assertEquals(1, attempts.get());
+                assertEquals(1, attempts.count());
             }
         }
     }
@@ -88,7 +88,7 @@ class TlsTest {
 
     private static void reject(String name, TlsTrustStore trust) throws Exception {
         try (var transport = client(trust); var server = listen()) {
-            var attempts = new AtomicInteger();
+            var attempts = new AttemptCounter();
             var exchange = transport.exchange(target(server, name), context(attempts));
             try (var socket = (SSLSocket) server.accept()) {
                 socket.setSoTimeout(5000);
@@ -96,7 +96,7 @@ class TlsTest {
                 var failure = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(TransportFailure.Reason.TLS_HANDSHAKE_FAILED, failure.reason());
                 assertEquals(TransportFailure.Phase.TLS, failure.phase());
-                assertEquals(0, attempts.get());
+                assertEquals(0, attempts.count());
             }
         }
     }
@@ -118,8 +118,8 @@ class TlsTest {
         return HttpRequestSpec.get(URI.create("https://" + name + ":" + server.getLocalPort() + "/")).build();
     }
 
-    private static ExchangeContext context(AtomicInteger attempts) {
-        return new ExchangeContext(Optional.empty(), System::nanoTime, attempts::incrementAndGet);
+    private static ExchangeContext context(AttemptCounter attempts) {
+        return new ExchangeContext(Optional.empty(), System::nanoTime, attempts);
     }
 
     private static void keytool(Path temp, String... arguments) throws Exception {

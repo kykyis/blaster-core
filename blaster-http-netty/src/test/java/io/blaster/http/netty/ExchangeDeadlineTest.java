@@ -3,10 +3,10 @@ package io.blaster.http.netty;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
@@ -18,10 +18,10 @@ class ExchangeDeadlineTest {
     @Test
     void rejectsACompleteResponseAtTheAbsoluteDeadlineEvenBeforeTheTimerRuns() throws Exception {
         var time = new AtomicLong();
-        var attempts = new AtomicInteger();
+        var attempts = new AttemptCounter();
         try (var client = new NettyHttpTransport(); var server = Loopback.listen()) {
             server.setSoTimeout(5000);
-            var context = new ExchangeContext(Optional.of(Duration.ofSeconds(4)), time::get, attempts::incrementAndGet);
+            var context = new ExchangeContext(Optional.of(Duration.ofSeconds(4)), time::get, attempts);
             var request = HttpRequestSpec.get(Loopback.uri(server, "/")).build();
             var exchange = client.exchange(request, context);
             try (var socket = server.accept()) {
@@ -33,7 +33,7 @@ class ExchangeDeadlineTest {
                 var failed = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().get(5, TimeUnit.SECONDS));
                 assertEquals(TransportFailure.Reason.TIMEOUT, failed.failure().reason());
                 assertEquals(TransportFailure.Phase.READ, failed.failure().phase());
-                assertEquals(1, attempts.get());
+                assertEquals(1, attempts.count());
                 assertEquals(-1, socket.getInputStream().read());
             }
         }
@@ -42,13 +42,13 @@ class ExchangeDeadlineTest {
     @Test
     void performsNoConnectionOrWriteWhenTheVuBudgetHasExpired() throws Exception {
         try (var client = new NettyHttpTransport(new NioResources(1), (loop, origin) -> fail("DNS must not start"))) {
-            var attempts = new AtomicInteger();
-            var context = new ExchangeContext(Optional.of(Duration.ZERO), System::nanoTime, attempts::incrementAndGet);
+            var attempts = new AttemptCounter();
+            var context = new ExchangeContext(Optional.of(Duration.ZERO), System::nanoTime, attempts);
             var exchange = client.exchange(HttpRequestSpec.get(java.net.URI.create("http://unused.test")).build(), context);
             var failed = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().get(5, TimeUnit.SECONDS));
             assertEquals(TransportFailure.Reason.TIMEOUT, failed.failure().reason());
             assertEquals(TransportFailure.Phase.ACQUIRE, failed.failure().phase());
-            assertEquals(0, attempts.get());
+            assertEquals(0, attempts.count());
         }
     }
 }

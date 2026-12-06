@@ -5,7 +5,10 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.LongSupplier;
 
+import io.blaster.http.transport.AttemptCounter;
+import io.blaster.http.transport.TransportFailure.Reason;
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoop;
 
@@ -111,8 +114,19 @@ final class OriginPool {
         return closing;
     }
 
-    void stopAdmission() {
+    synchronized void stopAdmission() {
         closing = true;
+    }
+
+    synchronized Reason admitWrite(long deadline, LongSupplier clock, AttemptCounter attempts) {
+        if (clock.getAsLong() - deadline >= 0) {
+            return Reason.TIMEOUT;
+        }
+        if (closing) {
+            return Reason.TRANSPORT_CLOSED;
+        }
+        attempts.record();
+        return null;
     }
 
     void close() {

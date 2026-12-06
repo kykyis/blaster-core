@@ -1,9 +1,9 @@
 package io.blaster.http.netty;
 
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import org.junit.jupiter.api.Test;
@@ -16,8 +16,8 @@ class KeepAliveTest {
         try (var transport = new NettyHttpTransport(); var server = Loopback.listen()) {
             server.setSoTimeout(5000);
             var request = HttpRequestSpec.get(Loopback.uri(server, "/")).build();
-            var attempts = new AtomicInteger();
-            var context = new ExchangeContext(java.util.Optional.empty(), System::nanoTime, attempts::incrementAndGet);
+            var attempts = new AttemptCounter();
+            var context = new ExchangeContext(java.util.Optional.empty(), System::nanoTime, attempts);
             var first = transport.exchange(request, context);
             try (var socket = server.accept()) {
                 socket.setSoTimeout(5000);
@@ -49,7 +49,7 @@ class KeepAliveTest {
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                 assertInstanceOf(ExchangeResult.Success.class, fourth.result().get(5, TimeUnit.SECONDS));
             }
-            assertEquals(4, attempts.get());
+            assertEquals(4, attempts.count());
         }
     }
 }

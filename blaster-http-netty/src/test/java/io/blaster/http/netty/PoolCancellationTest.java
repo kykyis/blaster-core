@@ -3,10 +3,10 @@ package io.blaster.http.netty;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
@@ -20,7 +20,7 @@ class PoolCancellationTest {
     @Test
     void removesCancelledWaitersAndSkipsExpiredWaitersWithoutSending() throws Exception {
         var settings = new NettyHttpSettings(Duration.ofSeconds(1), Duration.ofSeconds(5), 1, 1);
-        var attempts = new AtomicInteger();
+        var attempts = new AttemptCounter();
         var clock = new AtomicLong();
         try (var transport = new NettyHttpTransport(settings); var server = Loopback.listen()) {
             server.setSoTimeout(5000);
@@ -36,7 +36,7 @@ class PoolCancellationTest {
                 assertEquals(TransportFailure.Phase.ACQUIRE, cancelledResult.phase());
 
                 var expired = transport.exchange(HttpRequestSpec.get(Loopback.uri(server, "/expired")).build(),
-                        new ExchangeContext(Optional.of(Duration.ofSeconds(3)), clock::get, attempts::incrementAndGet));
+                        new ExchangeContext(Optional.of(Duration.ofSeconds(3)), clock::get, attempts));
                 transport.nextLoop().submit(() -> {}).get(5, TimeUnit.SECONDS);
                 assertFalse(expired.result().isDone());
                 clock.set(Duration.ofSeconds(3).toNanos());
@@ -46,7 +46,7 @@ class PoolCancellationTest {
                         expired.result().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(TransportFailure.Reason.TIMEOUT, failure.reason());
                 assertEquals(TransportFailure.Phase.ACQUIRE, failure.phase());
-                assertEquals(0, attempts.get());
+                assertEquals(0, attempts.count());
 
                 var next = exchange(transport, server, "/next");
                 assertEquals("GET /next HTTP/1.1", Loopback.request(socket).getFirst());

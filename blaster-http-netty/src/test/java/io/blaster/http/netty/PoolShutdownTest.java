@@ -3,9 +3,9 @@ package io.blaster.http.netty;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
@@ -17,8 +17,8 @@ class PoolShutdownTest {
     @Test
     void closingSettlesAnActiveReadAndAQueuedExchangeWithoutWritingAgain() throws Exception {
         var settings = new NettyHttpSettings(Duration.ofSeconds(1), Duration.ofSeconds(5), 1, 1);
-        var attempts = new AtomicInteger();
-        var context = new ExchangeContext(Optional.empty(), System::nanoTime, attempts::incrementAndGet);
+        var attempts = new AttemptCounter();
+        var context = new ExchangeContext(Optional.empty(), System::nanoTime, attempts);
         try (var transport = new NettyHttpTransport(settings); var server = Loopback.listen()) {
             server.setSoTimeout(5000);
             var request = HttpRequestSpec.get(Loopback.uri(server, "/")).build();
@@ -35,7 +35,7 @@ class PoolShutdownTest {
                 assertClosed(active.result().get(5, TimeUnit.SECONDS), TransportFailure.Phase.READ);
                 assertClosed(queued.result().get(5, TimeUnit.SECONDS), TransportFailure.Phase.ACQUIRE);
                 assertClosed(transport.exchange(request, context).result().join(), TransportFailure.Phase.ACQUIRE);
-                assertEquals(1, attempts.get());
+                assertEquals(1, attempts.count());
                 assertEquals(-1, socket.getInputStream().read());
             }
         }

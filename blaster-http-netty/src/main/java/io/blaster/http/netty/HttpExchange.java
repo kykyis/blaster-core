@@ -21,7 +21,6 @@ import io.netty.handler.codec.http.HttpUtil;
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslHandler;
 import io.netty.util.NetUtil;
-import io.netty.util.ReferenceCountUtil;
 import io.netty.util.concurrent.Future;
 
 import static io.blaster.http.transport.TransportFailure.Reason.*;
@@ -239,14 +238,13 @@ final class HttpExchange {
         } else {
             pipeline.addBefore(IdleGuard.NAME, "active-http-reader", reader);
         }
-        attempted = true;
-        try {
-            context.onAttempt().run();
-        } catch (RuntimeException cause) {
-            ReferenceCountUtil.release(outgoing);
-            fail(WRITE_FAILED, cause);
+        var rejected = pool.admitWrite(deadline, context.nanoTime(), context.attempts());
+        if (rejected != null) {
+            outgoing.release();
+            fail(rejected, null);
             return;
         }
+        attempted = true;
         var write = channel.writeAndFlush(outgoing);
         write.addListener(written -> onLoop(() -> {
             if (!written.isSuccess()) {

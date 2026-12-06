@@ -6,9 +6,9 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
@@ -49,39 +49,39 @@ class ExchangeCancellationTest {
     @Test
     void cancellationDuringDnsStopsBeforeConnect() throws Exception {
         var pendingDns = new CompletableFuture<Promise<InetSocketAddress>>();
-        var attempts = new AtomicInteger();
+        var attempts = new AttemptCounter();
         try (var transport = new NettyHttpTransport(new NioResources(1), (loop, origin) -> {
             var answer = loop.<InetSocketAddress>newPromise();
             pendingDns.complete(answer);
             return answer;
         }, (loop, address, handler, timeout) -> fail("Connect must not start"), Duration.ofSeconds(1))) {
             var request = HttpRequestSpec.get(URI.create("http://blocked.test")).build();
-            var exchange = transport.exchange(request, new ExchangeContext(Optional.empty(), System::nanoTime, attempts::incrementAndGet));
+            var exchange = transport.exchange(request, new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
             var dns = pendingDns.get(5, TimeUnit.SECONDS);
             exchange.cancel();
             assertCancelled(exchange.result().get(5, TimeUnit.SECONDS), TransportFailure.Phase.DNS);
             assertTrue(dns.isCancelled());
-            assertEquals(0, attempts.get());
+            assertEquals(0, attempts.count());
         }
     }
 
     @Test
     void closesPendingConnectionsBeforeTheyCanWrite() throws Exception {
         var pending = new CompletableFuture<DefaultChannelPromise>();
-        var attempts = new AtomicInteger();
+        var attempts = new AttemptCounter();
         try (var transport = new NettyHttpTransport(new NioResources(1), null, (loop, address, handler, timeout) -> {
             var connect = new DefaultChannelPromise(new EmbeddedChannel(), loop);
             pending.complete(connect);
             return connect;
         }, Duration.ofSeconds(1))) {
             var request = HttpRequestSpec.get(URI.create("http://127.0.0.1")).build();
-            var exchange = transport.exchange(request, new ExchangeContext(Optional.empty(), System::nanoTime, attempts::incrementAndGet));
+            var exchange = transport.exchange(request, new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
             var connect = pending.get(5, TimeUnit.SECONDS);
             exchange.cancel();
             assertCancelled(exchange.result().get(5, TimeUnit.SECONDS), TransportFailure.Phase.CONNECT);
             connect.trySuccess();
             assertTrue(connect.channel().closeFuture().await(5, TimeUnit.SECONDS));
-            assertEquals(0, attempts.get());
+            assertEquals(0, attempts.count());
         }
     }
 
