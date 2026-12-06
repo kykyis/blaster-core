@@ -54,7 +54,7 @@ final class HttpExchange {
     }
 
     ExchangeHandle handle() {
-        return new ExchangeHandle(result, () -> onLoop(() -> fail(TRANSPORT_CLOSED, null)));
+        return new ExchangeHandle(result, () -> onLoop(() -> fail(CANCELLED, null)));
     }
 
     void shutdown() {
