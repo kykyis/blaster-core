@@ -2,7 +2,11 @@ package io.blaster.http;
 
 import java.net.http.HttpHeaders;
 import java.nio.ByteBuffer;
+import java.nio.charset.Charset;
 import java.util.Objects;
+
+import static io.blaster.http.ResponseException.Phase.DECODE_TEXT;
+import static io.blaster.http.ResponseException.Reason.UNSUPPORTED_CONTENT_ENCODING;
 
 /** A snapshot of a complete HTTP response. */
 public final class RawResponse {
@@ -34,5 +38,34 @@ public final class RawResponse {
 
     public byte[] bodyBytes() {
         return body.clone();
+    }
+
+    public Response<String> asText() {
+        requireIdentityEncoding(DECODE_TEXT);
+        return text(TextDecoder.charset(headers.firstValue("Content-Type").orElse("")));
+    }
+
+    public Response<String> asText(Charset charset) {
+        Objects.requireNonNull(charset, "charset");
+        requireIdentityEncoding(DECODE_TEXT);
+        return text(charset);
+    }
+
+    private Response<String> text(Charset charset) {
+        return Response.of(status, headers, TextDecoder.decode(ByteBuffer.wrap(body), charset));
+    }
+
+    void requireIdentityEncoding(ResponseException.Phase phase) {
+        if (body.length == 0) {
+            return;
+        }
+        for (String line : headers.allValues("Content-Encoding")) {
+            for (String token : line.split(",", -1)) {
+                if (!token.strip().equalsIgnoreCase("identity")) {
+                    throw new ResponseException(UNSUPPORTED_CONTENT_ENCODING, phase,
+                            "Unsupported Content-Encoding: " + token.strip(), null);
+                }
+            }
+        }
     }
 }
