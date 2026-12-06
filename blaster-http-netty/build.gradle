@@ -1,0 +1,10 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    api project(':blaster-http-api')
+    implementation platform('io.netty:netty-bom:4.2.21.Final')
+    implementation 'io.netty:netty-transport'
+    implementation 'io.netty:netty-codec-http'
+}
