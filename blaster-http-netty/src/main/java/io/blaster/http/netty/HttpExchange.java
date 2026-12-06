@@ -1,7 +1,6 @@
 package io.blaster.http.netty;
 
 import java.net.InetSocketAddress;
-import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
@@ -35,12 +34,14 @@ final class HttpExchange {
     private final ChannelConnector connector;
     private final long connectTimeoutNanos;
     private final long deadline;
+    private final long tlsTimeoutNanos;
     private final SslContext tls;
     private final CompletableFuture<ExchangeResult> result = new CompletableFuture<>();
 
     private TransportFailure.Phase phase = TransportFailure.Phase.ACQUIRE;
     private ScheduledFuture<?> connectTimer;
     private ScheduledFuture<?> deadlineTimer;
+    private ScheduledFuture<?> tlsTimer;
     private Future<InetSocketAddress> resolving;
     private Channel channel;
     private ResponseReader reader;
@@ -50,8 +51,7 @@ final class HttpExchange {
     private boolean finished;
 
     HttpExchange(OriginPool pool, HttpRequestSpec request, ExchangeContext context,
-                 AddressLookup lookup, ChannelConnector connector, Duration connectTimeout, Duration exchangeTimeout,
-                 SslContext tls) {
+                 AddressLookup lookup, ChannelConnector connector, NettyHttpSettings settings, SslContext tls) {
         this.pool = pool;
         this.loop = pool.loop();
         this.request = request;
@@ -59,7 +59,9 @@ final class HttpExchange {
         this.lookup = lookup;
         this.connector = connector;
         this.tls = tls;
-        this.connectTimeoutNanos = connectTimeout.toNanos();
+        this.connectTimeoutNanos = settings.connectTimeout().toNanos();
+        this.tlsTimeoutNanos = settings.tlsHandshakeTimeout().toNanos();
+        var exchangeTimeout = settings.exchangeTimeout();
         var remaining = context.remainingBudget().orElse(exchangeTimeout);
         var budget = remaining.compareTo(exchangeTimeout) < 0 ? remaining : exchangeTimeout;
         this.deadline = now() + budget.toNanos();
@@ -136,7 +138,9 @@ final class HttpExchange {
                 protected void initChannel(SocketChannel socket) {
                     var origin = request.origin();
                     if (origin.scheme().equals("https")) {
-                        socket.pipeline().addLast(tls.newHandler(socket.alloc(), origin.host(), origin.port()));
+                        var ssl = tls.newHandler(socket.alloc(), origin.host(), origin.port());
+                        ssl.setHandshakeTimeoutMillis(0);
+                        socket.pipeline().addLast(ssl);
                     }
                     socket.pipeline().addLast(ResponseReader.codec());
                     socket.pipeline().addLast(IdleGuard.NAME, new IdleGuard());
@@ -168,13 +172,26 @@ final class HttpExchange {
             return;
         }
         phase = TransportFailure.Phase.TLS;
+        if (!mayProceed()) {
+            return;
+        }
         var ssl = channel.pipeline().get(SslHandler.class);
         if (ssl == null) {
             fail(TLS_HANDSHAKE_FAILED, new IllegalStateException("Missing TLS pipeline handler"));
             return;
         }
+        long started = now();
+        long budget = Math.min(tlsTimeoutNanos, Math.max(1, deadline - started));
+        long handshakeDeadline = started + budget;
+        tlsTimer = loop.schedule(() -> fail(TLS_HANDSHAKE_TIMEOUT, null), budget, TimeUnit.NANOSECONDS);
         ssl.handshakeFuture().addListener(handshake -> onLoop(() -> {
-            if (handshake.isSuccess()) {
+            if (finished) {
+                return;
+            }
+            tlsTimer.cancel(false);
+            if (now() - handshakeDeadline >= 0) {
+                fail(TLS_HANDSHAKE_TIMEOUT, handshake.cause());
+            } else if (handshake.isSuccess()) {
                 write(false);
             } else {
                 fail(TLS_HANDSHAKE_FAILED, handshake.cause());
@@ -253,6 +270,9 @@ final class HttpExchange {
         }
         if (connectTimer != null) {
             connectTimer.cancel(false);
+        }
+        if (tlsTimer != null) {
+            tlsTimer.cancel(false);
         }
         if (resolving != null) {
             resolving.cancel(false);

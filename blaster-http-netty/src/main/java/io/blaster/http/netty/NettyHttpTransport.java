@@ -73,7 +73,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
             }
             var pool = pools.computeIfAbsent(request.origin(), origin -> new OriginPool(nextLoop(),
                     settings.maxConnectionsPerOrigin(), settings.maxPendingPerOrigin()));
-            operation = new HttpExchange(pool, request, context, lookup, connector, settings.connectTimeout(), settings.exchangeTimeout(), tls);
+            operation = new HttpExchange(pool, request, context, lookup, connector, settings, tls);
             active.add(operation);
         }
         var handle = operation.handle();
