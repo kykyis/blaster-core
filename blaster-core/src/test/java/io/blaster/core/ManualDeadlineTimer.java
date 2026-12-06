@@ -1,0 +1,63 @@
+package io.blaster.core;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.RejectedExecutionException;
+
+final class ManualDeadlineTimer implements DeadlineTimer {
+    private final List<Task> pending = new ArrayList<>();
+    private long now;
+    private boolean closed;
+
+    final NanoClock clock = new NanoClock(() -> now);
+
+    void advance(long nanos) {
+        if (nanos < 0) {
+            throw new IllegalArgumentException("Cannot move time backwards");
+        }
+        now += nanos;
+    }
+
+    boolean runNextReady() {
+        Task next = null;
+        for (Task task : pending) {
+            if (NanoClock.elapsed(task.deadline, now) >= 0
+                    && (next == null || NanoClock.elapsed(task.deadline, next.deadline) > 0)) {
+                next = task;
+            }
+        }
+        if (next == null) {
+            return false;
+        }
+        pending.remove(next);
+        next.callback.run();
+        return true;
+    }
+
+    @Override
+    public Ticket schedule(long deadline, Runnable callback) {
+        if (closed) {
+            throw new RejectedExecutionException("Timer is closed");
+        }
+        var task = new Task(deadline, Objects.requireNonNull(callback, "callback"));
+        pending.add(task);
+        return () -> pending.remove(task);
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        pending.clear();
+    }
+
+    private static final class Task {
+        final long deadline;
+        final Runnable callback;
+
+        Task(long deadline, Runnable callback) {
+            this.deadline = deadline;
+            this.callback = callback;
+        }
+    }
+}
