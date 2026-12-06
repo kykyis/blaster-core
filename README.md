@@ -6,6 +6,14 @@ The current runner supports fixed user groups, iteration limits and time windows
 
 The Netty HTTP/1.1 transport supports GET and byte-array POST, connection reuse, HTTPS with JDK TLS, and configurable exchange deadlines and response size limits. Use `HttpClient` with a `NettyHttpTransport` to build deferred actions such as `client.get(uri).send().asText()`. Keep the transport open until the run's cleanup stage completes. The console metrics report and JFR profiling command are planned for later work.
 
+Name HTTP actions with a stable business label such as `client.post(uri).named("confirmOrder").send().asText()`.
+The default label is the HTTP method. Action samples carry the scenario ID and action name, so consumers can group them
+by that pair. Request URLs, headers, and bodies are separate from these labels.
+
+The runner keeps aggregate counts and samples the first 32 action results and 16 iteration results per virtual user by
+default. These samples keep status, timing, and failure labels. Use `RunSettings.withHistory(HistorySettings.debug(...))`
+for an explicitly bounded sample with full payloads.
+
 ## Build
 
 Set `JAVA_HOME` to a JDK 25 installation and run the Gradle wrapper from the repository root.

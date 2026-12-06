@@ -134,7 +134,7 @@ public final class Runner {
             var launch = slots.launch(scenario.id(), (user, reservedAt) -> {
                 var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
                 control.register(user.vuId(), state);
-                var actions = new ActionExecutor(clock, state, control::record);
+                var actions = new ActionExecutor(clock, state, result -> control.record(result.inScenario(user.scenarioId())));
                 var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
                         settings.iterations(), clock, startedAt, control, state);
                 var vu = new VirtualUser<>(user, work::run);

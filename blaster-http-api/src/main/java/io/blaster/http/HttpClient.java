@@ -49,9 +49,18 @@ public final class HttpClient {
 
     public final class RequestBuilder {
         private final HttpRequestSpec.Builder request;
+        private String actionName;
 
         private RequestBuilder(HttpRequestSpec.Builder request) {
             this.request = request;
+        }
+
+        public RequestBuilder named(String name) {
+            if (Objects.requireNonNull(name, "name").isBlank()) {
+                throw new IllegalArgumentException("HTTP action name must not be blank");
+            }
+            this.actionName = name;
+            return this;
         }
 
         public RequestBuilder header(String name, String value) {
@@ -70,19 +79,21 @@ public final class HttpClient {
         }
 
         public SentRequest send() {
-            return new SentRequest(request.build());
+            return new SentRequest(request.build(), actionName);
         }
     }
 
     public final class SentRequest {
         private final HttpRequestSpec request;
+        private final String actionName;
 
-        private SentRequest(HttpRequestSpec request) {
+        private SentRequest(HttpRequestSpec request, String name) {
             this.request = request;
+            this.actionName = name == null ? request.method().name() : name;
         }
 
         public Action<Response<String>> asText() {
-            return Action.protocolAction(request.method() + " " + request.requestTarget(),
+            return Action.protocolAction(actionName,
                     user -> readText(request, user));
         }
     }
