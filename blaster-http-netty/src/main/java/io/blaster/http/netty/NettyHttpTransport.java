@@ -1,10 +1,16 @@
 package io.blaster.http.netty;
 
 import java.time.Duration;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 import io.blaster.http.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
+import io.blaster.http.transport.ExchangeResult;
+import io.blaster.http.transport.TransportFailure;
 import io.blaster.http.transport.HttpTransport;
 import io.netty.channel.EventLoop;
 
@@ -13,6 +19,8 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     private final AddressLookup lookup;
     private final ChannelConnector connector;
     private final Duration connectTimeout;
+    private final Set<HttpExchange> active = new HashSet<>();
+    private boolean closed;
 
     public NettyHttpTransport() {
         this(new NioResources(1), null);
@@ -35,13 +43,34 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
 
     @Override
     public ExchangeHandle exchange(HttpRequestSpec request, ExchangeContext context) {
-        var operation = new HttpExchange(nextLoop(), request, context, lookup, connector, connectTimeout);
+        HttpExchange operation;
+        synchronized (active) {
+            if (closed) {
+                var failure = new TransportFailure(TransportFailure.Reason.TRANSPORT_CLOSED,
+                        TransportFailure.Phase.ACQUIRE, null);
+                return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {});
+            }
+            operation = new HttpExchange(nextLoop(), request, context, lookup, connector, connectTimeout);
+            active.add(operation);
+        }
+        var handle = operation.handle();
+        handle.result().whenComplete((outcome, error) -> {
+            synchronized (active) {
+                active.remove(operation);
+            }
+        });
         operation.start();
-        return operation.handle();
+        return handle;
     }
 
     @Override
     public void close() {
+        List<HttpExchange> snapshot;
+        synchronized (active) {
+            closed = true;
+            snapshot = List.copyOf(active);
+        }
+        snapshot.forEach(HttpExchange::shutdown);
         resources.close();
     }
 }
