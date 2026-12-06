@@ -20,7 +20,7 @@ class HttpRequestSpecTest {
     @Test
     void takesOwnershipOfASnapshotWhenBuildingARequest() {
         byte[] source = {1, 2};
-        var builder = HttpRequestSpec.get(URI.create("http://localhost")).header("X-Key", "first").body(source);
+        var builder = HttpRequestSpec.post(URI.create("http://localhost")).header("X-Key", "first").body(source);
         source[0] = 9;
         var request = builder.build();
         builder.header("X-Key", "second").body(new byte[] {3});
@@ -29,5 +29,13 @@ class HttpRequestSpecTest {
         assertArrayEquals(new byte[] {1, 2}, request.bodyBytes());
         assertEquals(List.of(new HttpRequestSpec.Header("X-Key", "first")), request.headers());
         assertThrows(IllegalArgumentException.class, () -> builder.header("X-Key", "line\r\nbreak"));
+    }
+
+    @Test
+    void rejectsCallerOverridesForManagedHeaders() {
+        var builder = HttpRequestSpec.post(URI.create("http://localhost"));
+        for (String name : List.of("Host", "CONTENT-LENGTH", "Transfer-Encoding", "expect")) {
+            assertThrows(IllegalArgumentException.class, () -> builder.header(name, "any"));
+        }
     }
 }

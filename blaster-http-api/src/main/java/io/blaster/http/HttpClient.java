@@ -23,6 +23,10 @@ public final class HttpClient {
         return new RequestBuilder(HttpRequestSpec.get(uri));
     }
 
+    public RequestBuilder post(URI uri) {
+        return new RequestBuilder(HttpRequestSpec.post(uri));
+    }
+
     public final class RequestBuilder {
         private final HttpRequestSpec.Builder request;
 
@@ -32,6 +36,11 @@ public final class HttpClient {
 
         public RequestBuilder header(String name, String value) {
             request.header(name, value);
+            return this;
+        }
+
+        public RequestBuilder body(byte[] bytes) {
+            request.body(bytes);
             return this;
         }
 

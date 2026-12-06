@@ -4,11 +4,14 @@ import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Locale;
+import java.util.Set;
 
 /** Immutable outgoing HTTP request. */
 public final class HttpRequestSpec {
+    private static final Set<String> MANAGED_HEADERS = Set.of("host", "content-length", "transfer-encoding", "expect");
     public enum Method {
-        GET
+        GET, POST
     }
 
     public record Header(String name, String value) {
@@ -43,6 +46,10 @@ public final class HttpRequestSpec {
 
     public static Builder get(URI uri) {
         return new Builder(Method.GET, uri);
+    }
+
+    public static Builder post(URI uri) {
+        return new Builder(Method.POST, uri);
     }
 
     public Method method() {
@@ -85,7 +92,11 @@ public final class HttpRequestSpec {
         }
 
         public Builder header(String name, String value) {
-            headers.add(new Header(name, value));
+            var header = new Header(name, value);
+            if (MANAGED_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("The HTTP transport manages the " + name + " header");
+            }
+            headers.add(header);
             return this;
         }
 
@@ -95,6 +106,9 @@ public final class HttpRequestSpec {
         }
 
         public HttpRequestSpec build() {
+            if (method == Method.GET && body.length != 0) {
+                throw new IllegalArgumentException("A byte body is only supported for POST");
+            }
             return new HttpRequestSpec(this);
         }
     }
