@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.BiFunction;
 
 import io.blaster.api.UserContext;
 
@@ -23,11 +24,17 @@ final class VuAdmission {
     private final Object lock;
     private final UUID runId;
     private final int limit;
+    private final NanoClock clock;
     private final Map<Long, VirtualUser<VuResult>> active = new LinkedHashMap<>();
     private long nextId;
     private boolean open = true;
 
     VuAdmission(Object lock, UUID runId, int limit) {
+        this(lock, runId, limit, NanoClock.system());
+    }
+
+    VuAdmission(Object lock, UUID runId, int limit, NanoClock clock) {
+        this.clock = clock;
         if (limit < 1) {
             throw new IllegalArgumentException("Slot limit must be positive");
         }
@@ -37,7 +44,12 @@ final class VuAdmission {
     }
 
     Result launch(String scenarioId, Function<UserContext, VirtualUser<VuResult>> factory) {
+        return launch(scenarioId, (user, reservedAt) -> factory.apply(user));
+    }
+
+    Result launch(String scenarioId, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory) {
         long id;
+        long reservedAt;
         synchronized (lock) {
             if (!open) {
                 return new Result(Status.ADMISSION_CLOSED);
@@ -46,11 +58,12 @@ final class VuAdmission {
                 return new Result(Status.AT_CAPACITY);
             }
             id = ++nextId;
+            reservedAt = clock.now();
             active.put(id, null);
         }
         boolean started = false;
         try {
-            var vu = factory.apply(new UserContext(runId, scenarioId, id));
+            var vu = factory.apply(new UserContext(runId, scenarioId, id), reservedAt);
             synchronized (lock) {
                 if (!open) {
                     return new Result(Status.ADMISSION_CLOSED);

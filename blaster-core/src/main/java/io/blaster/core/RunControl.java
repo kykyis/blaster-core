@@ -9,7 +9,11 @@ final class RunControl {
     private boolean finished;
 
     RunControl(UUID runId, int maxUsers) {
-        slots = new VuAdmission(this, runId, maxUsers);
+        this(runId, maxUsers, NanoClock.system());
+    }
+
+    RunControl(UUID runId, int maxUsers, NanoClock clock) {
+        slots = new VuAdmission(this, runId, maxUsers, clock);
     }
 
     VuAdmission slots() {

@@ -1,8 +1,11 @@
 package io.blaster.api;
 
+import java.time.Duration;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 public final class UserContext {
     private final UUID runId;
@@ -10,6 +13,7 @@ public final class UserContext {
     private final long vuId;
     private final UserVariables vars = new UserVariables();
     private final Consumer<AutoCloseable> resources;
+    private final Supplier<Optional<Duration>> remainingBudget;
 
     public UserContext(UUID runId, String scenarioId, long vuId) {
         this(runId, scenarioId, vuId, resource -> {
@@ -18,6 +22,12 @@ public final class UserContext {
     }
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources) {
+        this(runId, scenarioId, vuId, resources, Optional::empty);
+    }
+
+    public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
+                       Supplier<Optional<Duration>> remainingBudget) {
+        this.remainingBudget = Objects.requireNonNull(remainingBudget, "remainingBudget");
         this.runId = Objects.requireNonNull(runId, "runId");
         this.scenarioId = Objects.requireNonNull(scenarioId, "scenarioId");
         this.vuId = vuId;
@@ -38,6 +48,10 @@ public final class UserContext {
 
     public UserVariables vars() {
         return vars;
+    }
+
+    public Optional<Duration> remainingBudget() {
+        return remainingBudget.get();
     }
 
     public <T extends AutoCloseable> T registerResource(T resource) {

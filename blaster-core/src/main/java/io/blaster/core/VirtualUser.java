@@ -27,6 +27,10 @@ final class VirtualUser<T> {
         });
     }
 
+    Thread thread() {
+        return thread;
+    }
+
     void start() {
         thread.start();
     }

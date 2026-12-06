@@ -8,6 +8,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ThreadFactory;
+import java.util.function.Function;
 
 import io.blaster.api.Failure;
 
@@ -19,6 +20,7 @@ public final class Runner {
     private static final Duration JOIN_POLL = Duration.ofMillis(1);
     private final NanoClock clock;
     private final ThreadFactory coordinators;
+    private final Function<NanoClock, DeadlineTimer> timers;
 
     public Runner() {
         this(NanoClock.system());
@@ -29,8 +31,13 @@ public final class Runner {
     }
 
     Runner(NanoClock clock, ThreadFactory coordinators) {
+        this(clock, coordinators, ScheduledDeadlineTimer::new);
+    }
+
+    Runner(NanoClock clock, ThreadFactory coordinators, Function<NanoClock, DeadlineTimer> timers) {
         this.clock = clock;
         this.coordinators = coordinators;
+        this.timers = timers;
     }
 
     public RunHandle start(RunPlan plan) {
@@ -41,14 +48,20 @@ public final class Runner {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
         var runId = UUID.randomUUID();
-        var control = new RunControl(runId, plan.settings().maxActiveUsers());
+        var control = new RunControl(runId, plan.settings().maxActiveUsers(), clock);
         var handle = new RunHandle(control::stop);
-        coordinators.newThread(() -> coordinate(runId, plan, externalResources, handle, control)).start();
+        var timer = timers.apply(clock);
+        try {
+            coordinators.newThread(() -> coordinate(runId, plan, externalResources, handle, control, timer)).start();
+        } catch (RuntimeException | Error failure) {
+            timer.close();
+            throw failure;
+        }
         return handle;
     }
 
     private void coordinate(UUID runId, RunPlan plan, ResourceScope externalResources, RunHandle handle,
-                            RunControl control) {
+                            RunControl control, DeadlineTimer timer) {
         var resources = new ResourceScope();
         var scope = new LifecycleScope<>(new ScopeContext(runId, null, resources), plan.lifecycle(), resources);
         var scopes = new ArrayList<ScenarioScope>();
@@ -69,7 +82,7 @@ public final class Runner {
                 scenarioScope.prepare();
             }
             if (control.admit()) {
-                failure = runUsers(plan, users, control);
+                failure = runUsers(plan, users, control, timer);
                 window = RunOutcome.Window.COMPLETE;
             }
         } catch (Throwable cause) {
@@ -83,12 +96,13 @@ public final class Runner {
         }
         var primary = cleanup.primary(failure);
         control.finish();
+        timer.close();
         var status = control.stopped() ? RunOutcome.Status.STOPPED
                 : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
         handle.finish(new RunOutcome(runId, status, window, primary, cleanup.all(), users));
     }
 
-    private Failure runUsers(RunPlan plan, Map<Long, VuResult> results, RunControl control) {
+    private Failure runUsers(RunPlan plan, Map<Long, VuResult> results, RunControl control, DeadlineTimer timer) {
         var settings = plan.settings();
         var scenario = plan.selectedScenario();
         var slots = control.slots();
@@ -96,11 +110,14 @@ public final class Runner {
         long startedAt = clock.now();
         Failure failure = null;
         for (int i = 0; i < settings.users(); i++) {
-            var launch = slots.launch(scenario.id(), user -> {
-                var actions = new ActionExecutor(clock, new VuControl(control), record -> {});
+            var launch = slots.launch(scenario.id(), (user, reservedAt) -> {
+                var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
+                var actions = new ActionExecutor(clock, state, record -> {});
                 var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
-                        settings.iterations(), clock, startedAt, control);
-                return new VirtualUser<>(user, work::run);
+                        settings.iterations(), clock, startedAt, control, state);
+                var vu = new VirtualUser<>(user, work::run);
+                state.arm(vu.thread(), timer);
+                return vu;
             });
             if (launch.status() == VuAdmission.Status.ADMISSION_CLOSED) {
                 break;
