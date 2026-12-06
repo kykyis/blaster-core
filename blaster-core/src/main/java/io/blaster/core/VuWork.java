@@ -59,26 +59,27 @@ final class VuWork {
         boolean fatal = false;
         var cleanup = new CleanupFailures();
         var iterations = new ArrayList<IterationResult>();
+        var counts = new ResultCounts.Counter();
         var phase = SETUP;
         try {
             if (run.admit(() -> control.currentCancellation() == null)) {
                 scope.prepare();
                 phase = Failure.Phase.BODY;
-                result = executeIterations(iterations);
+                result = executeIterations(iterations, counts);
             } else {
                 result = stoppedBeforeFirstIteration();
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            result = new VuResult(VuResult.Status.CANCELLED, new Failure("INTERRUPTED", phase, exception), iterations);
+            result = new VuResult(VuResult.Status.CANCELLED, new Failure("INTERRUPTED", phase, exception), iterations, List.of(), null, counts.snapshot());
         } catch (Exception | AssertionError failure) {
             result = new VuResult(VuResult.Status.FAILED,
-                    new Failure(ActionExecutor.exceptionReason(failure), phase, failure), iterations);
+                    new Failure(ActionExecutor.exceptionReason(failure), phase, failure), iterations, List.of(), null, counts.snapshot());
         } catch (Error error) {
             fatal = true;
             var failure = new Failure(ActionExecutor.exceptionReason(error), phase, error);
             run.abort(failure, control);
-            result = new VuResult(VuResult.Status.FAILED, failure, iterations);
+            result = new VuResult(VuResult.Status.FAILED, failure, iterations, List.of(), null, counts.snapshot());
         } finally {
             String cancellation = control.enterCleanup();
             if (!fatal && cancellation != null) {
@@ -86,7 +87,7 @@ final class VuWork {
                 var cause = previous == null ? null : previous.cause();
                 var cancelled = previous != null && previous.reason().equals(cancellation) ? previous
                         : new Failure(cancellation, previous == null ? phase : previous.phase(), cause, previous);
-                result = new VuResult(VuResult.Status.CANCELLED, cancelled, result.iterations());
+                result = new VuResult(VuResult.Status.CANCELLED, cancelled, result.iterations(), List.of(), null, counts.snapshot());
             }
             boolean interrupted = Thread.interrupted();
             try {
@@ -102,20 +103,27 @@ final class VuWork {
         return result.afterCleanup(cleanup);
     }
 
-    private VuResult executeIterations(List<IterationResult> iterations) {
+    private VuResult executeIterations(List<IterationResult> iterations, ResultCounts.Counter counts) {
+        var history = run.history();
         while (run.admit(() -> control.currentCancellation() == null
-                && policy.admits(iterations.size(), clock, windowStart))) {
-            var iteration = executor.execute(scenario, user).numbered(iterations.size() + 1L);
-            iterations.add(iteration);
+                && policy.admits(counts.total(), clock, windowStart))) {
+            var iteration = executor.execute(scenario, user).numbered(counts.total() + 1);
+            counts.record(iteration);
+            run.recordIteration(iteration);
+            if (iterations.size() < history.iterationSamplesPerUser()) {
+                iterations.add(history.retainPayloads() ? iteration : iteration.summary());
+            }
             if (iteration.status() == IterationResult.Status.CANCELLED) {
-                return new VuResult(VuResult.Status.CANCELLED, iteration.failure(), iterations);
+                return new VuResult(VuResult.Status.CANCELLED, iteration.failure(), iterations, List.of(), null,
+                        counts.snapshot());
             }
             if (iteration.buildFailed()) {
-                return new VuResult(VuResult.Status.FAILED, iteration.failure(), iterations);
+                return new VuResult(VuResult.Status.FAILED, iteration.failure(), iterations, List.of(), null,
+                        counts.snapshot());
             }
         }
-        return iterations.isEmpty() && run.stopped() ? stoppedBeforeFirstIteration()
-                : new VuResult(VuResult.Status.COMPLETED, null, iterations);
+        return counts.total() == 0 && run.stopped() ? stoppedBeforeFirstIteration()
+                : new VuResult(VuResult.Status.COMPLETED, null, iterations, List.of(), null, counts.snapshot());
     }
 
     private static VuResult stoppedBeforeFirstIteration() {

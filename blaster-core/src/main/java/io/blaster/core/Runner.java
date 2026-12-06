@@ -51,7 +51,7 @@ public final class Runner {
         var timer = timers.apply(clock);
         var settings = plan.settings();
         var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
-                settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos());
+                settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history());
         var handle = new RunHandle(control::stop);
         control.attach(handle);
         try {

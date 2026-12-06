@@ -28,7 +28,7 @@ class HttpActionTest {
             var action = client.get(Loopback.uri(server, "/redirect")).send().asText();
             assertEquals(0, calls.get());
             var scenario = new ScenarioPlan("http", user -> action);
-            var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("http", 1)));
+            var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("http", 1).withHistory(io.blaster.core.HistorySettings.debug(1, 0))));
 
             try (var socket = server.accept()) {
                 socket.setSoTimeout(5000);

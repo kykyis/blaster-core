@@ -10,7 +10,7 @@ import io.blaster.api.Failure;
 
 public record RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
                          Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
-                         PendingStage pendingStage) {
+                         PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts) {
     public enum Status {
         COMPLETED, STOPPED, FAILED, STOP_INCOMPLETE, ABORTED
     }

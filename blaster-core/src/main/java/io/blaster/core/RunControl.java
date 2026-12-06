@@ -16,6 +16,9 @@ final class RunControl {
     private final DeadlineTimer timer;
     private final long graceNanos;
     private final long interruptWaitNanos;
+    private final HistorySettings history;
+    private final ResultCounts.Counter actionCounts = new ResultCounts.Counter();
+    private final ResultCounts.Counter iterationCounts = new ResultCounts.Counter();
 
     private final Map<Long, VuControl> users = new LinkedHashMap<>();
     private final List<ActionResult<?>> actions = new ArrayList<>();
@@ -40,12 +43,22 @@ final class RunControl {
     }
 
     RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos) {
+        this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, HistorySettings.DEFAULT);
+    }
+
+    RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
+               HistorySettings history) {
         this.runId = runId;
+        this.history = history;
         slots = new VuAdmission(this, runId, maxUsers, clock);
         this.clock = clock;
         this.timer = timer;
         this.graceNanos = graceNanos;
         this.interruptWaitNanos = interruptWaitNanos;
+    }
+
+    HistorySettings history() {
+        return history;
     }
 
     void attach(RunHandle handle) {
@@ -111,7 +124,17 @@ final class RunControl {
     synchronized void record(ActionResult<?> action) {
         freezeIfDue();
         if (snapshot == null) {
-            actions.add(action);
+            actionCounts.record(action.outcome().failure() == null, action.cancelled());
+            if (actions.size() < history.actionSamples()) {
+                actions.add(history.retainPayloads() ? action : action.summary());
+            }
+        }
+    }
+
+    synchronized void recordIteration(IterationResult iteration) {
+        freezeIfDue();
+        if (snapshot == null) {
+            iterationCounts.record(iteration);
         }
     }
 
@@ -199,7 +222,8 @@ final class RunControl {
         if (snapshot == null && !finished && resultAt != null && NanoClock.elapsed(resultAt, clock.now()) >= 0) {
             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
             publish(new RunOutcome(runId, status, window, fatal == null ? workFailure : fatal,
-                    cleanupFailures, confirmed, actions, slots.activeIds(), stage));
+                    cleanupFailures, confirmed, actions, slots.activeIds(), stage,
+                    actionCounts.snapshot(), iterationCounts.snapshot()));
         }
     }
 
@@ -261,7 +285,8 @@ final class RunControl {
             var status = fatal != null ? RunOutcome.Status.ABORTED : stopped ? RunOutcome.Status.STOPPED
                     : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
             publish(new RunOutcome(runId, status, window, primary,
-                    cleanupFailures, confirmed, actions, List.of(), null));
+                    cleanupFailures, confirmed, actions, List.of(), null,
+                    actionCounts.snapshot(), iterationCounts.snapshot()));
         }
         return List.copyOf(cleanupFailures);
     }

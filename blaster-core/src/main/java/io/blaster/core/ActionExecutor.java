@@ -176,7 +176,7 @@ final class ActionExecutor {
 
     private <T> ActionOutcome<T> record(String name, long duration, Failure cancellation, ActionOutcome<T> outcome) {
         var chosen = cancellation == null ? outcome : ActionOutcome.<T>failed(cancellation);
-        results.accept(new ActionResult<>(name, chosen, duration));
+        results.accept(new ActionResult<>(name, chosen, duration, cancellation != null));
         return chosen;
     }
 

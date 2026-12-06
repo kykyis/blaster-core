@@ -23,6 +23,10 @@ public record IterationResult(Status status, Failure failure, boolean buildFaile
         return new IterationResult(status, failure, buildFailed, number);
     }
 
+    IterationResult summary() {
+        return failure == null ? this : new IterationResult(status, HistorySettings.summarize(failure), buildFailed, number);
+    }
+
     public boolean succeeded() {
         return status == Status.SUCCESS;
     }

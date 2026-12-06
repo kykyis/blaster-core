@@ -37,7 +37,7 @@ class NettyPostTest {
                 }
                 var result = run.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
                 assertEquals(2, result.actions().size());
-                assertTrue(result.actions().stream().allMatch(actionResult -> actionResult.outcome().hasValue()));
+                assertEquals(2, result.actionCounts().succeeded());
             }
         }
     }
