@@ -1,0 +1,77 @@
+package io.blaster.http;
+
+import java.net.URI;
+import java.util.Objects;
+import java.util.concurrent.ExecutionException;
+
+import io.blaster.api.Action;
+import io.blaster.api.ActionOutcome;
+import io.blaster.api.Failure;
+import io.blaster.api.UserContext;
+import io.blaster.http.transport.ExchangeContext;
+import io.blaster.http.transport.ExchangeResult;
+import io.blaster.http.transport.HttpTransport;
+
+public final class HttpClient {
+    private final HttpTransport transport;
+
+    public HttpClient(HttpTransport transport) {
+        this.transport = Objects.requireNonNull(transport, "transport");
+    }
+
+    public RequestBuilder get(URI uri) {
+        return new RequestBuilder(HttpRequestSpec.get(uri));
+    }
+
+    public final class RequestBuilder {
+        private final HttpRequestSpec.Builder request;
+
+        private RequestBuilder(HttpRequestSpec.Builder request) {
+            this.request = request;
+        }
+
+        public RequestBuilder header(String name, String value) {
+            request.header(name, value);
+            return this;
+        }
+
+        public SentRequest send() {
+            return new SentRequest(request.build());
+        }
+    }
+
+    public final class SentRequest {
+        private final HttpRequestSpec request;
+
+        private SentRequest(HttpRequestSpec request) {
+            this.request = request;
+        }
+
+        public Action<Response<String>> asText() {
+            return Action.protocolAction(request.method() + " " + request.requestTarget(),
+                    user -> readText(request, user));
+        }
+    }
+
+    private ActionOutcome<Response<String>> readText(HttpRequestSpec request, UserContext user)
+            throws InterruptedException, ExecutionException {
+        var exchange = transport.exchange(request, new ExchangeContext(user.remainingBudget(), System::nanoTime, () -> {}));
+        return switch (exchange.result().get()) {
+            case ExchangeResult.Success success -> decodeText(success.response());
+            case ExchangeResult.Failed failed -> {
+                var failure = failed.failure();
+                yield ActionOutcome.failed(new Failure(failure.reason().name(), Failure.Phase.valueOf(failure.phase().name()),
+                        failure.cause()).withDetail(failure));
+            }
+        };
+    }
+
+    private static ActionOutcome<Response<String>> decodeText(RawResponse raw) {
+        try {
+            return ActionOutcome.success(raw.asText());
+        } catch (ResponseException failure) {
+            return ActionOutcome.failed(new Failure(failure.reason().name(), Failure.Phase.DECODE_TEXT, failure)
+                    .withDetail(raw));
+        }
+    }
+}

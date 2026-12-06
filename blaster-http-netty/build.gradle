@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     api project(':blaster-http-api')
+    testImplementation project(':blaster-core')
     implementation platform('io.netty:netty-bom:4.2.21.Final')
     implementation 'io.netty:netty-transport'
     implementation 'io.netty:netty-codec-http'
