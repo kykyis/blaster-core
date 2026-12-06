@@ -70,6 +70,10 @@ On Windows, use a semicolon as the classpath separator. The example prints `COMP
 
 `RunHandle.stop()` closes admission and returns the same completion stage as `outcome()`. If work outlives the stop deadline, the runner can publish a partial result while resources remain open. Wait on `cleanup()` to observe resource closure.
 
+The coordinator confirms user exits in completion-notification order before releasing their slots. For ordinary user
+failures, the first failure observed in that order becomes the primary run failure. Fatal errors and earlier
+preparation failures retain their separate lifecycle semantics.
+
 ## HTTP client capacity
 
 A client defaults to 64 distinct origins, four connections per origin, and 64 queued exchanges per origin. Size these

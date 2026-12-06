@@ -1,12 +1,12 @@
 package io.blaster.core;
 
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
 
@@ -17,7 +17,6 @@ import static io.blaster.api.Failure.Phase.SETUP;
 import static io.blaster.api.Failure.Phase.START_VU;
 
 public final class Runner {
-    private static final Duration JOIN_POLL = Duration.ofMillis(1);
     private final NanoClock clock;
     private final ThreadFactory coordinators;
     private final Function<NanoClock, DeadlineTimer> timers;
@@ -128,6 +127,7 @@ public final class Runner {
         var scenario = plan.selectedScenario();
         var slots = control.slots();
         Map<Long, VirtualUser<VuResult>> active = new LinkedHashMap<>();
+        var readyToJoin = new LinkedBlockingQueue<Long>();
         long startedAt = control.windowStart();
         Failure failure = null;
         for (int i = 0; i < settings.users(); i++) {
@@ -137,7 +137,7 @@ public final class Runner {
                 var actions = new ActionExecutor(clock, state, result -> control.record(result.inScenario(user.scenarioId())));
                 var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
                         settings.iterations(), clock, startedAt, control, state);
-                var vu = new VirtualUser<>(user, work::run);
+                var vu = new VirtualUser<>(user, work::run, () -> readyToJoin.add(user.vuId()));
                 state.arm(vu.thread(), timer);
                 return vu;
             });
@@ -156,32 +156,36 @@ public final class Runner {
 
         boolean interrupted = false;
         while (!active.isEmpty()) {
-            var entries = active.entrySet().iterator();
-            while (entries.hasNext()) {
-                var entry = entries.next();
-                try {
-                    if (!entry.getValue().join(JOIN_POLL)) {
-                        continue;
-                    }
-                } catch (InterruptedException ignored) {
-                    interrupted = true;
-                    continue;
+            long id;
+            try {
+                id = readyToJoin.take();
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+                continue;
+            }
+
+            var user = active.get(id);
+            try {
+                user.join();
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+                readyToJoin.add(id);
+                continue;
+            }
+            active.remove(id);
+            VuResult outcome = null;
+            try {
+                outcome = user.outcome().toCompletableFuture().join();
+                if (failure == null && outcome.status() == VuResult.Status.FAILED) {
+                    failure = outcome.failure();
                 }
-                entries.remove();
-                VuResult outcome = null;
-                try {
-                    outcome = entry.getValue().outcome().toCompletableFuture().join();
-                    if (failure == null && outcome.status() == VuResult.Status.FAILED) {
-                        failure = outcome.failure();
-                    }
-                } catch (CompletionException exception) {
-                    if (failure == null) {
-                        failure = new Failure(ActionExecutor.exceptionReason(exception.getCause()),
-                                BODY, exception.getCause());
-                    }
-                } finally {
-                    control.confirmExit(entry.getKey(), entry.getValue(), outcome);
+            } catch (CompletionException exception) {
+                if (failure == null) {
+                    failure = new Failure(ActionExecutor.exceptionReason(exception.getCause()),
+                            BODY, exception.getCause());
                 }
+            } finally {
+                control.confirmExit(id, user, outcome);
             }
         }
         if (interrupted) {
