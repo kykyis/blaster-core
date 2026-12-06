@@ -25,16 +25,16 @@ final class IterationExecutor {
         try {
             iteration = scenario.iteration(user);
         } catch (InterruptedException exception) {
-            return new IterationResult(actions.interrupted(BUILD_ITERATION, exception));
+            return IterationResult.cancelled(actions.interrupted(BUILD_ITERATION, exception));
         } catch (Exception | AssertionError exception) {
-            return new IterationResult(new Failure(ActionExecutor.exceptionReason(exception), BUILD_ITERATION, exception));
+            return IterationResult.buildFailure(new Failure(ActionExecutor.exceptionReason(exception), BUILD_ITERATION, exception));
         }
 
         if (iteration == null) {
-            return new IterationResult(new Failure("INVALID_ITERATION", BUILD_ITERATION, null));
+            return IterationResult.buildFailure(new Failure("INVALID_ITERATION", BUILD_ITERATION, null));
         }
         return switch (iteration) {
-            case Action<?> action -> new IterationResult(actions.execute(action, user).failure());
+            case Action<?> action -> iterationResult(actions.execute(action, user));
             case Chain<?> chain -> executeChain(chain, user);
         };
     }
@@ -50,16 +50,22 @@ final class IterationExecutor {
             try {
                 action = Objects.requireNonNull(step.build(outcome), "Next action factory returned null");
             } catch (InterruptedException exception) {
-                return new IterationResult(actions.interrupted(BUILD_NEXT_ACTION, exception));
+                return IterationResult.cancelled(actions.interrupted(BUILD_NEXT_ACTION, exception));
             } catch (Exception | AssertionError exception) {
-                return new IterationResult(
+                return IterationResult.buildFailure(
                         new Failure(ActionExecutor.exceptionReason(exception), BUILD_NEXT_ACTION, exception));
             }
             outcome = actions.execute(action, user);
             if (outcome.failure() != null) {
-                return new IterationResult(outcome.failure());
+                return iterationResult(outcome);
             }
         }
         return new IterationResult(null);
+    }
+
+    private IterationResult iterationResult(ActionOutcome<?> outcome) {
+        return Thread.currentThread().isInterrupted() && outcome.failure() != null
+                ? IterationResult.cancelled(outcome.failure())
+                : new IterationResult(outcome.failure());
     }
 }
