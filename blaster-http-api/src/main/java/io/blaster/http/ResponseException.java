@@ -3,11 +3,11 @@ package io.blaster.http;
 /** A response-processing failure with a reason and the phase that produced it. */
 public final class ResponseException extends RuntimeException {
     public enum Reason {
-        INVALID_CHARSET, INVALID_TEXT, UNSUPPORTED_CONTENT_ENCODING, EMPTY_JSON_BODY, INVALID_JSON
+        INVALID_CHARSET, INVALID_TEXT, UNSUPPORTED_CONTENT_ENCODING, EMPTY_JSON_BODY, INVALID_JSON, DTO_MAPPING_FAILED
     }
 
     public enum Phase {
-        DECODE_TEXT, DECODE_JSON
+        DECODE_TEXT, DECODE_JSON, MAP_DTO
     }
 
     private final Reason reason;

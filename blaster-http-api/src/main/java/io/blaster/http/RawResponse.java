@@ -60,6 +60,11 @@ public final class RawResponse {
         return Response.of(status, headers, jsonTree().deepCopy());
     }
 
+    public <T> Response<T> as(Class<T> type) {
+        Objects.requireNonNull(type, "type");
+        return Response.of(status, headers, JsonDecoder.map(jsonTree(), type));
+    }
+
     JsonNode jsonTree() {
         return json.get(() -> JsonDecoder.decode(this));
     }
