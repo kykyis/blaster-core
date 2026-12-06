@@ -14,17 +14,35 @@ import io.blaster.http.transport.HttpTransport;
 
 public final class HttpClient {
     private final HttpTransport transport;
+    private final URI baseUrl;
 
     public HttpClient(HttpTransport transport) {
+        this(transport, null);
+    }
+
+    private HttpClient(HttpTransport transport, URI baseUrl) {
         this.transport = Objects.requireNonNull(transport, "transport");
+        this.baseUrl = baseUrl;
+    }
+
+    public HttpClient withBaseUrl(URI baseUrl) {
+        return new HttpClient(transport, HttpUri.base(baseUrl));
     }
 
     public RequestBuilder get(URI uri) {
-        return new RequestBuilder(HttpRequestSpec.get(uri));
+        return new RequestBuilder(HttpRequestSpec.get(HttpUri.resolve(baseUrl, uri)));
+    }
+
+    public RequestBuilder get(String reference) {
+        return get(URI.create(reference));
+    }
+
+    public RequestBuilder post(String reference) {
+        return post(URI.create(reference));
     }
 
     public RequestBuilder post(URI uri) {
-        return new RequestBuilder(HttpRequestSpec.post(uri));
+        return new RequestBuilder(HttpRequestSpec.post(HttpUri.resolve(baseUrl, uri)));
     }
 
     public final class RequestBuilder {

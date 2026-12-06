@@ -25,8 +25,8 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     @Override
     public ExchangeHandle exchange(HttpRequestSpec request, ExchangeContext context) {
         var reader = new ResponseReader();
-        var uri = request.uri();
-        var address = new InetSocketAddress(uri.getHost(), uri.getPort() < 0 ? 80 : uri.getPort());
+        var origin = request.origin();
+        var address = new InetSocketAddress(origin.host(), origin.port());
         var connect = resources.connect(nextLoop(), address, new ChannelInitializer<SocketChannel>() {
             @Override
             protected void initChannel(SocketChannel channel) {

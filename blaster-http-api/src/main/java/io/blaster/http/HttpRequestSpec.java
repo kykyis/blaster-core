@@ -34,12 +34,14 @@ public final class HttpRequestSpec {
 
     private final Method method;
     private final URI uri;
+    private final Origin origin;
     private final List<Header> headers;
     private final byte[] body;
 
     private HttpRequestSpec(Builder builder) {
         this.method = builder.method;
         this.uri = builder.uri;
+        this.origin = Origin.from(uri);
         this.headers = List.copyOf(builder.headers);
         this.body = builder.body;
     }
@@ -58,6 +60,10 @@ public final class HttpRequestSpec {
 
     public URI uri() {
         return uri;
+    }
+
+    public Origin origin() {
+        return origin;
     }
 
     public List<Header> headers() {
@@ -81,14 +87,8 @@ public final class HttpRequestSpec {
         private byte[] body = new byte[0];
 
         private Builder(Method method, URI uri) {
-            Objects.requireNonNull(uri, "uri");
-            if (!"http".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null
-                    || uri.getRawUserInfo() != null || uri.getRawFragment() != null
-                    || uri.getPort() == 0 || uri.getPort() > 65535) {
-                throw new IllegalArgumentException("Expected an absolute HTTP URI with a valid host");
-            }
             this.method = method;
-            this.uri = URI.create(uri.toASCIIString());
+            this.uri = HttpUri.absolute(uri);
         }
 
         public Builder header(String name, String value) {
