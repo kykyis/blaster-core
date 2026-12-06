@@ -77,6 +77,7 @@ public final class Runner {
         var scopes = new ArrayList<ScenarioScope>();
         var cleanup = new CleanupFailures();
         Failure failure = null;
+        boolean windowOpened = false;
         try {
             try {
                 if (control.beginPreparation()) {
@@ -93,7 +94,8 @@ public final class Runner {
             } finally {
                 control.endPreparation();
             }
-            if (control.openWindow()) {
+            windowOpened = control.openWindow();
+            if (windowOpened) {
                 failure = runUsers(plan, control, timer);
             }
         } catch (Throwable cause) {
@@ -109,9 +111,11 @@ public final class Runner {
             java.util.function.Consumer<Error> onFatal = error -> control.abort(
                     new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
             for (var scenario : scopes.reversed()) {
-                scenario.close(new ScopeResult(cleanup.primary(failure)), cleanup, onFatal);
+                var scenarioResult = windowOpened && scenario.plan().id().equals(plan.settings().scenarioId())
+                        ? control.scopeResult(failure) : new ScopeResult(null);
+                scenario.close(scenarioResult, cleanup, onFatal);
             }
-            scope.close(new ScopeResult(cleanup.primary(failure)), cleanup, onFatal);
+            scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
             externalResources.close(cleanup, onFatal);
         }
         var failures = control.finish(cleanup);
@@ -124,7 +128,7 @@ public final class Runner {
         var scenario = plan.selectedScenario();
         var slots = control.slots();
         Map<Long, VirtualUser<VuResult>> active = new LinkedHashMap<>();
-        long startedAt = clock.now();
+        long startedAt = control.windowStart();
         Failure failure = null;
         for (int i = 0; i < settings.users(); i++) {
             var launch = slots.launch(scenario.id(), (user, reservedAt) -> {
@@ -137,11 +141,14 @@ public final class Runner {
                 state.arm(vu.thread(), timer);
                 return vu;
             });
-            if (launch.status() == VuAdmission.Status.ADMISSION_CLOSED) {
-                break;
-            }
             if (launch.status() != VuAdmission.Status.STARTED) {
-                failure = new Failure(launch.status().name(), START_VU, launch.cause());
+                control.discard(launch.id());
+                if (launch.status() != VuAdmission.Status.ADMISSION_CLOSED) {
+                    failure = new Failure(launch.status().name(), START_VU, launch.cause());
+                    if (launch.cause() instanceof Error error && !(error instanceof AssertionError)) {
+                        control.abort(failure, null);
+                    }
+                }
                 break;
             }
             active.put(launch.id(), launch.user());

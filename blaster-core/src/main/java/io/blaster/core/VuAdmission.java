@@ -66,7 +66,7 @@ final class VuAdmission {
             var vu = factory.apply(new UserContext(runId, scenarioId, id), reservedAt);
             synchronized (lock) {
                 if (!open) {
-                    return new Result(Status.ADMISSION_CLOSED);
+                    return new Result(Status.ADMISSION_CLOSED, null, null, id);
                 }
                 active.put(id, vu);
                 vu.start();

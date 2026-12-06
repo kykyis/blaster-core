@@ -58,32 +58,34 @@ final class VuWork {
         VuResult result = null;
         boolean fatal = false;
         var cleanup = new CleanupFailures();
+        var iterations = new ArrayList<IterationResult>();
         var phase = SETUP;
         try {
             if (run.admit(() -> control.currentCancellation() == null)) {
                 scope.prepare();
                 phase = Failure.Phase.BODY;
-                result = executeIterations();
+                result = executeIterations(iterations);
             } else {
                 result = stoppedBeforeFirstIteration();
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            result = new VuResult(VuResult.Status.CANCELLED, new Failure("INTERRUPTED", phase, exception), List.of());
+            result = new VuResult(VuResult.Status.CANCELLED, new Failure("INTERRUPTED", phase, exception), iterations);
         } catch (Exception | AssertionError failure) {
             result = new VuResult(VuResult.Status.FAILED,
-                    new Failure(ActionExecutor.exceptionReason(failure), phase, failure), List.of());
+                    new Failure(ActionExecutor.exceptionReason(failure), phase, failure), iterations);
         } catch (Error error) {
             fatal = true;
             var failure = new Failure(ActionExecutor.exceptionReason(error), phase, error);
             run.abort(failure, control);
-            result = new VuResult(VuResult.Status.FAILED, failure, List.of());
+            result = new VuResult(VuResult.Status.FAILED, failure, iterations);
         } finally {
             String cancellation = control.enterCleanup();
             if (!fatal && cancellation != null) {
                 var previous = result.failure();
                 var cause = previous == null ? null : previous.cause();
-                var cancelled = new Failure(cancellation, previous == null ? phase : previous.phase(), cause);
+                var cancelled = previous != null && previous.reason().equals(cancellation) ? previous
+                        : new Failure(cancellation, previous == null ? phase : previous.phase(), cause, previous);
                 result = new VuResult(VuResult.Status.CANCELLED, cancelled, result.iterations());
             }
             boolean interrupted = Thread.interrupted();
@@ -100,11 +102,10 @@ final class VuWork {
         return result.afterCleanup(cleanup);
     }
 
-    private VuResult executeIterations() {
-        var iterations = new ArrayList<IterationResult>();
+    private VuResult executeIterations(List<IterationResult> iterations) {
         while (run.admit(() -> control.currentCancellation() == null
                 && policy.admits(iterations.size(), clock, windowStart))) {
-            var iteration = executor.execute(scenario, user);
+            var iteration = executor.execute(scenario, user).numbered(iterations.size() + 1L);
             iterations.add(iteration);
             if (iteration.status() == IterationResult.Status.CANCELLED) {
                 return new VuResult(VuResult.Status.CANCELLED, iteration.failure(), iterations);

@@ -33,6 +33,8 @@ public final class ResourceScope {
                 if (failure instanceof Error error && !(error instanceof AssertionError)) {
                     onFatal.accept(error);
                 }
+            } finally {
+                failures.captureInterrupt();
             }
         }
     }

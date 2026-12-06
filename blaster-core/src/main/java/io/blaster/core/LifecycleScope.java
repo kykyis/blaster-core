@@ -35,6 +35,8 @@ final class LifecycleScope<C, R> {
                 if (failure instanceof Error error && !(error instanceof AssertionError)) {
                     onFatal.accept(error);
                 }
+            } finally {
+                failures.captureInterrupt();
             }
         }
         resources.close(failures, onFatal);

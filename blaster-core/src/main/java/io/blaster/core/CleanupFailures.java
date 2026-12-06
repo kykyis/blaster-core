@@ -10,9 +10,12 @@ final class CleanupFailures {
     private final List<Failure> failures = new ArrayList<>();
 
     void add(Failure.Phase phase, Throwable cause) {
-        var flagged = Thread.interrupted();
-        interrupted |= cause instanceof InterruptedException || flagged;
+        interrupted |= cause instanceof InterruptedException;
         failures.add(new Failure(ActionExecutor.exceptionReason(cause), phase, cause));
+    }
+
+    void captureInterrupt() {
+        interrupted |= Thread.interrupted();
     }
 
     boolean interrupted() {

@@ -27,6 +27,7 @@ final class RunControl {
     private RunOutcome.PendingStage stage = RunOutcome.PendingStage.PREPARATION;
     private Failure workFailure;
     private Failure fatal;
+    private long windowStart;
     private boolean stopped;
     private boolean finished;
     private Long forceAt;
@@ -63,9 +64,31 @@ final class RunControl {
         if (stopped) {
             return false;
         }
+        windowStart = clock.now();
         window = RunOutcome.Window.PARTIAL;
         stage = RunOutcome.PendingStage.VIRTUAL_USERS;
         return true;
+    }
+
+    synchronized long windowStart() {
+        return windowStart;
+    }
+
+    synchronized void discard(long id) {
+        var user = users.remove(id);
+        if (user != null) {
+            user.discard();
+        }
+    }
+
+    synchronized ScopeResult scopeResult(Failure failure) {
+        if (fatal != null) {
+            return new ScopeResult(ScopeResult.Status.ABORTED, fatal);
+        }
+        if (stopped) {
+            return new ScopeResult(ScopeResult.Status.STOPPED, failure);
+        }
+        return new ScopeResult(failure);
     }
 
     synchronized void confirmExit(long id, VirtualUser<VuResult> user, VuResult result) {
@@ -81,6 +104,7 @@ final class RunControl {
         }
         if (slots.activeIds().isEmpty()) {
             window = RunOutcome.Window.COMPLETE;
+            stage = RunOutcome.PendingStage.CLEANUP;
         }
     }
 
@@ -121,10 +145,6 @@ final class RunControl {
 
     synchronized boolean admit(BooleanSupplier condition) {
         return !stopped && condition.getAsBoolean();
-    }
-
-    synchronized boolean admit() {
-        return !stopped;
     }
 
     synchronized boolean beginPreparation() {

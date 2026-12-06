@@ -92,16 +92,22 @@ final class VuControl {
         String reason;
         synchronized (lock) {
             reason = currentCancellation();
-            cleaning = true;
-            if (timer != null) {
-                timer.cancel();
-            }
+            discard();
             signal = pendingSignal;
         }
         if (signal != null) {
             signal.await();
         }
         return reason;
+    }
+
+    void discard() {
+        synchronized (lock) {
+            cleaning = true;
+            if (timer != null) {
+                timer.cancel();
+            }
+        }
     }
 
     private boolean deadlineReached() {
