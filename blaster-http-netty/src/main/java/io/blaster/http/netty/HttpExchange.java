@@ -62,6 +62,10 @@ final class HttpExchange {
         return new ExchangeHandle(result, () -> onLoop(() -> fail(CANCELLED, null)));
     }
 
+    void queueFull() {
+        fail(POOL_QUEUE_FULL, null);
+    }
+
     void shutdown() {
         onLoop(() -> fail(TRANSPORT_CLOSED, null));
     }
@@ -227,7 +231,7 @@ final class HttpExchange {
         result.complete(outcome);
     }
 
-    private boolean mayProceed() {
+    boolean mayProceed() {
         if (!finished && now() - deadline >= 0) {
             fail(TIMEOUT, null);
         }

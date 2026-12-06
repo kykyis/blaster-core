@@ -21,14 +21,17 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     private final NioResources resources;
     private final AddressLookup lookup;
     private final ChannelConnector connector;
-    private final Duration connectTimeout;
-    private final Duration exchangeTimeout;
+    private final NettyHttpSettings settings;
     private final Set<HttpExchange> active = new HashSet<>();
     private final Map<Origin, OriginPool> pools = new HashMap<>();
     private boolean closed;
 
     public NettyHttpTransport() {
-        this(new NioResources(1), null);
+        this(new NettyHttpSettings());
+    }
+
+    public NettyHttpTransport(NettyHttpSettings settings) {
+        this(new NioResources(1), null, null, settings);
     }
 
     NettyHttpTransport(NioResources resources, AddressLookup lookup) {
@@ -36,15 +39,14 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     }
 
     NettyHttpTransport(NioResources resources, AddressLookup lookup, ChannelConnector connector, Duration connectTimeout) {
-        this(resources, lookup, connector, connectTimeout, Duration.ofSeconds(5));
+        this(resources, lookup, connector, new NettyHttpSettings(connectTimeout, Duration.ofSeconds(5), 4, 64));
     }
 
     NettyHttpTransport(NioResources resources, AddressLookup lookup, ChannelConnector connector,
-                       Duration connectTimeout, Duration exchangeTimeout) {
+                       NettyHttpSettings settings) {
         this.resources = resources;
-        this.exchangeTimeout = exchangeTimeout;
-        this.connector = connector;
-        this.connectTimeout = connectTimeout;
+        this.settings = java.util.Objects.requireNonNull(settings, "settings");
+        this.connector = connector == null ? resources::connect : connector;
         this.lookup = lookup == null ? resources::resolve : lookup;
     }
 
@@ -61,8 +63,9 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
                         TransportFailure.Phase.ACQUIRE, null);
                 return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {});
             }
-            var pool = pools.computeIfAbsent(request.origin(), origin -> new OriginPool(nextLoop()));
-            operation = new HttpExchange(pool, request, context, lookup, connector, connectTimeout, exchangeTimeout);
+            var pool = pools.computeIfAbsent(request.origin(), origin -> new OriginPool(nextLoop(),
+                    settings.maxConnectionsPerOrigin(), settings.maxPendingPerOrigin()));
+            operation = new HttpExchange(pool, request, context, lookup, connector, settings.connectTimeout(), settings.exchangeTimeout());
             active.add(operation);
         }
         var handle = operation.handle();

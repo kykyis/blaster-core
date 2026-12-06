@@ -1,5 +1,7 @@
 package io.blaster.http.netty;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -9,12 +11,19 @@ import io.netty.channel.EventLoop;
 
 final class OriginPool {
     private final EventLoop loop;
+    private final int maxConnections;
+    private final int maxPending;
     private final Set<Channel> channels = new HashSet<>();
-    private Channel idle;
+    private final Set<HttpExchange> opening = new HashSet<>();
+    private final Deque<Channel> idle = new ArrayDeque<>();
+    private final Deque<HttpExchange> waiting = new ArrayDeque<>();
     private boolean closed;
+    private boolean drainScheduled;
 
-    OriginPool(EventLoop loop) {
+    OriginPool(EventLoop loop, int maxConnections, int maxPending) {
         this.loop = loop;
+        this.maxConnections = maxConnections;
+        this.maxPending = maxPending;
     }
 
     EventLoop loop() {
@@ -26,43 +35,82 @@ final class OriginPool {
             operation.shutdown();
             return;
         }
-        var channel = idle;
-        idle = null;
-        if (channel != null && channel.isActive()) {
-            operation.borrow(channel);
-        } else {
-            if (channel != null) {
-                channel.close();
-            }
-            operation.openConnection();
+        if (waiting.isEmpty() && tryAdmit(operation)) {
+            return;
         }
+        if (waiting.size() == maxPending) {
+            operation.queueFull();
+            return;
+        }
+        waiting.addLast(operation);
+        scheduleDrain();
+    }
+
+    private boolean tryAdmit(HttpExchange operation) {
+        if (!operation.mayProceed()) {
+            return true;
+        }
+        while (!idle.isEmpty()) {
+            var channel = idle.removeFirst();
+            if (channel.isActive()) {
+                operation.borrow(channel);
+                return true;
+            }
+            channel.close();
+        }
+        if (channels.size() + opening.size() >= maxConnections) {
+            return false;
+        }
+        opening.add(operation);
+        operation.openConnection();
+        return true;
     }
 
     void opened(HttpExchange operation, Channel channel) {
+        opening.remove(operation);
         channels.add(channel);
         channel.closeFuture().addListener(ignored -> {
             channels.remove(channel);
-            if (idle == channel) {
-                idle = null;
-            }
+            idle.remove(channel);
+            scheduleDrain();
         });
     }
 
     void release(HttpExchange operation, Channel channel, boolean reusable) {
-        if (channel == null) {
-            return;
+        opening.remove(operation);
+        if (channel != null) {
+            if (!closed && reusable && channel.isActive()) {
+                idle.addLast(channel);
+            } else {
+                channel.close();
+            }
         }
-        if (!closed && idle == null && reusable && channel.isActive()) {
-            idle = channel;
-        } else {
-            channel.close();
+        scheduleDrain();
+    }
+
+    private void scheduleDrain() {
+        if (!closed && !drainScheduled && !waiting.isEmpty()) {
+            drainScheduled = true;
+            loop.execute(this::drain);
+        }
+    }
+
+    private void drain() {
+        drainScheduled = false;
+        while (!closed && !waiting.isEmpty()) {
+            var next = waiting.removeFirst();
+            if (!tryAdmit(next)) {
+                waiting.addFirst(next);
+                return;
+            }
         }
     }
 
     void close() {
         loop.execute(() -> {
             closed = true;
-            idle = null;
+            idle.clear();
+            waiting.clear();
             List.copyOf(channels).forEach(Channel::close);
         });
     }
