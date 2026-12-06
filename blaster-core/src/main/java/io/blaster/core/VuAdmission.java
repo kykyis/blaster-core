@@ -1,0 +1,98 @@
+package io.blaster.core;
+
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+
+import io.blaster.api.UserContext;
+
+final class VuAdmission {
+    enum Status {
+        STARTED, AT_CAPACITY, ADMISSION_CLOSED, START_FAILED
+    }
+
+    record Result(Status status, VirtualUser<VuResult> user, Throwable cause) {
+        Result(Status status) {
+            this(status, null, null);
+        }
+    }
+
+    private final Object lock;
+    private final UUID runId;
+    private final int limit;
+    private final Map<Long, VirtualUser<VuResult>> active = new LinkedHashMap<>();
+    private long nextId;
+    private boolean open = true;
+
+    VuAdmission(Object lock, UUID runId, int limit) {
+        if (limit < 1) {
+            throw new IllegalArgumentException("Slot limit must be positive");
+        }
+        this.lock = lock;
+        this.runId = runId;
+        this.limit = limit;
+    }
+
+    Result launch(String scenarioId, Function<UserContext, VirtualUser<VuResult>> factory) {
+        long id;
+        synchronized (lock) {
+            if (!open) {
+                return new Result(Status.ADMISSION_CLOSED);
+            }
+            if (active.size() == limit) {
+                return new Result(Status.AT_CAPACITY);
+            }
+            id = ++nextId;
+            active.put(id, null);
+        }
+        boolean started = false;
+        try {
+            var vu = factory.apply(new UserContext(runId, scenarioId, id));
+            synchronized (lock) {
+                if (!open) {
+                    return new Result(Status.ADMISSION_CLOSED);
+                }
+                active.put(id, vu);
+                vu.start();
+                started = true;
+            }
+            return new Result(Status.STARTED, vu, null);
+        } catch (RuntimeException | Error failure) {
+            return new Result(Status.START_FAILED, null, failure);
+        } finally {
+            if (!started) {
+                synchronized (lock) {
+                    active.remove(id);
+                }
+            }
+        }
+    }
+
+    List<Long> activeIds() {
+        synchronized (lock) {
+            return List.copyOf(active.keySet());
+        }
+    }
+
+    void close() {
+        synchronized (lock) {
+            open = false;
+        }
+    }
+
+    boolean confirmExit(long id, Duration timeout) throws InterruptedException {
+        VirtualUser<VuResult> user;
+        synchronized (lock) {
+            user = active.get(id);
+        }
+        if (user == null || !user.join(timeout)) {
+            return false;
+        }
+        synchronized (lock) {
+            return active.remove(id, user);
+        }
+    }
+}
