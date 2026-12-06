@@ -1,7 +1,10 @@
 package io.blaster.http.netty;
 
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 import io.blaster.http.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
@@ -10,6 +13,7 @@ import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
+import io.netty.channel.ConnectTimeoutException;
 import io.netty.channel.EventLoop;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.util.NetUtil;
@@ -21,15 +25,18 @@ final class HttpExchange {
     private final HttpRequestSpec request;
     private final AddressLookup lookup;
     private final ChannelConnector connector;
+    private final long connectTimeoutNanos;
+    private ScheduledFuture<?> connectTimer;
     private final CompletableFuture<ExchangeResult> result = new CompletableFuture<>();
     private Channel channel;
 
     HttpExchange(EventLoop loop, HttpRequestSpec request, ExchangeContext context,
-                 AddressLookup lookup, ChannelConnector connector) {
+                 AddressLookup lookup, ChannelConnector connector, Duration connectTimeout) {
         this.loop = loop;
         this.request = request;
         this.lookup = lookup;
         this.connector = connector;
+        this.connectTimeoutNanos = connectTimeout.toNanos();
     }
 
     ExchangeHandle handle() {
@@ -60,19 +67,26 @@ final class HttpExchange {
     }
 
     private void connect(InetSocketAddress address) {
+        long millis = TimeUnit.NANOSECONDS.toMillis(connectTimeoutNanos - 1) + 1;
         var reader = new ResponseReader();
+        connectTimer = loop.schedule(() -> fail(CONNECT_TIMEOUT, TransportFailure.Phase.CONNECT, null),
+                connectTimeoutNanos, TimeUnit.NANOSECONDS);
         var connect = connector.connect(loop, address, new ChannelInitializer<SocketChannel>() {
             @Override
             protected void initChannel(SocketChannel socket) {
                 socket.pipeline().addLast(ResponseReader.codec(), reader);
             }
-        });
+        }, (int) Math.min(millis, Integer.MAX_VALUE));
         channel = connect.channel();
         connect.addListener(connected -> {
-            if (connected.isSuccess()) {
+            connectTimer.cancel(false);
+            if (result.isDone()) {
+                connect.channel().close();
+            } else if (connected.isSuccess()) {
                 write(reader);
             } else {
-                fail(CONNECT_FAILED, TransportFailure.Phase.CONNECT, connected.cause());
+                var reason = connected.cause() instanceof ConnectTimeoutException ? CONNECT_TIMEOUT : CONNECT_FAILED;
+                fail(reason, TransportFailure.Phase.CONNECT, connected.cause());
             }
         });
     }

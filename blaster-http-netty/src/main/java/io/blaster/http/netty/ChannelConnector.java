@@ -8,5 +8,5 @@ import io.netty.channel.EventLoop;
 
 @FunctionalInterface
 interface ChannelConnector {
-    ChannelFuture connect(EventLoop loop, InetSocketAddress address, ChannelHandler handler);
+    ChannelFuture connect(EventLoop loop, InetSocketAddress address, ChannelHandler handler, int timeoutMillis);
 }
