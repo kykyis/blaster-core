@@ -1,5 +1,7 @@
 package io.blaster.http;
 
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.net.http.HttpHeaders;
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
@@ -67,5 +69,11 @@ public final class RawResponse {
                 }
             }
         }
+    }
+
+    InputStream openJsonBody() {
+        int offset = body.length >= 3 && body[0] == (byte) 0xef && body[1] == (byte) 0xbb && body[2] == (byte) 0xbf
+                ? 3 : 0;
+        return new ByteArrayInputStream(body, offset, body.length - offset);
     }
 }
