@@ -8,4 +8,5 @@ dependencies {
     implementation platform('io.netty:netty-bom:4.2.21.Final')
     implementation 'io.netty:netty-transport'
     implementation 'io.netty:netty-codec-http'
+    implementation 'io.netty:netty-resolver-dns'
 }

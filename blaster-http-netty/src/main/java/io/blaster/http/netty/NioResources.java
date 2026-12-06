@@ -9,10 +9,18 @@ import io.netty.channel.ChannelHandler;
 import io.netty.channel.EventLoop;
 import io.netty.channel.MultiThreadIoEventLoopGroup;
 import io.netty.channel.nio.NioIoHandler;
+import io.netty.channel.socket.nio.NioDatagramChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
+import io.netty.resolver.dns.DnsAddressResolverGroup;
+import io.netty.resolver.dns.DnsNameResolverBuilder;
+import io.netty.util.concurrent.Future;
+
+import io.blaster.http.Origin;
 
 final class NioResources implements AutoCloseable {
     private final MultiThreadIoEventLoopGroup group;
+    private final DnsAddressResolverGroup resolver = new DnsAddressResolverGroup(new DnsNameResolverBuilder()
+            .datagramChannelType(NioDatagramChannel.class).socketChannelType(NioSocketChannel.class));
 
     NioResources(int threads) {
         group = new MultiThreadIoEventLoopGroup(threads, NioIoHandler.newFactory());
@@ -30,12 +38,17 @@ final class NioResources implements AutoCloseable {
                 .connect(address);
     }
 
+    Future<InetSocketAddress> resolve(EventLoop loop, Origin origin) {
+        return resolver.getResolver(loop).resolve(InetSocketAddress.createUnresolved(origin.host(), origin.port()));
+    }
+
     boolean terminated() {
         return group.isTerminated();
     }
 
     @Override
     public void close() {
+        resolver.close();
         if (!group.shutdownGracefully(0, 5, TimeUnit.SECONDS).awaitUninterruptibly(5, TimeUnit.SECONDS)) {
             throw new IllegalStateException("HTTP event loop shutdown timed out");
         }
