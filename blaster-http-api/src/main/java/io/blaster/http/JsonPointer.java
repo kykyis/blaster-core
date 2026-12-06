@@ -4,8 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import tools.jackson.databind.JsonNode;
+
+import static io.blaster.http.JsonLookup.Status.*;
+
 /** A compiled JSON Pointer in the RFC 6901 string form. */
 public final class JsonPointer {
+    private static final long OUT_OF_RANGE = (long) Integer.MAX_VALUE + 1;
     private final String expression;
     private final List<String> segments;
 
@@ -38,6 +43,44 @@ public final class JsonPointer {
         }
         segments.add(segment.toString());
         return new JsonPointer(expression, segments);
+    }
+
+    public JsonLookup lookup(RawResponse response) {
+        Objects.requireNonNull(response, "response");
+        JsonNode node = response.jsonTree();
+        for (int position = 0; position < segments.size(); position++) {
+            String segment = segments.get(position);
+            if (node.isObject()) {
+                node = node.get(segment);
+            } else if (node.isArray()) {
+                long index = arrayIndex(segment);
+                if (index < 0) {
+                    return new JsonLookup(PATH_TYPE_MISMATCH, null, position);
+                }
+                node = index >= node.size() ? null : node.get((int) index);
+            } else {
+                return new JsonLookup(PATH_TYPE_MISMATCH, null, position);
+            }
+            if (node == null) {
+                return new JsonLookup(MISSING, null, position);
+            }
+        }
+        return new JsonLookup(FOUND, node, -1);
+    }
+
+    private static long arrayIndex(String segment) {
+        if (segment.isEmpty() || segment.length() > 1 && segment.charAt(0) == '0') {
+            return -1;
+        }
+        long index = 0;
+        for (int i = 0; i < segment.length(); i++) {
+            int digit = segment.charAt(i) - '0';
+            if (digit < 0 || digit > 9) {
+                return -1;
+            }
+            index = Math.min(OUT_OF_RANGE, index * 10 + digit);
+        }
+        return index;
     }
 
     private static char unescape(String expression, int position) {
