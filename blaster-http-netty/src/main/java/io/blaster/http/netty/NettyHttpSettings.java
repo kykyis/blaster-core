@@ -5,10 +5,14 @@ import java.util.Objects;
 
 public record NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
                                int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
-                               Duration tlsHandshakeTimeout, int maxResponseBodyBytes) {
+                               Duration tlsHandshakeTimeout, int maxResponseBodyBytes, int maxOrigins) {
+    private static final int DEFAULT_MAX_ORIGINS = 64;
     static final int DEFAULT_BODY_LIMIT = 1024 * 1024;
 
     public NettyHttpSettings {
+        if (maxOrigins < 1) {
+            throw new IllegalArgumentException("Maximum HTTP origin count must be positive");
+        }
         if (maxResponseBodyBytes < 1) {
             throw new IllegalArgumentException("Maximum response body size must be positive");
         }
@@ -18,6 +22,13 @@ public record NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeou
         if (maxConnectionsPerOrigin < 1 || maxPendingPerOrigin < 0) {
             throw new IllegalArgumentException("Expected a positive connection limit and a non-negative queue limit");
         }
+    }
+
+    public NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
+                             int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
+                             Duration tlsHandshakeTimeout, int maxResponseBodyBytes) {
+        this(connectTimeout, exchangeTimeout, maxConnectionsPerOrigin, maxPendingPerOrigin,
+                trustStore, tlsHandshakeTimeout, maxResponseBodyBytes, DEFAULT_MAX_ORIGINS);
     }
 
     public NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,

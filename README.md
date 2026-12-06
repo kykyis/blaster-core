@@ -70,6 +70,22 @@ On Windows, use a semicolon as the classpath separator. The example prints `COMP
 
 `RunHandle.stop()` closes admission and returns the same completion stage as `outcome()`. If work outlives the stop deadline, the runner can publish a partial result while resources remain open. Wait on `cleanup()` to observe resource closure.
 
+## HTTP client capacity
+
+A client defaults to 64 distinct origins, four connections per origin, and 64 queued exchanges per origin. Size these
+limits in `NettyHttpSettings` for the expected hosts and concurrency of the scenario. An origin is the scheme, host,
+and effective port. Connection limits include in-progress opens, active exchanges, and idle keep-alive sockets.
+The origin cap bounds the total number of connections per client by the product of the origin and connection limits.
+Pools remain available for reuse until the client closes.
+
+A new origin beyond the cap yields `ORIGIN_LIMIT_REACHED`. A full per-origin queue yields `POOL_QUEUE_FULL`.
+Queue time counts toward the exchange deadline, so an exchange can also fail with `TIMEOUT` in phase `ACQUIRE`.
+These are transport outcomes with zero network attempts and no server response.
+
+POST accepts bytes, including bytes read ahead of time from a small file. Responses default to a 1 MiB body limit.
+`RESPONSE_TOO_LARGE` reports the configured limit and either the declared or observed size. Text decoding supports
+identity-encoded bodies, and requests advertise `Accept-Encoding: identity` by default.
+
 ## License
 
 [Apache License 2.0](LICENSE).

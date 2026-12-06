@@ -71,18 +71,28 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
         HttpExchange operation;
         synchronized (active) {
             if (closed) {
-                var failure = new TransportFailure(TransportFailure.Reason.TRANSPORT_CLOSED,
-                        TransportFailure.Phase.ACQUIRE, null);
-                return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {});
+                return rejected(TransportFailure.Reason.TRANSPORT_CLOSED);
             }
-            var pool = pools.computeIfAbsent(request.origin(), origin -> new OriginPool(nextLoop(),
-                    settings.maxConnectionsPerOrigin(), settings.maxPendingPerOrigin()));
+            var origin = request.origin();
+            var pool = pools.get(origin);
+            if (pool == null) {
+                if (pools.size() >= settings.maxOrigins()) {
+                    return rejected(TransportFailure.Reason.ORIGIN_LIMIT_REACHED);
+                }
+                pool = new OriginPool(nextLoop(), settings.maxConnectionsPerOrigin(), settings.maxPendingPerOrigin());
+                pools.put(origin, pool);
+            }
             operation = new HttpExchange(pool, request, context, lookup, connector, settings, tls, this::retire);
             active.add(operation);
         }
         var handle = operation.handle();
         operation.start();
         return handle;
+    }
+
+    private static ExchangeHandle rejected(TransportFailure.Reason reason) {
+        var failure = new TransportFailure(reason, TransportFailure.Phase.ACQUIRE, null);
+        return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {});
     }
 
     private void retire(HttpExchange operation) {
@@ -103,6 +113,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
                 closed = true;
                 snapshot = List.copyOf(active);
                 poolSnapshot = List.copyOf(pools.values());
+                pools.clear();
                 poolSnapshot.forEach(OriginPool::stopAdmission);
             }
         }
