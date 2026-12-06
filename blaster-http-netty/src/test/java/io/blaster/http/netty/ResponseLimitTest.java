@@ -4,7 +4,7 @@ import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.netty.ResponseReader.DEFAULT_BODY_LIMIT;
+import static io.blaster.http.netty.NettyHttpSettings.DEFAULT_BODY_LIMIT;
 import static io.blaster.http.netty.ResponseReaderTest.failure;
 import static io.blaster.http.netty.ResponseReaderTest.input;
 import static io.blaster.http.transport.TransportFailure.Reason.*;

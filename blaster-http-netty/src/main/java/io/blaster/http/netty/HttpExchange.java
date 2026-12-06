@@ -36,6 +36,7 @@ final class HttpExchange {
     private final long deadline;
     private final long tlsTimeoutNanos;
     private final SslContext tls;
+    private final int responseLimit;
     private final CompletableFuture<ExchangeResult> result = new CompletableFuture<>();
 
     private TransportFailure.Phase phase = TransportFailure.Phase.ACQUIRE;
@@ -59,6 +60,7 @@ final class HttpExchange {
         this.lookup = lookup;
         this.connector = connector;
         this.tls = tls;
+        this.responseLimit = settings.maxResponseBodyBytes();
         this.connectTimeoutNanos = settings.connectTimeout().toNanos();
         this.tlsTimeoutNanos = settings.tlsHandshakeTimeout().toNanos();
         var exchangeTimeout = settings.exchangeTimeout();
@@ -218,7 +220,7 @@ final class HttpExchange {
         phase = TransportFailure.Phase.WRITE;
         var outgoing = RequestWriter.encode(request);
         requestKeepAlive = HttpUtil.isKeepAlive(outgoing);
-        reader = new ResponseReader();
+        reader = new ResponseReader(responseLimit);
         var pipeline = channel.pipeline();
         if (pipeline.context(IdleGuard.NAME) == null) {
             pipeline.addLast(reader);
@@ -246,7 +248,8 @@ final class HttpExchange {
             if (error == null) {
                 finish(new ExchangeResult.Success(response));
             } else if (error instanceof ReadFailure failure) {
-                fail(failure.reason(), failure.getCause());
+                finish(new ExchangeResult.Failed(new TransportFailure(failure.reason(), TransportFailure.Phase.READ,
+                        failure.getCause(), failure.bodyLimit())));
             } else {
                 fail(RESPONSE_INCOMPLETE, error);
             }

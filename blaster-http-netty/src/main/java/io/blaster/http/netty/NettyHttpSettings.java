@@ -5,14 +5,26 @@ import java.util.Objects;
 
 public record NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
                                int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
-                               Duration tlsHandshakeTimeout) {
+                               Duration tlsHandshakeTimeout, int maxResponseBodyBytes) {
+    static final int DEFAULT_BODY_LIMIT = 1024 * 1024;
+
     public NettyHttpSettings {
+        if (maxResponseBodyBytes < 1) {
+            throw new IllegalArgumentException("Maximum response body size must be positive");
+        }
         positive(connectTimeout, "Connect timeout");
         positive(exchangeTimeout, "Exchange timeout");
         positive(tlsHandshakeTimeout, "TLS handshake timeout");
         if (maxConnectionsPerOrigin < 1 || maxPendingPerOrigin < 0) {
             throw new IllegalArgumentException("Expected a positive connection limit and a non-negative queue limit");
         }
+    }
+
+    public NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
+                             int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
+                             Duration tlsHandshakeTimeout) {
+        this(connectTimeout, exchangeTimeout, maxConnectionsPerOrigin, maxPendingPerOrigin,
+                trustStore, tlsHandshakeTimeout, DEFAULT_BODY_LIMIT);
     }
 
     public NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,

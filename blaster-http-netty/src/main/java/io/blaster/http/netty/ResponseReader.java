@@ -10,6 +10,7 @@ import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 
 import io.blaster.http.RawResponse;
+import io.blaster.http.transport.TransportFailure.BodyLimit;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
@@ -29,9 +30,9 @@ import static io.blaster.http.transport.TransportFailure.Reason.RESPONSE_TOO_LAR
 import static io.blaster.http.transport.TransportFailure.Reason.UNSUPPORTED_PROTOCOL_SWITCH;
 
 final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
-    static final int DEFAULT_BODY_LIMIT = 1024 * 1024;
+    private final int bodyLimit;
     final CompletableFuture<RawResponse> result = new CompletableFuture<>();
-    private final ByteArrayOutputStream body = new ByteArrayOutputStream();
+    private final ResponseBytes body = new ResponseBytes();
     private HttpHeaders headers;
     private int status;
     private long declared = -1;
@@ -40,6 +41,20 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
     private boolean bodyless;
     private boolean closeDelimited;
     private boolean keepAlive;
+
+    ResponseReader() {
+        this(NettyHttpSettings.DEFAULT_BODY_LIMIT);
+    }
+
+    ResponseReader(int bodyLimit) {
+        this.bodyLimit = bodyLimit;
+    }
+
+    private static final class ResponseBytes extends ByteArrayOutputStream {
+        RawResponse snapshot(int status, HttpHeaders headers) {
+            return RawResponse.copyOf(status, headers, ByteBuffer.wrap(buf, 0, count));
+        }
+    }
 
     static HttpClientCodec codec() {
         var config = new HttpDecoderConfig().setMaxInitialLineLength(4096)
@@ -88,8 +103,8 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
                 return;
             }
             declared = bodyless || !encodings.isEmpty() ? -1 : HttpUtil.getContentLength(response, -1);
-            if (declared > DEFAULT_BODY_LIMIT) {
-                fail(context, new ReadFailure(RESPONSE_TOO_LARGE, null));
+            if (declared > bodyLimit) {
+                fail(context, new ReadFailure(RESPONSE_TOO_LARGE, null, new BodyLimit(bodyLimit, declared, null)));
                 return;
             }
             closeDelimited = !bodyless && encodings.isEmpty() && declared == -1;
@@ -119,8 +134,8 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
             return;
         }
         observed += content.content().readableBytes();
-        if (observed > DEFAULT_BODY_LIMIT) {
-            fail(context, new ReadFailure(RESPONSE_TOO_LARGE, null));
+        if (observed > bodyLimit) {
+            fail(context, new ReadFailure(RESPONSE_TOO_LARGE, null, new BodyLimit(bodyLimit, null, observed)));
         } else if (bodyless && observed != 0) {
             fail(context, new ReadFailure(INVALID_HTTP_RESPONSE, null));
         } else {
@@ -130,7 +145,7 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
                 if (declared != -1 && observed != declared) {
                     fail(context, new ReadFailure(RESPONSE_INCOMPLETE, null));
                 } else {
-                    result.complete(RawResponse.copyOf(status, headers, ByteBuffer.wrap(body.toByteArray())));
+                    result.complete(body.snapshot(status, headers));
                 }
             }
         }
