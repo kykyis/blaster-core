@@ -1,5 +1,6 @@
 package io.blaster.core;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import io.blaster.api.Failure;
@@ -13,12 +14,23 @@ final class VuWork {
     private final Scenario scenario;
     private final UserContext user;
     private final LifecycleScope<UserContext, VuResult> scope;
+    private final IterationPolicy policy;
+    private final NanoClock clock;
+    private final long windowStart;
 
     VuWork(IterationExecutor executor, Scenario scenario, UserContext user) {
         this(executor, scenario, user, Lifecycle.none());
     }
 
     VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks) {
+        this(executor, scenario, identity, hooks, IterationPolicy.ONCE, NanoClock.system(), 0);
+    }
+
+    VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
+           IterationPolicy policy, NanoClock clock, long windowStart) {
+        this.policy = policy;
+        this.clock = clock;
+        this.windowStart = windowStart;
         this.executor = executor;
         this.scenario = scenario;
         var resources = new ResourceScope();
@@ -59,6 +71,17 @@ final class VuWork {
     }
 
     private VuResult executeIterations() {
-        return VuResult.of(executor.execute(scenario, user));
+        var iterations = new ArrayList<IterationResult>();
+        while (policy.admits(iterations.size(), clock, windowStart)) {
+            var iteration = executor.execute(scenario, user);
+            iterations.add(iteration);
+            if (iteration.status() == IterationResult.Status.CANCELLED) {
+                return new VuResult(VuResult.Status.CANCELLED, iteration.failure(), iterations);
+            }
+            if (iteration.buildFailed()) {
+                return new VuResult(VuResult.Status.FAILED, iteration.failure(), iterations);
+            }
+        }
+        return new VuResult(VuResult.Status.COMPLETED, null, iterations);
     }
 }
