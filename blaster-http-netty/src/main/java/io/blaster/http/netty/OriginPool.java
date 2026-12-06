@@ -1,11 +1,13 @@
 package io.blaster.http.netty;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.LongSupplier;
+import java.util.concurrent.CompletableFuture;
 
 import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.TransportFailure.Reason;
@@ -129,12 +131,39 @@ final class OriginPool {
         return null;
     }
 
-    void close() {
+    CompletableFuture<Void> close() {
         stopAdmission();
-        loop.execute(() -> {
-            idle.clear();
-            waiting.clear();
-            List.copyOf(channels).forEach(Channel::close);
-        });
+        var outcome = new CompletableFuture<Void>();
+        try {
+            loop.execute(() -> {
+                idle.clear();
+                waiting.clear();
+                var closingChannels = new ArrayList<CompletableFuture<Void>>();
+                for (Channel channel : List.copyOf(channels)) {
+                    var closed = new CompletableFuture<Void>();
+                    closingChannels.add(closed);
+                    try {
+                        channel.close().addListener(future -> {
+                            if (future.isSuccess()) {
+                                closed.complete(null);
+                            } else {
+                                closed.completeExceptionally(future.cause());
+                            }
+                        });
+                    } catch (RuntimeException | Error cause) {
+                        closed.completeExceptionally(cause);
+                    }
+                }
+                CompletableFuture.allOf(closingChannels.toArray(CompletableFuture<?>[]::new))
+                        .whenComplete((done, error) -> {
+                            var failures = new CloseFailures();
+                            closingChannels.forEach(stage -> failures.run(stage::join));
+                            failures.complete(outcome);
+                        });
+            });
+        } catch (RuntimeException cause) {
+            outcome.completeExceptionally(cause);
+        }
+        return outcome;
     }
 }

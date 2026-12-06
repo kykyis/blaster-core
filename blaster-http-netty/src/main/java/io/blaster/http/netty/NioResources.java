@@ -48,6 +48,15 @@ final class NioResources implements AutoCloseable {
         return resolver.getResolver(loop).resolve(InetSocketAddress.createUnresolved(origin.host(), origin.port()));
     }
 
+    boolean inEventLoop() {
+        for (var executor : group) {
+            if (executor.inEventLoop()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     boolean terminated() {
         return group.isTerminated();
     }

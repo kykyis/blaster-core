@@ -1,6 +1,7 @@
 package io.blaster.http.netty;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -8,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 import io.blaster.http.HttpRequestSpec;
 import io.blaster.http.Origin;
@@ -27,6 +29,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     private final SslContext tls;
     private final Set<HttpExchange> active = new HashSet<>();
     private final Map<Origin, OriginPool> pools = new HashMap<>();
+    private final CompletableFuture<Void> closeOutcome = new CompletableFuture<>();
     private boolean closed;
 
     public NettyHttpTransport() {
@@ -89,19 +92,37 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
 
     @Override
     public void close() {
-        List<HttpExchange> snapshot;
-        List<OriginPool> poolSnapshot;
-        synchronized (active) {
-            if (closed) {
-                return;
-            }
-            closed = true;
-            snapshot = List.copyOf(active);
-            poolSnapshot = List.copyOf(pools.values());
-            poolSnapshot.forEach(OriginPool::stopAdmission);
+        if (resources.inEventLoop()) {
+            throw new IllegalStateException("Close the HTTP transport outside its event loop");
         }
-        snapshot.forEach(HttpExchange::shutdown);
-        poolSnapshot.forEach(OriginPool::close);
-        resources.close();
+        List<HttpExchange> snapshot = null;
+        List<OriginPool> poolSnapshot = List.of();
+        synchronized (active) {
+            if (!closed) {
+                closed = true;
+                snapshot = List.copyOf(active);
+                poolSnapshot = List.copyOf(pools.values());
+                poolSnapshot.forEach(OriginPool::stopAdmission);
+            }
+        }
+        if (snapshot != null) {
+            var failures = new CloseFailures();
+            snapshot.forEach(operation -> failures.run(operation::shutdown));
+            var poolsClosing = new ArrayList<CompletableFuture<Void>>();
+            for (var pool : poolSnapshot) {
+                failures.run(() -> poolsClosing.add(pool.close()));
+            }
+            try {
+                failures.run(() -> failures.await(poolsClosing));
+            } finally {
+                failures.run(resources::close);
+                failures.complete(closeOutcome);
+            }
+        }
+        try {
+            closeOutcome.join();
+        } catch (CompletionException cause) {
+            throw (RuntimeException) cause.getCause();
+        }
     }
 }
