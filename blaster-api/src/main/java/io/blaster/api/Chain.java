@@ -1,31 +1,82 @@
 package io.blaster.api;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 public final class Chain<T> implements Iteration {
     private final Chain<?> previous;
-    private final Action<T> action;
+    private final Step step;
 
-    private Chain(Chain<?> previous, Action<T> action) {
+    private Chain(Chain<?> previous, Step step) {
         this.previous = previous;
-        this.action = Objects.requireNonNull(action, "action");
+        this.step = step;
     }
 
     public static <T> Chain<T> chain(Action<T> first) {
-        return new Chain<>(null, first);
+        return new Chain<>(null, new FixedStep(first));
     }
 
     public <R> Chain<R> then(Action<R> next) {
-        return new Chain<>(this, next);
+        return new Chain<>(this, new FixedStep(next));
     }
 
-    public Deque<Action<?>> steps() {
-        Deque<Action<?>> steps = new ArrayDeque<>();
-        for (Chain<?> step = this; step != null; step = step.previous) {
-            steps.addFirst(step.action);
+    public <R> Chain<R> thenWithResult(NextAction<? super T, R> factory) {
+        return new Chain<>(this, new DependentStep<T>(factory));
+    }
+
+    public List<Step> steps() {
+        List<Step> steps = new ArrayList<>();
+        for (Chain<?> link = this; link != null; link = link.previous) {
+            steps.add(link.step);
         }
-        return steps;
+        Collections.reverse(steps);
+        return List.copyOf(steps);
+    }
+
+    @FunctionalInterface
+    public interface NextAction<T, R> {
+        Action<R> build(T value) throws Exception;
+    }
+
+    public sealed interface Step permits FixedStep, DependentStep {
+        boolean requiresInput();
+
+        Action<?> build(ActionOutcome<?> previous) throws Exception;
+    }
+
+    private record FixedStep(Action<?> action) implements Step {
+        private FixedStep {
+            Objects.requireNonNull(action, "action");
+        }
+
+        @Override
+        public boolean requiresInput() {
+            return false;
+        }
+
+        @Override
+        public Action<?> build(ActionOutcome<?> previous) {
+            return action;
+        }
+    }
+
+    private record DependentStep<T>(NextAction<? super T, ?> factory) implements Step {
+        private DependentStep {
+            Objects.requireNonNull(factory, "factory");
+        }
+
+        @Override
+        public boolean requiresInput() {
+            return true;
+        }
+
+        @Override
+        @SuppressWarnings("unchecked")
+        public Action<?> build(ActionOutcome<?> previous) throws Exception {
+            // thenWithResult binds T to the immediately preceding action's output type.
+            return factory.build((T) previous.value());
+        }
     }
 }

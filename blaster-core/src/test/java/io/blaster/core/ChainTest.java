@@ -1,8 +1,10 @@
 package io.blaster.core;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.api.ActionFailureException;
 import io.blaster.api.UserContext;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;
 import static io.blaster.api.Chain.chain;
+import static io.blaster.api.Failure.Phase.BUILD_NEXT_ACTION;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChainTest {
@@ -44,5 +47,45 @@ class ChainTest {
         assertEquals(1, results.size());
         assertSame(results.getFirst().outcome().failure(), outcome.failure());
         assertSame(cause, outcome.failure().cause());
+    }
+
+    @Test
+    void bindsValuesToEachOccurrenceAndEachIteration() {
+        var counter = new AtomicInteger();
+        var read = action("read", context -> counter.incrementAndGet());
+        var values = new ArrayList<Integer>();
+        var chain = chain(read)
+                .thenWithResult(value -> action("record", context -> values.add(value)))
+                .then(read)
+                .thenWithResult(value -> action("record", context -> values.add(value)));
+
+        assertTrue(executor.execute(context -> chain, user).succeeded());
+        var anotherUser = new UserContext(user.runId(), user.scenarioId(), 2);
+        assertTrue(executor.execute(context -> chain, anotherUser).succeeded());
+        assertEquals(List.of(1, 2, 3, 4), values);
+        assertEquals(8, results.size());
+    }
+
+    @Test
+    void passesPresentNullToTheDependentFactory() {
+        var chain = chain(action("empty", context -> null))
+                .thenWithResult(value -> {
+                    assertNull(value);
+                    return action("record", context -> "seen");
+                });
+
+        assertTrue(executor.execute(context -> chain, user).succeeded());
+        assertEquals("seen", results.getLast().outcome().value());
+    }
+
+    @Test
+    void attributesFactoryExceptionsToTheIterationWithoutRecordingANextAction() {
+        var cause = new IOException("factory failed");
+        var chain = chain(action("first", context -> 42)).thenWithResult(value -> { throw cause; });
+
+        var result = executor.execute(context -> chain, user);
+        assertEquals(BUILD_NEXT_ACTION, result.failure().phase());
+        assertSame(cause, result.failure().cause());
+        assertEquals(1, results.size());
     }
 }

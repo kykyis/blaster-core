@@ -1,6 +1,9 @@
 package io.blaster.core;
 
+import java.util.Objects;
+
 import io.blaster.api.Action;
+import io.blaster.api.ActionOutcome;
 import io.blaster.api.Chain;
 import io.blaster.api.Failure;
 import io.blaster.api.Iteration;
@@ -8,6 +11,7 @@ import io.blaster.api.Scenario;
 import io.blaster.api.UserContext;
 
 import static io.blaster.api.Failure.Phase.BUILD_ITERATION;
+import static io.blaster.api.Failure.Phase.BUILD_NEXT_ACTION;
 
 final class IterationExecutor {
     private final ActionExecutor actions;
@@ -36,8 +40,22 @@ final class IterationExecutor {
     }
 
     private IterationResult executeChain(Chain<?> chain, UserContext user) {
-        for (var action : chain.steps()) {
-            var outcome = actions.execute(action, user);
+        ActionOutcome<?> outcome = null;
+        for (var step : chain.steps()) {
+            if (step.requiresInput() && !outcome.hasValue()) {
+                return new IterationResult(new Failure("REQUIRED_INPUT_MISSING", BUILD_NEXT_ACTION, null));
+            }
+
+            Action<?> action;
+            try {
+                action = Objects.requireNonNull(step.build(outcome), "Next action factory returned null");
+            } catch (InterruptedException exception) {
+                return new IterationResult(actions.interrupted(BUILD_NEXT_ACTION, exception));
+            } catch (Exception | AssertionError exception) {
+                return new IterationResult(
+                        new Failure(ActionExecutor.exceptionReason(exception), BUILD_NEXT_ACTION, exception));
+            }
+            outcome = actions.execute(action, user);
             if (outcome.failure() != null) {
                 return new IterationResult(outcome.failure());
             }
