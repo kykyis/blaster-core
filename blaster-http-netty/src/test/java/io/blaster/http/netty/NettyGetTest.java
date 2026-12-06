@@ -1,0 +1,28 @@
+package io.blaster.http.netty;
+
+import java.util.concurrent.TimeUnit;
+
+import io.blaster.http.HttpRequestSpec;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class NettyGetTest {
+    @Test
+    void sendsOneGetAndLeavesTheEventLoopFreeWhileWaitingForTheBody() throws Exception {
+        try (var transport = new NettyHttpTransport(); var server = Loopback.listen()) {
+            server.setSoTimeout(5000);
+            var result = transport.getStatus(HttpRequestSpec.get(Loopback.uri(server, "/path?q=1")).build());
+            try (var socket = server.accept()) {
+                socket.setSoTimeout(5000);
+                assertEquals("GET /path?q=1 HTTP/1.1", Loopback.request(socket).getFirst());
+                Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nab");
+                assertTrue(transport.nextLoop().submit(() -> true).get(5, TimeUnit.SECONDS));
+                assertFalse(result.isDone());
+                Loopback.send(socket, "cd");
+                assertEquals(200, result.get(5, TimeUnit.SECONDS));
+                assertEquals(-1, socket.getInputStream().read());
+            }
+        }
+    }
+}
