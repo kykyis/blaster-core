@@ -4,11 +4,11 @@ import java.util.Objects;
 
 public record TransportFailure(Reason reason, Phase phase, Throwable cause) {
     public enum Reason {
-        CONNECT_FAILED
+        CONNECT_FAILED, RESPONSE_INCOMPLETE, INVALID_HTTP_RESPONSE
     }
 
     public enum Phase {
-        CONNECT
+        CONNECT, READ
     }
 
     public TransportFailure {
