@@ -1,0 +1,54 @@
+import groovy.xml.XmlSlurper
+
+plugins {
+    id 'base'
+}
+
+subprojects {
+    plugins.withId('java') {
+        java {
+            toolchain {
+                languageVersion = JavaLanguageVersion.of(25)
+            }
+        }
+
+        repositories {
+            mavenCentral()
+        }
+
+        dependencies {
+            testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'
+            testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.0'
+        }
+
+        tasks.withType(Test).configureEach {
+            useJUnitPlatform()
+            failOnNoDiscoveredTests = true
+        }
+
+        def unitTest = tasks.named('test', Test)
+        def results = unitTest.map { it.reports.junitXml.outputLocation.get() }
+        def testReports = files(results).asFileTree.matching { include 'TEST-*.xml' }
+        tasks.register('verifyUnitTests') {
+            dependsOn unitTest
+            inputs.files(testReports)
+            doLast {
+                if (testReports.empty) {
+                    throw new GradleException("No unit test reports generated for ${path}")
+                }
+                def suites = testReports.collect { new XmlSlurper().parse(it) }
+                if (!suites.any { it.@tests.toInteger() > it.@skipped.toInteger() }) {
+                    throw new GradleException("No unit tests executed for ${path}")
+                }
+            }
+        }
+
+        tasks.named('check') {
+            dependsOn 'verifyUnitTests'
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn subprojects.collect { "${it.path}:check" }
+}
