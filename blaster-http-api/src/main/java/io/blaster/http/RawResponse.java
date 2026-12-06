@@ -7,6 +7,8 @@ import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
 import java.util.Objects;
 
+import tools.jackson.databind.JsonNode;
+
 import static io.blaster.http.ResponseException.Phase.DECODE_TEXT;
 import static io.blaster.http.ResponseException.Reason.UNSUPPORTED_CONTENT_ENCODING;
 
@@ -15,6 +17,7 @@ public final class RawResponse {
     private final int status;
     private final HttpHeaders headers;
     private final byte[] body;
+    private final JsonBody json = new JsonBody();
 
     private RawResponse(int status, HttpHeaders headers, byte[] body) {
         this.status = status;
@@ -51,6 +54,14 @@ public final class RawResponse {
         Objects.requireNonNull(charset, "charset");
         requireIdentityEncoding(DECODE_TEXT);
         return text(charset);
+    }
+
+    public Response<JsonNode> asJson() {
+        return Response.of(status, headers, jsonTree().deepCopy());
+    }
+
+    JsonNode jsonTree() {
+        return json.get(() -> JsonDecoder.decode(this));
     }
 
     private Response<String> text(Charset charset) {
