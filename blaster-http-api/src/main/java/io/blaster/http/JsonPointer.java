@@ -1,0 +1,65 @@
+package io.blaster.http;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/** A compiled JSON Pointer in the RFC 6901 string form. */
+public final class JsonPointer {
+    private final String expression;
+    private final List<String> segments;
+
+    private JsonPointer(String expression, List<String> segments) {
+        this.expression = expression;
+        this.segments = List.copyOf(segments);
+    }
+
+    public static JsonPointer jsonPointer(String expression) {
+        Objects.requireNonNull(expression, "expression");
+        if (expression.isEmpty()) {
+            return new JsonPointer(expression, List.of());
+        }
+        if (expression.charAt(0) != '/') {
+            throw invalid(0, "Expected '/' at the start of the pointer");
+        }
+        var segments = new ArrayList<String>();
+        var segment = new StringBuilder();
+        for (int position = 1; position < expression.length(); position++) {
+            char current = expression.charAt(position);
+            if (current == '/') {
+                segments.add(segment.toString());
+                segment.setLength(0);
+            } else if (current == '~') {
+                segment.append(unescape(expression, position));
+                position++;
+            } else {
+                segment.append(current);
+            }
+        }
+        segments.add(segment.toString());
+        return new JsonPointer(expression, segments);
+    }
+
+    private static char unescape(String expression, int position) {
+        if (position + 1 == expression.length()) {
+            throw invalid(position, "Incomplete '~' escape");
+        }
+        return switch (expression.charAt(position + 1)) {
+            case '0' -> '~';
+            case '1' -> '/';
+            default -> throw invalid(position, "Expected '~0' or '~1'");
+        };
+    }
+
+    private static IllegalArgumentException invalid(int position, String reason) {
+        return new IllegalArgumentException("Invalid JSON Pointer at position " + position + ": " + reason);
+    }
+
+    public String expression() {
+        return expression;
+    }
+
+    List<String> segments() {
+        return segments;
+    }
+}
