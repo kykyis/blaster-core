@@ -18,6 +18,8 @@ import io.netty.channel.ConnectTimeoutException;
 import io.netty.channel.EventLoop;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.handler.codec.http.HttpUtil;
+import io.netty.handler.ssl.SslContext;
+import io.netty.handler.ssl.SslHandler;
 import io.netty.util.NetUtil;
 import io.netty.util.ReferenceCountUtil;
 import io.netty.util.concurrent.Future;
@@ -33,6 +35,7 @@ final class HttpExchange {
     private final ChannelConnector connector;
     private final long connectTimeoutNanos;
     private final long deadline;
+    private final SslContext tls;
     private final CompletableFuture<ExchangeResult> result = new CompletableFuture<>();
 
     private TransportFailure.Phase phase = TransportFailure.Phase.ACQUIRE;
@@ -47,13 +50,15 @@ final class HttpExchange {
     private boolean finished;
 
     HttpExchange(OriginPool pool, HttpRequestSpec request, ExchangeContext context,
-                 AddressLookup lookup, ChannelConnector connector, Duration connectTimeout, Duration exchangeTimeout) {
+                 AddressLookup lookup, ChannelConnector connector, Duration connectTimeout, Duration exchangeTimeout,
+                 SslContext tls) {
         this.pool = pool;
         this.loop = pool.loop();
         this.request = request;
         this.context = context;
         this.lookup = lookup;
         this.connector = connector;
+        this.tls = tls;
         this.connectTimeoutNanos = connectTimeout.toNanos();
         var remaining = context.remainingBudget().orElse(exchangeTimeout);
         var budget = remaining.compareTo(exchangeTimeout) < 0 ? remaining : exchangeTimeout;
@@ -129,6 +134,10 @@ final class HttpExchange {
             var connect = connector.connect(loop, address, new ChannelInitializer<SocketChannel>() {
                 @Override
                 protected void initChannel(SocketChannel socket) {
+                    var origin = request.origin();
+                    if (origin.scheme().equals("https")) {
+                        socket.pipeline().addLast(tls.newHandler(socket.alloc(), origin.host(), origin.port()));
+                    }
                     socket.pipeline().addLast(ResponseReader.codec());
                     socket.pipeline().addLast(IdleGuard.NAME, new IdleGuard());
                 }
@@ -142,7 +151,7 @@ final class HttpExchange {
                 } else if (now() - separateDeadline >= 0) {
                     fail(CONNECT_TIMEOUT, connected.cause());
                 } else if (connected.isSuccess()) {
-                    write(false);
+                    connected();
                 } else {
                     fail(connected.cause() instanceof ConnectTimeoutException ? CONNECT_TIMEOUT : CONNECT_FAILED,
                             connected.cause());
@@ -151,6 +160,26 @@ final class HttpExchange {
         } catch (RuntimeException cause) {
             fail(CONNECT_FAILED, cause);
         }
+    }
+
+    private void connected() {
+        if (!request.origin().scheme().equals("https")) {
+            write(false);
+            return;
+        }
+        phase = TransportFailure.Phase.TLS;
+        var ssl = channel.pipeline().get(SslHandler.class);
+        if (ssl == null) {
+            fail(TLS_HANDSHAKE_FAILED, new IllegalStateException("Missing TLS pipeline handler"));
+            return;
+        }
+        ssl.handshakeFuture().addListener(handshake -> onLoop(() -> {
+            if (handshake.isSuccess()) {
+                write(false);
+            } else {
+                fail(TLS_HANDSHAKE_FAILED, handshake.cause());
+            }
+        }));
     }
 
     private void write(boolean borrowed) {

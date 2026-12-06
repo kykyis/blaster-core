@@ -4,13 +4,18 @@ import java.time.Duration;
 import java.util.Objects;
 
 public record NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
-                               int maxConnectionsPerOrigin, int maxPendingPerOrigin) {
+                               int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore) {
     public NettyHttpSettings {
         positive(connectTimeout, "Connect timeout");
         positive(exchangeTimeout, "Exchange timeout");
         if (maxConnectionsPerOrigin < 1 || maxPendingPerOrigin < 0) {
             throw new IllegalArgumentException("Expected a positive connection limit and a non-negative queue limit");
         }
+    }
+
+    public NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
+                             int maxConnectionsPerOrigin, int maxPendingPerOrigin) {
+        this(connectTimeout, exchangeTimeout, maxConnectionsPerOrigin, maxPendingPerOrigin, null);
     }
 
     public NettyHttpSettings() {

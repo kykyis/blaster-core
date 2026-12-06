@@ -16,12 +16,14 @@ import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
 import io.blaster.http.transport.HttpTransport;
 import io.netty.channel.EventLoop;
+import io.netty.handler.ssl.SslContext;
 
 public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     private final NioResources resources;
     private final AddressLookup lookup;
     private final ChannelConnector connector;
     private final NettyHttpSettings settings;
+    private final SslContext tls;
     private final Set<HttpExchange> active = new HashSet<>();
     private final Map<Origin, OriginPool> pools = new HashMap<>();
     private boolean closed;
@@ -46,6 +48,12 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
                        NettyHttpSettings settings) {
         this.resources = resources;
         this.settings = java.util.Objects.requireNonNull(settings, "settings");
+        try {
+            this.tls = TlsContexts.create(settings.trustStore());
+        } catch (RuntimeException cause) {
+            resources.close();
+            throw cause;
+        }
         this.connector = connector == null ? resources::connect : connector;
         this.lookup = lookup == null ? resources::resolve : lookup;
     }
@@ -65,7 +73,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
             }
             var pool = pools.computeIfAbsent(request.origin(), origin -> new OriginPool(nextLoop(),
                     settings.maxConnectionsPerOrigin(), settings.maxPendingPerOrigin()));
-            operation = new HttpExchange(pool, request, context, lookup, connector, settings.connectTimeout(), settings.exchangeTimeout());
+            operation = new HttpExchange(pool, request, context, lookup, connector, settings.connectTimeout(), settings.exchangeTimeout(), tls);
             active.add(operation);
         }
         var handle = operation.handle();
