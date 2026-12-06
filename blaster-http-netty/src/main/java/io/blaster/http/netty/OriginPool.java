@@ -77,6 +77,7 @@ final class OriginPool {
     }
 
     void release(HttpExchange operation, Channel channel, boolean reusable) {
+        waiting.remove(operation);
         opening.remove(operation);
         if (channel != null) {
             if (!closed && reusable && channel.isActive()) {

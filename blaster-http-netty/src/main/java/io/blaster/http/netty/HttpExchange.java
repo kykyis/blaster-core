@@ -42,6 +42,8 @@ final class HttpExchange {
     private Channel channel;
     private ResponseReader reader;
     private boolean requestKeepAlive;
+    private boolean borrowedChannel;
+    private boolean attempted;
     private boolean finished;
 
     HttpExchange(OriginPool pool, HttpRequestSpec request, ExchangeContext context,
@@ -110,6 +112,7 @@ final class HttpExchange {
 
     void borrow(Channel borrowed) {
         channel = borrowed;
+        borrowedChannel = true;
         write(true);
     }
 
@@ -155,6 +158,8 @@ final class HttpExchange {
             if (borrowed) {
                 pool.release(this, channel, false);
                 channel = null;
+                borrowedChannel = false;
+                phase = TransportFailure.Phase.ACQUIRE;
                 pool.acquire(this);
             } else {
                 fail(CONNECT_FAILED, null);
@@ -174,6 +179,7 @@ final class HttpExchange {
         } else {
             pipeline.addBefore(IdleGuard.NAME, "active-http-reader", reader);
         }
+        attempted = true;
         try {
             context.onAttempt().run();
         } catch (RuntimeException cause) {
@@ -222,8 +228,8 @@ final class HttpExchange {
         if (resolving != null) {
             resolving.cancel(false);
         }
-        boolean reusable = outcome instanceof ExchangeResult.Success && requestKeepAlive
-                && reader != null && reader.keepAlive();
+        boolean reusable = borrowedChannel && !attempted || outcome instanceof ExchangeResult.Success
+                && requestKeepAlive && reader != null && reader.keepAlive();
         if (channel != null && reader != null && channel.pipeline().context(reader) != null) {
             channel.pipeline().remove(reader);
         }
