@@ -68,6 +68,10 @@ public final class JsonPointer {
         return new JsonLookup(FOUND, node, -1);
     }
 
+    public <T> JsonExtraction<T> extract(Class<T> type) {
+        return new JsonExtraction<>(this, type);
+    }
+
     private static long arrayIndex(String segment) {
         if (segment.isEmpty() || segment.length() > 1 && segment.charAt(0) == '0') {
             return -1;
