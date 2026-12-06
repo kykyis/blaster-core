@@ -30,7 +30,7 @@ class QueryAndHeadersTest {
                 assertTrue(wire.stream().anyMatch(line -> line.equalsIgnoreCase("Accept-Encoding: identity")));
                 assertTrue(wire.stream().anyMatch(line -> line.equalsIgnoreCase("Connection: close")));
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-                assertInstanceOf(ExchangeResult.Success.class, sent.result().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class, sent.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             }
         }
     }

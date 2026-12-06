@@ -5,6 +5,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import io.blaster.http.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
@@ -38,6 +40,8 @@ final class HttpExchange {
     private final SslContext tls;
     private final int responseLimit;
     private final CompletableFuture<ExchangeResult> result = new CompletableFuture<>();
+    private final Consumer<HttpExchange> onTerminal;
+    private final AtomicBoolean settled = new AtomicBoolean();
 
     private TransportFailure.Phase phase = TransportFailure.Phase.ACQUIRE;
     private ScheduledFuture<?> connectTimer;
@@ -52,7 +56,8 @@ final class HttpExchange {
     private boolean finished;
 
     HttpExchange(OriginPool pool, HttpRequestSpec request, ExchangeContext context,
-                 AddressLookup lookup, ChannelConnector connector, NettyHttpSettings settings, SslContext tls) {
+                 AddressLookup lookup, ChannelConnector connector, NettyHttpSettings settings, SslContext tls,
+                 Consumer<HttpExchange> onTerminal) {
         this.pool = pool;
         this.loop = pool.loop();
         this.request = request;
@@ -60,6 +65,7 @@ final class HttpExchange {
         this.lookup = lookup;
         this.connector = connector;
         this.tls = tls;
+        this.onTerminal = onTerminal;
         this.responseLimit = settings.maxResponseBodyBytes();
         this.connectTimeoutNanos = settings.connectTimeout().toNanos();
         this.tlsTimeoutNanos = settings.tlsHandshakeTimeout().toNanos();
@@ -299,7 +305,14 @@ final class HttpExchange {
         channel = null;
         reader = null;
         resolving = null;
-        result.complete(outcome);
+        publish(outcome);
+    }
+
+    private void publish(ExchangeResult outcome) {
+        if (settled.compareAndSet(false, true)) {
+            onTerminal.accept(this);
+            Thread.startVirtualThread(() -> result.complete(outcome));
+        }
     }
 
     boolean mayProceed() {
@@ -325,7 +338,7 @@ final class HttpExchange {
         try {
             loop.execute(task);
         } catch (RejectedExecutionException closed) {
-            result.complete(new ExchangeResult.Failed(new TransportFailure(TRANSPORT_CLOSED,
+            publish(new ExchangeResult.Failed(new TransportFailure(TRANSPORT_CLOSED,
                     TransportFailure.Phase.ACQUIRE, closed)));
         }
     }

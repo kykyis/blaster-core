@@ -23,12 +23,12 @@ class KeepAliveTest {
                 socket.setSoTimeout(5000);
                 assertEquals("GET / HTTP/1.1", Loopback.request(socket).getFirst());
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n");
-                assertInstanceOf(ExchangeResult.Success.class, first.result().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class, first.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
 
                 var second = transport.exchange(request, context);
                 assertEquals("GET / HTTP/1.1", Loopback.request(socket).getFirst());
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                assertInstanceOf(ExchangeResult.Success.class, second.result().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class, second.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 assertEquals(-1, socket.getInputStream().read());
             }
 
@@ -38,7 +38,7 @@ class KeepAliveTest {
                 Loopback.request(socket);
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\n\r\neof");
                 socket.shutdownOutput();
-                var result = assertInstanceOf(ExchangeResult.Success.class, third.result().get(5, TimeUnit.SECONDS));
+                var result = assertInstanceOf(ExchangeResult.Success.class, third.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 assertEquals("eof", result.response().asText().body());
             }
 
@@ -47,7 +47,7 @@ class KeepAliveTest {
                 socket.setSoTimeout(5000);
                 Loopback.request(socket);
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-                assertInstanceOf(ExchangeResult.Success.class, fourth.result().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class, fourth.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             }
             assertEquals(4, attempts.count());
         }

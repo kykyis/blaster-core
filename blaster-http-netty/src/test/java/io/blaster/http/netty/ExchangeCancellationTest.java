@@ -32,13 +32,13 @@ class ExchangeCancellationTest {
                     Loopback.request(socket);
                     Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n" + (complete ? "ab" : "a"));
                     if (complete) {
-                        var result = exchange.result().get(5, TimeUnit.SECONDS);
+                        var result = exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS);
                         assertInstanceOf(ExchangeResult.Success.class, result);
                         exchange.cancel();
-                        assertSame(result, exchange.result().join());
+                        assertSame(result, exchange.result().toCompletableFuture().join());
                     } else {
                         exchange.cancel();
-                        assertCancelled(exchange.result().get(5, TimeUnit.SECONDS), TransportFailure.Phase.READ);
+                        assertCancelled(exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.READ);
                     }
                     assertEquals(-1, socket.getInputStream().read());
                 }
@@ -59,7 +59,7 @@ class ExchangeCancellationTest {
             var exchange = transport.exchange(request, new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
             var dns = pendingDns.get(5, TimeUnit.SECONDS);
             exchange.cancel();
-            assertCancelled(exchange.result().get(5, TimeUnit.SECONDS), TransportFailure.Phase.DNS);
+            assertCancelled(exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.DNS);
             assertTrue(dns.isCancelled());
             assertEquals(0, attempts.count());
         }
@@ -78,7 +78,7 @@ class ExchangeCancellationTest {
             var exchange = transport.exchange(request, new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
             var connect = pending.get(5, TimeUnit.SECONDS);
             exchange.cancel();
-            assertCancelled(exchange.result().get(5, TimeUnit.SECONDS), TransportFailure.Phase.CONNECT);
+            assertCancelled(exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.CONNECT);
             connect.trySuccess();
             assertTrue(connect.channel().closeFuture().await(5, TimeUnit.SECONDS));
             assertEquals(0, attempts.count());

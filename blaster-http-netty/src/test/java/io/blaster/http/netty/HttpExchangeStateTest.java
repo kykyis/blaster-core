@@ -40,11 +40,11 @@ class HttpExchangeStateTest {
             var request = HttpRequestSpec.get(URI.create("http://127.0.0.1")).build();
             var context = new ExchangeContext(Optional.empty(), System::nanoTime, attempts);
             var exchange = client.exchange(request, context);
-            var failed = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().get(5, TimeUnit.SECONDS));
+            var failed = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             exchange.cancel();
             assertEquals(TransportFailure.Reason.WRITE_FAILED, failed.failure().reason());
             assertSame(cause, failed.failure().cause());
-            assertSame(failed, exchange.result().join());
+            assertSame(failed, exchange.result().toCompletableFuture().join());
             assertEquals(1, attempts.count());
         }
     }

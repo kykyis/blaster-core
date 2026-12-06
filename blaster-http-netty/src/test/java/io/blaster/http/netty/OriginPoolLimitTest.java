@@ -24,20 +24,20 @@ class OriginPoolLimitTest {
                 var first = exchange(transport, server, "/first");
                 var second = exchange(transport, server, "/second");
                 var rejected = exchange(transport, server, "/rejected");
-                var failure = assertInstanceOf(ExchangeResult.Failed.class, rejected.result().get(5, TimeUnit.SECONDS)).failure();
+                var failure = assertInstanceOf(ExchangeResult.Failed.class, rejected.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(TransportFailure.Reason.POOL_QUEUE_FULL, failure.reason());
                 assertEquals(TransportFailure.Phase.ACQUIRE, failure.phase());
-                assertFalse(first.result().isDone());
-                assertFalse(second.result().isDone());
+                assertFalse(first.result().toCompletableFuture().isDone());
+                assertFalse(second.result().toCompletableFuture().isDone());
 
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, active.result().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class, active.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 assertEquals("GET /first HTTP/1.1", Loopback.request(socket).getFirst());
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, first.result().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class, first.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 assertEquals("GET /second HTTP/1.1", Loopback.request(socket).getFirst());
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, second.result().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class, second.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             }
         }
     }
@@ -62,9 +62,9 @@ class OriginPoolLimitTest {
                     assertEquals("GET /other-client HTTP/1.1", Loopback.request(clientSocket).getFirst());
                     respond(originSocket);
                     respond(clientSocket);
-                    assertInstanceOf(ExchangeResult.Success.class, otherOrigin.result().get(5, TimeUnit.SECONDS));
-                    assertInstanceOf(ExchangeResult.Success.class, otherClient.result().get(5, TimeUnit.SECONDS));
-                    assertFalse(blocking.result().isDone());
+                    assertInstanceOf(ExchangeResult.Success.class, otherOrigin.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                    assertInstanceOf(ExchangeResult.Success.class, otherClient.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                    assertFalse(blocking.result().toCompletableFuture().isDone());
                     respond(blocked);
                 }
             }

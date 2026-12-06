@@ -67,7 +67,7 @@ class TlsTest {
                 assertTrue(Loopback.request(socket).stream().anyMatch(line ->
                         line.equalsIgnoreCase("Host: api.blaster.test:" + server.getLocalPort())));
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
-                var response = assertInstanceOf(ExchangeResult.Success.class, exchange.result().get(5, TimeUnit.SECONDS));
+                var response = assertInstanceOf(ExchangeResult.Success.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 assertEquals("ok", response.response().asText().body());
                 assertEquals(1, attempts.count());
             }
@@ -93,7 +93,7 @@ class TlsTest {
             try (var socket = (SSLSocket) server.accept()) {
                 socket.setSoTimeout(5000);
                 assertThrows(IOException.class, socket::startHandshake);
-                var failure = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().get(5, TimeUnit.SECONDS)).failure();
+                var failure = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(TransportFailure.Reason.TLS_HANDSHAKE_FAILED, failure.reason());
                 assertEquals(TransportFailure.Phase.TLS, failure.phase());
                 assertEquals(0, attempts.count());

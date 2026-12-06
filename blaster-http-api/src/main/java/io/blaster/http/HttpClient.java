@@ -112,12 +112,13 @@ public final class HttpClient {
     }
 
     private static ExchangeResult await(ExchangeHandle exchange) throws InterruptedException, ExecutionException {
+        var result = exchange.result().toCompletableFuture();
         try {
-            return exchange.result().get();
+            return result.get();
         } catch (InterruptedException interrupted) {
             try {
                 exchange.cancel();
-                exchange.result().join();
+                result.join();
             } catch (RuntimeException failure) {
                 interrupted.addSuppressed(failure);
             } finally {

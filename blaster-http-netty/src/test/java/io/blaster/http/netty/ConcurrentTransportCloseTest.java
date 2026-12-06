@@ -55,14 +55,14 @@ class ConcurrentTransportCloseTest {
                     await(starting);
                     assertFalse(first.join(Duration.ofMillis(30)));
                     assertFalse(second.join(Duration.ofMillis(30)));
-                    assertFalse(active.result().isDone());
+                    assertFalse(active.result().toCompletableFuture().isDone());
                 } finally {
                     release.countDown();
                 }
                 assertTrue(first.join(Duration.ofSeconds(5)));
                 assertTrue(second.join(Duration.ofSeconds(5)));
                 assertNull(failed.get());
-                assertInstanceOf(ExchangeResult.Failed.class, active.result().join());
+                assertInstanceOf(ExchangeResult.Failed.class, active.result().toCompletableFuture().join());
             }
         }
     }
@@ -106,7 +106,7 @@ class ConcurrentTransportCloseTest {
             for (int port : new int[] {8081, 8082}) {
                 var request = HttpRequestSpec.get(URI.create("http://127.0.0.1:" + port)).build();
                 assertInstanceOf(ExchangeResult.Success.class, transport.exchange(request, ExchangeContext.unbounded())
-                        .result().get(5, TimeUnit.SECONDS));
+                        .result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             }
             var failure = assertThrows(IllegalStateException.class, transport::close);
             assertSame(failure, assertThrows(IllegalStateException.class, transport::close));

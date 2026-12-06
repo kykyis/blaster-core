@@ -28,13 +28,13 @@ class PoolShutdownTest {
                 assertEquals("GET / HTTP/1.1", Loopback.request(socket).getFirst());
                 var queued = transport.exchange(request, context);
                 transport.nextLoop().submit(() -> {}).get(5, TimeUnit.SECONDS);
-                assertFalse(queued.result().isDone());
+                assertFalse(queued.result().toCompletableFuture().isDone());
 
                 transport.close();
 
-                assertClosed(active.result().get(5, TimeUnit.SECONDS), TransportFailure.Phase.READ);
-                assertClosed(queued.result().get(5, TimeUnit.SECONDS), TransportFailure.Phase.ACQUIRE);
-                assertClosed(transport.exchange(request, context).result().join(), TransportFailure.Phase.ACQUIRE);
+                assertClosed(active.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.READ);
+                assertClosed(queued.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.ACQUIRE);
+                assertClosed(transport.exchange(request, context).result().toCompletableFuture().join(), TransportFailure.Phase.ACQUIRE);
                 assertEquals(1, attempts.count());
                 assertEquals(-1, socket.getInputStream().read());
             }

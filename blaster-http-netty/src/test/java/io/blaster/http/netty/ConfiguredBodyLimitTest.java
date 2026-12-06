@@ -61,7 +61,7 @@ class ConfiguredBodyLimitTest {
                     socket.setSoTimeout(5000);
                     Loopback.request(socket);
                     Loopback.send(socket, "HTTP/1.1 " + responses[i]);
-                    var outcome = exchange.result().get(5, TimeUnit.SECONDS);
+                    var outcome = exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS);
                     if (i == 0) {
                         var failure = assertInstanceOf(ExchangeResult.Failed.class, outcome).failure();
                         assertEquals(TransportFailure.Reason.RESPONSE_TOO_LARGE, failure.reason());

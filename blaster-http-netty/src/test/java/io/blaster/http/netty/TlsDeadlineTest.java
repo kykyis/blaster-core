@@ -32,7 +32,7 @@ class TlsDeadlineTest {
             try (var socket = server.accept()) {
                 socket.setSoTimeout(5000);
                 assertEquals(22, socket.getInputStream().read(), "TLS handshake record");
-                var failure = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().get(5, TimeUnit.SECONDS)).failure();
+                var failure = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(reason, failure.reason());
                 assertEquals(TransportFailure.Phase.TLS, failure.phase());
                 assertEquals(0, attempts.count());

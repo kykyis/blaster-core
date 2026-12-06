@@ -31,19 +31,19 @@ class PoolCancellationTest {
                 var cancelled = exchange(transport, server, "/cancelled");
                 cancelled.cancel();
                 var cancelledResult = assertInstanceOf(ExchangeResult.Failed.class,
-                        cancelled.result().get(5, TimeUnit.SECONDS)).failure();
+                        cancelled.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(TransportFailure.Reason.CANCELLED, cancelledResult.reason());
                 assertEquals(TransportFailure.Phase.ACQUIRE, cancelledResult.phase());
 
                 var expired = transport.exchange(HttpRequestSpec.get(Loopback.uri(server, "/expired")).build(),
                         new ExchangeContext(Optional.of(Duration.ofSeconds(3)), clock::get, attempts));
                 transport.nextLoop().submit(() -> {}).get(5, TimeUnit.SECONDS);
-                assertFalse(expired.result().isDone());
+                assertFalse(expired.result().toCompletableFuture().isDone());
                 clock.set(Duration.ofSeconds(3).toNanos());
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, active.result().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class, active.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 var failure = assertInstanceOf(ExchangeResult.Failed.class,
-                        expired.result().get(5, TimeUnit.SECONDS)).failure();
+                        expired.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(TransportFailure.Reason.TIMEOUT, failure.reason());
                 assertEquals(TransportFailure.Phase.ACQUIRE, failure.phase());
                 assertEquals(0, attempts.count());
@@ -51,7 +51,7 @@ class PoolCancellationTest {
                 var next = exchange(transport, server, "/next");
                 assertEquals("GET /next HTTP/1.1", Loopback.request(socket).getFirst());
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, next.result().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class, next.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             }
         }
     }

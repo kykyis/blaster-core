@@ -33,7 +33,7 @@ class ConnectBudgetTest {
             return new DefaultChannelPromise(channel, loop);
         }, Duration.ofMillis(100))) {
             var request = HttpRequestSpec.get(URI.create("http://dns.blaster.test")).build();
-            var result = client.exchange(request, ExchangeContext.unbounded()).result();
+            var result = client.exchange(request, ExchangeContext.unbounded()).result().toCompletableFuture();
             var pending = dns.get(5, TimeUnit.SECONDS);
             client.nextLoop().schedule(() -> pending.setSuccess(new InetSocketAddress(InetAddress.getLoopbackAddress(), 80)),
                     150, TimeUnit.MILLISECONDS);
@@ -56,7 +56,7 @@ class ConnectBudgetTest {
         }, Duration.ofSeconds(1))) {
             var request = HttpRequestSpec.get(URI.create("http://127.0.0.1")).build();
             var failure = assertInstanceOf(ExchangeResult.Failed.class,
-                    client.exchange(request, ExchangeContext.unbounded()).result().get(5, TimeUnit.SECONDS)).failure();
+                    client.exchange(request, ExchangeContext.unbounded()).result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
             assertEquals(TransportFailure.Reason.CONNECT_FAILED, failure.reason());
             assertSame(cause, failure.cause());
         }
