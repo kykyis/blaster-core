@@ -57,6 +57,11 @@ public final class HttpClient {
             return this;
         }
 
+        public RequestBuilder query(String name, String value) {
+            request.query(name, value);
+            return this;
+        }
+
         public RequestBuilder body(byte[] bytes) {
             request.body(bytes);
             return this;

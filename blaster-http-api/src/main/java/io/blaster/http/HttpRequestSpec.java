@@ -37,6 +37,7 @@ public final class HttpRequestSpec {
     private final Origin origin;
     private final List<Header> headers;
     private final byte[] body;
+    private final String requestTarget;
 
     private HttpRequestSpec(Builder builder) {
         this.method = builder.method;
@@ -44,6 +45,7 @@ public final class HttpRequestSpec {
         this.origin = Origin.from(uri);
         this.headers = List.copyOf(builder.headers);
         this.body = builder.body;
+        this.requestTarget = target(uri, builder.query);
     }
 
     public static Builder get(URI uri) {
@@ -75,8 +77,17 @@ public final class HttpRequestSpec {
     }
 
     public String requestTarget() {
+        return requestTarget;
+    }
+
+    private static String target(URI uri, List<String> appended) {
         String path = uri.getRawPath();
-        String query = uri.getRawQuery();
+        String existing = uri.getRawQuery();
+        String query = existing;
+        if (!appended.isEmpty()) {
+            String added = String.join("&", appended);
+            query = existing == null || existing.isEmpty() ? added : existing + "&" + added;
+        }
         return (path.isEmpty() ? "/" : path) + (query == null ? "" : "?" + query);
     }
 
@@ -84,6 +95,7 @@ public final class HttpRequestSpec {
         private final Method method;
         private final URI uri;
         private final ArrayList<Header> headers = new ArrayList<>();
+        private final ArrayList<String> query = new ArrayList<>();
         private byte[] body = new byte[0];
 
         private Builder(Method method, URI uri) {
@@ -97,6 +109,11 @@ public final class HttpRequestSpec {
                 throw new IllegalArgumentException("The HTTP transport manages the " + name + " header");
             }
             headers.add(header);
+            return this;
+        }
+
+        public Builder query(String name, String value) {
+            query.add(QueryEncoding.encode(name) + "=" + QueryEncoding.encode(value));
             return this;
         }
 

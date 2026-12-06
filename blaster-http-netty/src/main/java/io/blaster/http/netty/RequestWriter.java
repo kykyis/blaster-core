@@ -17,10 +17,13 @@ final class RequestWriter {
         byte[] body = request.bodyBytes();
         var outgoing = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.valueOf(request.method().name()),
                 request.requestTarget(), Unpooled.wrappedBuffer(body));
-        String host = request.uri().getHost();
-        int port = request.uri().getPort();
-        outgoing.headers().set(HttpHeaderNames.HOST, port < 0 || port == 80 ? host : host + ":" + port);
-        outgoing.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
+        outgoing.headers().set(HttpHeaderNames.HOST, request.origin().hostHeader());
+        for (var header : request.headers()) {
+            outgoing.headers().add(header.name(), header.value());
+        }
+        if (!outgoing.headers().contains(HttpHeaderNames.ACCEPT_ENCODING)) {
+            outgoing.headers().set(HttpHeaderNames.ACCEPT_ENCODING, HttpHeaderValues.IDENTITY);
+        }
         if (request.method() == HttpRequestSpec.Method.POST) {
             outgoing.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, body.length);
         }
