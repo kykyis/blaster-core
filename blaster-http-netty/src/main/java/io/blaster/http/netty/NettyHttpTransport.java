@@ -19,6 +19,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     private final AddressLookup lookup;
     private final ChannelConnector connector;
     private final Duration connectTimeout;
+    private final Duration exchangeTimeout;
     private final Set<HttpExchange> active = new HashSet<>();
     private boolean closed;
 
@@ -31,7 +32,13 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     }
 
     NettyHttpTransport(NioResources resources, AddressLookup lookup, ChannelConnector connector, Duration connectTimeout) {
+        this(resources, lookup, connector, connectTimeout, Duration.ofSeconds(5));
+    }
+
+    NettyHttpTransport(NioResources resources, AddressLookup lookup, ChannelConnector connector,
+                       Duration connectTimeout, Duration exchangeTimeout) {
         this.resources = resources;
+        this.exchangeTimeout = exchangeTimeout;
         this.connector = connector;
         this.connectTimeout = connectTimeout;
         this.lookup = lookup == null ? resources::resolve : lookup;
@@ -50,7 +57,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
                         TransportFailure.Phase.ACQUIRE, null);
                 return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {});
             }
-            operation = new HttpExchange(nextLoop(), request, context, lookup, connector, connectTimeout);
+            operation = new HttpExchange(nextLoop(), request, context, lookup, connector, connectTimeout, exchangeTimeout);
             active.add(operation);
         }
         var handle = operation.handle();

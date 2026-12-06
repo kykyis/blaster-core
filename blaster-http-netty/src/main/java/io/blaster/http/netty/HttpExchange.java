@@ -30,22 +30,27 @@ final class HttpExchange {
     private final AddressLookup lookup;
     private final ChannelConnector connector;
     private final long connectTimeoutNanos;
+    private final long deadline;
     private final CompletableFuture<ExchangeResult> result = new CompletableFuture<>();
 
     private TransportFailure.Phase phase = TransportFailure.Phase.ACQUIRE;
     private ScheduledFuture<?> connectTimer;
+    private ScheduledFuture<?> deadlineTimer;
     private Future<InetSocketAddress> resolving;
     private Channel channel;
     private boolean finished;
 
     HttpExchange(EventLoop loop, HttpRequestSpec request, ExchangeContext context,
-                 AddressLookup lookup, ChannelConnector connector, Duration connectTimeout) {
+                 AddressLookup lookup, ChannelConnector connector, Duration connectTimeout, Duration exchangeTimeout) {
         this.loop = loop;
         this.request = request;
         this.context = context;
         this.lookup = lookup;
         this.connector = connector;
         this.connectTimeoutNanos = connectTimeout.toNanos();
+        var remaining = context.remainingBudget().orElse(exchangeTimeout);
+        var budget = remaining.compareTo(exchangeTimeout) < 0 ? remaining : exchangeTimeout;
+        this.deadline = now() + budget.toNanos();
     }
 
     ExchangeHandle handle() {
@@ -58,9 +63,10 @@ final class HttpExchange {
 
     void start() {
         onLoop(() -> {
-            if (finished) {
+            if (!mayProceed()) {
                 return;
             }
+            deadlineTimer = loop.schedule(() -> fail(TIMEOUT, null), Math.max(0, deadline - now()), TimeUnit.NANOSECONDS);
             var origin = request.origin();
             var ip = NetUtil.createInetAddressFromIpAddressString(origin.host());
             if (ip != null) {
@@ -87,10 +93,15 @@ final class HttpExchange {
     }
 
     private void connect(InetSocketAddress address) {
+        if (!mayProceed()) {
+            return;
+        }
         phase = TransportFailure.Phase.CONNECT;
-        long millis = TimeUnit.NANOSECONDS.toMillis(connectTimeoutNanos - 1) + 1;
+        long budget = Math.min(connectTimeoutNanos, Math.max(1, deadline - now()));
+        long separateDeadline = now() + budget;
+        long millis = TimeUnit.NANOSECONDS.toMillis(budget - 1) + 1;
         var reader = new ResponseReader();
-        connectTimer = loop.schedule(() -> fail(CONNECT_TIMEOUT, null), connectTimeoutNanos, TimeUnit.NANOSECONDS);
+        connectTimer = loop.schedule(() -> fail(CONNECT_TIMEOUT, null), budget, TimeUnit.NANOSECONDS);
         try {
             var connect = connector.connect(loop, address, new ChannelInitializer<SocketChannel>() {
                 @Override
@@ -103,6 +114,8 @@ final class HttpExchange {
                 connectTimer.cancel(false);
                 if (finished) {
                     connect.channel().close();
+                } else if (now() - separateDeadline >= 0) {
+                    fail(CONNECT_TIMEOUT, connected.cause());
                 } else if (connected.isSuccess()) {
                     write(reader);
                 } else {
@@ -116,6 +129,9 @@ final class HttpExchange {
     }
 
     private void write(ResponseReader reader) {
+        if (!mayProceed()) {
+            return;
+        }
         phase = TransportFailure.Phase.WRITE;
         var outgoing = RequestWriter.encode(request);
         try {
@@ -153,7 +169,13 @@ final class HttpExchange {
         if (finished) {
             return;
         }
+        if (now() - deadline >= 0) {
+            outcome = new ExchangeResult.Failed(new TransportFailure(TIMEOUT, phase, null));
+        }
         finished = true;
+        if (deadlineTimer != null) {
+            deadlineTimer.cancel(false);
+        }
         if (connectTimer != null) {
             connectTimer.cancel(false);
         }
@@ -164,6 +186,17 @@ final class HttpExchange {
             channel.close();
         }
         result.complete(outcome);
+    }
+
+    private boolean mayProceed() {
+        if (!finished && now() - deadline >= 0) {
+            fail(TIMEOUT, null);
+        }
+        return !finished;
+    }
+
+    private long now() {
+        return context.nanoTime().getAsLong();
     }
 
     private void onLoop(Runnable task) {
