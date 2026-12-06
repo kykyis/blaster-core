@@ -1,6 +1,7 @@
 package io.blaster.api;
 
 import java.io.IOException;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
@@ -16,8 +17,8 @@ class ActionTest {
         Action<Long> action = action("read", this::readUser);
         assertEquals("read", action.name());
         assertEquals(0, calls.get());
-        assertEquals(1L, action.body().run(new UserContext(1)));
-        assertEquals(2L, action.body().run(new UserContext(2)));
+        assertEquals(1L, action.body().run(new UserContext(UUID.randomUUID(), "scenario", 1)));
+        assertEquals(2L, action.body().run(new UserContext(UUID.randomUUID(), "scenario", 2)));
         assertEquals(2, calls.get());
     }
 

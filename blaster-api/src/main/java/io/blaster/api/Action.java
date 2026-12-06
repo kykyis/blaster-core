@@ -2,7 +2,7 @@ package io.blaster.api;
 
 import java.util.Objects;
 
-public final class Action<T> {
+public final class Action<T> implements Iteration {
     private final String name;
     private final ActionBody<T> body;
 

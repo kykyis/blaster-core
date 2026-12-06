@@ -1,6 +1,7 @@
 package io.blaster.core;
 
 import java.io.IOException;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ActionExecutorTest {
     private final List<ActionResult<?>> results = new ArrayList<>();
-    private final UserContext user = new UserContext(1);
+    private final UserContext user = new UserContext(UUID.randomUUID(), "scenario", 1);
     private String cancellation;
     private final ActionExecutor executor = new ActionExecutor(new NanoClock(() -> 0), () -> cancellation, results::add);
 
