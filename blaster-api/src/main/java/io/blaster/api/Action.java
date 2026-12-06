@@ -16,25 +16,37 @@ public final class Action<T> implements Iteration {
 
     private final String name;
     private final ActionBody<T> body;
+    private final ProtocolActionBody<T> protocolBody;
     private final FailureHandler<T> failureHandler;
     private final List<NamedCheck<T>> checks;
 
-    private Action(String name, ActionBody<T> body, FailureHandler<T> failureHandler, List<NamedCheck<T>> checks) {
+    private Action(String name, ActionBody<T> body, ProtocolActionBody<T> protocolBody,
+                   FailureHandler<T> failureHandler, List<NamedCheck<T>> checks) {
         if (Objects.requireNonNull(name, "name").isBlank()) {
             throw new IllegalArgumentException("Action name must not be blank");
         }
         this.name = name;
-        this.body = Objects.requireNonNull(body, "body");
+        this.body = body;
+        this.protocolBody = protocolBody;
         this.failureHandler = failureHandler;
         this.checks = checks;
     }
 
     public static <T> Action<T> action(String name, ActionBody<T> body) {
-        return new Action<>(name, body, null, List.of());
+        return new Action<>(name, Objects.requireNonNull(body, "body"), null, null, List.of());
+    }
+
+    public static <T> Action<T> protocolAction(String name, ProtocolActionBody<T> body) {
+        return new Action<>(name, null, Objects.requireNonNull(body, "body"), null, List.of());
+    }
+
+    public ActionOutcome<T> evaluate(UserContext user) throws Exception {
+        return protocolBody == null ? ActionOutcome.success(body.run(user))
+                : Objects.requireNonNull(protocolBody.run(user), "Protocol action outcome");
     }
 
     public Action<T> onFailure(FailureHandler<T> handler) {
-        return new Action<>(name, body, Objects.requireNonNull(handler, "handler"), checks);
+        return new Action<>(name, body, protocolBody, Objects.requireNonNull(handler, "handler"), checks);
     }
 
     public Action<T> check(String name, Check<? super T> check) {
@@ -44,7 +56,7 @@ public final class Action<T> implements Iteration {
         }
         var updated = new ArrayList<>(checks);
         updated.add(named);
-        return new Action<>(this.name, body, failureHandler, List.copyOf(updated));
+        return new Action<>(this.name, body, protocolBody, failureHandler, List.copyOf(updated));
     }
 
     public String name() {
@@ -52,6 +64,9 @@ public final class Action<T> implements Iteration {
     }
 
     public ActionBody<T> body() {
+        if (body == null) {
+            throw new IllegalStateException("Use evaluate() for a protocol action");
+        }
         return body;
     }
 

@@ -2,7 +2,7 @@ package io.blaster.api;
 
 import java.util.Objects;
 
-public record Failure(String reason, Phase phase, Throwable cause, Failure originalFailure, CheckDiagnostic check) {
+public record Failure(String reason, Phase phase, Throwable cause, Failure originalFailure, CheckDiagnostic check, Object detail) {
     public enum Phase {
         BODY, CHECK, BUILD_ITERATION, BUILD_NEXT_ACTION, ON_FAILURE, SETUP, START_VU, TEARDOWN, RESOURCE_CLOSE
     }
@@ -20,6 +20,10 @@ public record Failure(String reason, Phase phase, Throwable cause, Failure origi
         Objects.requireNonNull(phase, "phase");
     }
 
+    public Failure(String reason, Phase phase, Throwable cause, Failure originalFailure, CheckDiagnostic check) {
+        this(reason, phase, cause, originalFailure, check, null);
+    }
+
     public Failure(String reason, Phase phase, Throwable cause, Failure originalFailure) {
         this(reason, phase, cause, originalFailure, null);
     }
@@ -29,6 +33,14 @@ public record Failure(String reason, Phase phase, Throwable cause, Failure origi
     }
 
     public Failure withCheck(CheckDiagnostic diagnostic) {
-        return new Failure(reason, phase, cause, originalFailure, diagnostic);
+        return new Failure(reason, phase, cause, originalFailure, diagnostic, detail);
+    }
+
+    public Failure withDetail(Object diagnostic) {
+        return new Failure(reason, phase, cause, originalFailure, check, diagnostic);
+    }
+
+    public <D> D detail(Class<D> type) {
+        return Objects.requireNonNull(type, "type").cast(detail);
     }
 }

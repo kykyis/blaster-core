@@ -50,7 +50,7 @@ final class ActionExecutor {
 
         ActionOutcome<T> outcome;
         try {
-            outcome = ActionOutcome.success(action.body().run(user));
+            outcome = action.evaluate(user);
         } catch (InterruptedException exception) {
             outcome = ActionOutcome.failed(interrupted(BODY, exception));
         } catch (ActionFailureException exception) {
@@ -62,7 +62,7 @@ final class ActionExecutor {
             throw error;
         }
 
-        Checked<T> checked = new Checked<>(outcome, BODY, null);
+        Checked<T> checked = new Checked<>(outcome, outcome.failure() == null ? BODY : outcome.failure().phase(), null);
         if (outcome.hasValue() && !action.checks().isEmpty()) {
             checked = evaluateChecks(action, outcome, start);
             outcome = checked.outcome();
