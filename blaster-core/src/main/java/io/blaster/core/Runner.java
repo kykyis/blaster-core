@@ -87,19 +87,25 @@ public final class Runner {
             }
         } catch (Throwable cause) {
             failure = new Failure(ActionExecutor.exceptionReason(cause), SETUP, cause);
-        } finally {
-            for (var scenario : scopes.reversed()) {
-                scenario.close(new ScopeResult(cleanup.primary(failure)), cleanup, error -> {});
+            if (cause instanceof Error && !(cause instanceof AssertionError)) {
+                control.abort(failure, null);
             }
-            scope.close(new ScopeResult(cleanup.primary(failure)), cleanup, error -> {});
-            externalResources.close(cleanup, error -> {});
+        } finally {
+            java.util.function.Consumer<Error> onFatal = error -> control.abort(
+                    new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
+            for (var scenario : scopes.reversed()) {
+                scenario.close(new ScopeResult(cleanup.primary(failure)), cleanup, onFatal);
+            }
+            scope.close(new ScopeResult(cleanup.primary(failure)), cleanup, onFatal);
+            externalResources.close(cleanup, onFatal);
         }
-        var primary = cleanup.primary(failure);
+        var fatal = control.fatal();
+        var primary = fatal == null ? cleanup.primary(failure) : fatal;
         control.finish();
         timer.close();
-        var status = control.stopped() ? RunOutcome.Status.STOPPED
+        var status = fatal != null ? RunOutcome.Status.ABORTED : control.stopped() ? RunOutcome.Status.STOPPED
                 : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
-        handle.finish(new RunOutcome(runId, status, window, primary, cleanup.all(), users));
+        handle.finish(new RunOutcome(runId, status, window, primary, cleanup.all(), users, control.actions()));
     }
 
     private Failure runUsers(RunPlan plan, Map<Long, VuResult> results, RunControl control, DeadlineTimer timer) {
@@ -112,7 +118,8 @@ public final class Runner {
         for (int i = 0; i < settings.users(); i++) {
             var launch = slots.launch(scenario.id(), (user, reservedAt) -> {
                 var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
-                var actions = new ActionExecutor(clock, state, record -> {});
+                control.register(user.vuId(), state);
+                var actions = new ActionExecutor(clock, state, control::record);
                 var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
                         settings.iterations(), clock, startedAt, control, state);
                 var vu = new VirtualUser<>(user, work::run);
@@ -143,6 +150,7 @@ public final class Runner {
                     continue;
                 }
                 entries.remove();
+                control.unregister(entry.getKey());
                 try {
                     var outcome = entry.getValue().outcome().toCompletableFuture().join();
                     results.put(entry.getKey(), outcome);

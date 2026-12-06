@@ -9,9 +9,9 @@ import java.util.UUID;
 import io.blaster.api.Failure;
 
 public record RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
-                         Map<Long, VuResult> users) {
+                         Map<Long, VuResult> users, List<ActionResult<?>> actions) {
     public enum Status {
-        COMPLETED, STOPPED, FAILED
+        COMPLETED, STOPPED, FAILED, ABORTED
     }
 
     public enum Window {
@@ -20,6 +20,7 @@ public record RunOutcome(UUID runId, Status status, Window window, Failure failu
 
     public RunOutcome {
         cleanupFailures = List.copyOf(cleanupFailures);
+        actions = List.copyOf(actions);
         users = Collections.unmodifiableMap(new LinkedHashMap<>(users));
     }
 }

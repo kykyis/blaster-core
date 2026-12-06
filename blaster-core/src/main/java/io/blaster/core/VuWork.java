@@ -56,7 +56,7 @@ final class VuWork {
 
     VuResult run() {
         VuResult result = null;
-        Error fatal = null;
+        boolean fatal = false;
         var cleanup = new CleanupFailures();
         var phase = SETUP;
         try {
@@ -74,12 +74,13 @@ final class VuWork {
             result = new VuResult(VuResult.Status.FAILED,
                     new Failure(ActionExecutor.exceptionReason(failure), phase, failure), List.of());
         } catch (Error error) {
-            fatal = error;
-            result = new VuResult(VuResult.Status.FAILED,
-                    new Failure(ActionExecutor.exceptionReason(error), phase, error), List.of());
+            fatal = true;
+            var failure = new Failure(ActionExecutor.exceptionReason(error), phase, error);
+            run.abort(failure, control);
+            result = new VuResult(VuResult.Status.FAILED, failure, List.of());
         } finally {
             String cancellation = control.enterCleanup();
-            if (fatal == null && cancellation != null) {
+            if (!fatal && cancellation != null) {
                 var previous = result.failure();
                 var cause = previous == null ? null : previous.cause();
                 var cancelled = new Failure(cancellation, previous == null ? phase : previous.phase(), cause);
@@ -87,21 +88,14 @@ final class VuWork {
             }
             boolean interrupted = Thread.interrupted();
             try {
-                scope.close(result, cleanup, error -> {});
+                scope.close(result, cleanup, error -> run.abort(new Failure(
+                        ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), control));
                 user.vars().local().clear();
             } finally {
                 if (interrupted || cleanup.interrupted()) {
                     Thread.currentThread().interrupt();
                 }
             }
-        }
-        if (fatal != null) {
-            for (var failure : cleanup.all()) {
-                if (failure.cause() != fatal) {
-                    fatal.addSuppressed(failure.cause());
-                }
-            }
-            throw fatal;
         }
         return result.afterCleanup(cleanup);
     }
