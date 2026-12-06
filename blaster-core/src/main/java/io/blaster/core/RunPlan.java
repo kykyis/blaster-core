@@ -4,9 +4,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
-public record RunPlan(List<ScenarioPlan> scenarios, Lifecycle<ScopeContext, ScopeResult> lifecycle) {
+public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
+                      Lifecycle<ScopeContext, ScopeResult> lifecycle) {
     public RunPlan {
         scenarios = List.copyOf(scenarios);
+        Objects.requireNonNull(settings, "settings");
         Objects.requireNonNull(lifecycle, "lifecycle");
         var ids = new HashSet<String>();
         for (var scenario : scenarios) {
@@ -14,9 +16,17 @@ public record RunPlan(List<ScenarioPlan> scenarios, Lifecycle<ScopeContext, Scop
                 throw new IllegalArgumentException("Duplicate scenario ID: " + scenario.id());
             }
         }
+        if (!ids.contains(settings.scenarioId())) {
+            throw new IllegalArgumentException("Unknown scenario ID: " + settings.scenarioId());
+        }
     }
 
-    public RunPlan(List<ScenarioPlan> scenarios) {
-        this(scenarios, Lifecycle.none());
+    public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings) {
+        this(scenarios, settings, Lifecycle.none());
+    }
+
+    ScenarioPlan selectedScenario() {
+        return scenarios.stream().filter(scenario -> scenario.id().equals(settings.scenarioId()))
+                .findFirst().orElseThrow();
     }
 }

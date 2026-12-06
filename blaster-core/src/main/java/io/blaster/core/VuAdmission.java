@@ -14,9 +14,9 @@ final class VuAdmission {
         STARTED, AT_CAPACITY, ADMISSION_CLOSED, START_FAILED
     }
 
-    record Result(Status status, VirtualUser<VuResult> user, Throwable cause) {
+    record Result(Status status, VirtualUser<VuResult> user, Throwable cause, long id) {
         Result(Status status) {
-            this(status, null, null);
+            this(status, null, null, 0);
         }
     }
 
@@ -59,9 +59,9 @@ final class VuAdmission {
                 vu.start();
                 started = true;
             }
-            return new Result(Status.STARTED, vu, null);
+            return new Result(Status.STARTED, vu, null, id);
         } catch (RuntimeException | Error failure) {
-            return new Result(Status.START_FAILED, null, failure);
+            return new Result(Status.START_FAILED, null, failure, id);
         } finally {
             if (!started) {
                 synchronized (lock) {
