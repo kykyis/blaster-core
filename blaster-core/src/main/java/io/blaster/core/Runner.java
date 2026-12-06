@@ -97,7 +97,7 @@ public final class Runner {
         Failure failure = null;
         for (int i = 0; i < settings.users(); i++) {
             var launch = slots.launch(scenario.id(), user -> {
-                var actions = new ActionExecutor(clock, () -> null, record -> {});
+                var actions = new ActionExecutor(clock, new VuControl(control), record -> {});
                 var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
                         settings.iterations(), clock, startedAt, control);
                 return new VirtualUser<>(user, work::run);

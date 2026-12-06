@@ -16,25 +16,41 @@ import static io.blaster.api.Failure.Phase.ON_FAILURE;
 
 final class ActionExecutor {
     private final NanoClock clock;
+    private final Object lock;
     private final Supplier<String> cancellationReason;
     private final Consumer<ActionResult<?>> results;
 
     ActionExecutor(NanoClock clock, Supplier<String> cancellationReason, Consumer<ActionResult<?>> results) {
+        this(clock, new Object(), cancellationReason, results);
+    }
+
+    ActionExecutor(NanoClock clock, VuControl control, Consumer<ActionResult<?>> results) {
+        this(clock, control.lock, control::currentCancellation, results);
+    }
+
+    private ActionExecutor(NanoClock clock, Object lock, Supplier<String> cancellationReason,
+                           Consumer<ActionResult<?>> results) {
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.lock = lock;
         this.cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
         this.results = Objects.requireNonNull(results, "results");
     }
 
     <T> ActionOutcome<T> execute(Action<T> action, UserContext user) {
-        long start = clock.now();
+        long start;
+        synchronized (lock) {
+            Failure cancellation = cancellation(BODY, null, null);
+            if (cancellation != null) {
+                return ActionOutcome.failed(cancellation);
+            }
+            start = clock.now();
+        }
+
         ActionOutcome<T> outcome;
-        InterruptedException interruption = null;
         try {
             outcome = ActionOutcome.success(action.body().run(user));
         } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            interruption = exception;
-            outcome = ActionOutcome.failed(new Failure("INTERRUPTED", BODY, exception));
+            outcome = ActionOutcome.failed(interrupted(BODY, exception));
         } catch (ActionFailureException exception) {
             outcome = ActionOutcome.failed(new Failure(exception.reason(), BODY, exception));
         } catch (Exception | AssertionError exception) {
@@ -43,41 +59,48 @@ final class ActionExecutor {
             recordFatal(action.name(), NanoClock.elapsed(start, clock.now()), BODY, error);
             throw error;
         }
+
         long duration = NanoClock.elapsed(start, clock.now());
-        Failure cancellation = cancellation(BODY, interruption, null);
-        if (cancellation != null) {
-            outcome = ActionOutcome.failed(cancellation);
-        } else if (outcome.failure() != null && action.failureHandler() != null) {
-            outcome = handleFailure(action, outcome.failure(), duration);
+        Failure original = outcome.failure();
+        synchronized (lock) {
+            Failure cancellation = cancellation(BODY, interruptionOf(original), null);
+            if (cancellation != null || original == null || action.failureHandler() == null) {
+                return record(action.name(), duration, cancellation, outcome);
+            }
         }
-        results.accept(new ActionResult<>(action.name(), outcome, duration));
-        return outcome;
+
+        outcome = handleFailure(action, original, duration);
+        synchronized (lock) {
+            var cancellation = cancellation(ON_FAILURE, interruptionOf(outcome.failure()), original);
+            return record(action.name(), duration, cancellation, outcome);
+        }
     }
 
     private <T> ActionOutcome<T> handleFailure(Action<T> action, Failure original, long duration) {
         var draft = new FailureDraft<T>(original);
-        ActionOutcome<T> outcome;
-        InterruptedException interruption = null;
         try {
             action.failureHandler().handle(original, draft);
-            outcome = draft.outcome();
+            return draft.outcome();
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            interruption = exception;
-            outcome = ActionOutcome.failed(new Failure("INTERRUPTED", ON_FAILURE, exception, original));
+            return ActionOutcome.failed(new Failure("INTERRUPTED", ON_FAILURE, exception, original));
         } catch (Exception | AssertionError exception) {
-            outcome = ActionOutcome.failed(new Failure(exceptionReason(exception), ON_FAILURE, exception, original));
+            return ActionOutcome.failed(new Failure(exceptionReason(exception), ON_FAILURE, exception, original));
         } catch (Error error) {
             recordFatal(action.name(), duration, ON_FAILURE, error);
             throw error;
         }
-        Failure cancellation = cancellation(ON_FAILURE, interruption, original);
-        return cancellation == null ? outcome : ActionOutcome.failed(cancellation);
     }
 
     Failure interrupted(Failure.Phase phase, InterruptedException exception) {
         Thread.currentThread().interrupt();
         return cancellation(phase, exception, null);
+    }
+
+    Failure currentCancellation(Failure.Phase phase, Failure failure) {
+        synchronized (lock) {
+            return cancellation(phase, interruptionOf(failure), null);
+        }
     }
 
     private Failure cancellation(Failure.Phase phase, InterruptedException interruption, Failure original) {
@@ -96,13 +119,24 @@ final class ActionExecutor {
         return name.isEmpty() ? exception.getClass().getName() : name;
     }
 
+    private static InterruptedException interruptionOf(Failure failure) {
+        return failure != null && failure.cause() instanceof InterruptedException exception ? exception : null;
+    }
+
+    private <T> ActionOutcome<T> record(String name, long duration, Failure cancellation, ActionOutcome<T> outcome) {
+        var chosen = cancellation == null ? outcome : ActionOutcome.<T>failed(cancellation);
+        results.accept(new ActionResult<>(name, chosen, duration));
+        return chosen;
+    }
+
     private void recordFatal(String name, long duration, Failure.Phase phase, Error error) {
-        try {
-            var outcome = ActionOutcome.failed(new Failure(exceptionReason(error), phase, error));
-            results.accept(new ActionResult<>(name, outcome, duration));
-        } catch (RuntimeException | Error reportingFailure) {
-            if (reportingFailure != error) {
-                error.addSuppressed(reportingFailure);
+        synchronized (lock) {
+            try {
+                record(name, duration, null, ActionOutcome.failed(new Failure(exceptionReason(error), phase, error)));
+            } catch (RuntimeException | Error reportingFailure) {
+                if (reportingFailure != error) {
+                    error.addSuppressed(reportingFailure);
+                }
             }
         }
     }

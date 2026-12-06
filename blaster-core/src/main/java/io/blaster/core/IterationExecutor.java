@@ -21,15 +21,23 @@ final class IterationExecutor {
     }
 
     IterationResult execute(Scenario scenario, UserContext user) {
+        Failure cancellation = actions.currentCancellation(BUILD_ITERATION, null);
+        if (cancellation != null) {
+            return IterationResult.cancelled(cancellation);
+        }
         Iteration iteration;
         try {
             iteration = scenario.iteration(user);
         } catch (InterruptedException exception) {
             return IterationResult.cancelled(actions.interrupted(BUILD_ITERATION, exception));
         } catch (Exception | AssertionError exception) {
-            return IterationResult.buildFailure(new Failure(ActionExecutor.exceptionReason(exception), BUILD_ITERATION, exception));
+            return buildFailure(BUILD_ITERATION, exception);
         }
 
+        cancellation = actions.currentCancellation(BUILD_ITERATION, null);
+        if (cancellation != null) {
+            return IterationResult.cancelled(cancellation);
+        }
         if (iteration == null) {
             return IterationResult.buildFailure(new Failure("INVALID_ITERATION", BUILD_ITERATION, null));
         }
@@ -42,6 +50,10 @@ final class IterationExecutor {
     private IterationResult executeChain(Chain<?> chain, UserContext user) {
         ActionOutcome<?> outcome = null;
         for (var step : chain.steps()) {
+            var cancellation = actions.currentCancellation(BUILD_NEXT_ACTION, null);
+            if (cancellation != null) {
+                return IterationResult.cancelled(cancellation);
+            }
             if (step.requiresInput() && !outcome.hasValue()) {
                 return new IterationResult(new Failure("REQUIRED_INPUT_MISSING", BUILD_NEXT_ACTION, null));
             }
@@ -52,8 +64,7 @@ final class IterationExecutor {
             } catch (InterruptedException exception) {
                 return IterationResult.cancelled(actions.interrupted(BUILD_NEXT_ACTION, exception));
             } catch (Exception | AssertionError exception) {
-                return IterationResult.buildFailure(
-                        new Failure(ActionExecutor.exceptionReason(exception), BUILD_NEXT_ACTION, exception));
+                return buildFailure(BUILD_NEXT_ACTION, exception);
             }
             outcome = actions.execute(action, user);
             if (outcome.failure() != null) {
@@ -64,8 +75,19 @@ final class IterationExecutor {
     }
 
     private IterationResult iterationResult(ActionOutcome<?> outcome) {
-        return Thread.currentThread().isInterrupted() && outcome.failure() != null
-                ? IterationResult.cancelled(outcome.failure())
-                : new IterationResult(outcome.failure());
+        var failure = outcome.failure();
+        var cancellation = actions.currentCancellation(failure == null ? Failure.Phase.BODY : failure.phase(), failure);
+        if (cancellation != null) {
+            return IterationResult.cancelled(failure != null && failure.reason().equals(cancellation.reason())
+                    ? failure : cancellation);
+        }
+        return new IterationResult(failure);
+    }
+
+    private IterationResult buildFailure(Failure.Phase phase, Throwable exception) {
+        var cancellation = actions.currentCancellation(phase, null);
+        return cancellation == null
+                ? IterationResult.buildFailure(new Failure(ActionExecutor.exceptionReason(exception), phase, exception))
+                : IterationResult.cancelled(cancellation);
     }
 }
