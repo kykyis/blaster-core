@@ -10,6 +10,7 @@ public final class ActionInvocation {
     }
 
     private final Cancellation cancellation;
+    private Object failureDetail;
 
     public ActionInvocation(Cancellation cancellation) {
         this.cancellation = Objects.requireNonNull(cancellation, "cancellation");
@@ -18,6 +19,15 @@ public final class ActionInvocation {
     static ActionInvocation standalone() {
         return new ActionInvocation((phase, interruption) -> Thread.currentThread().isInterrupted()
                 ? new Failure("INTERRUPTED", phase, interruption) : null);
+    }
+
+    /** Sets diagnostic context for failures from checks attached to the returned action. */
+    public void failureDetail(Object detail) {
+        this.failureDetail = detail;
+    }
+
+    public Failure withFailureDetail(Failure failure) {
+        return failureDetail == null || failure.detail() != null ? failure : failure.withDetail(failureDetail);
     }
 
     public Failure cancellation(Failure.Phase phase, Failure.CheckDiagnostic check, InterruptedException interruption) {

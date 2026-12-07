@@ -74,6 +74,9 @@ final class ActionExecutor {
         if (outcome.hasValue() && !action.checks().isEmpty()) {
             checked = evaluateChecks(action, outcome, start, invocation);
             outcome = checked.outcome();
+            if (outcome.failure() != null) {
+                outcome = ActionOutcome.failed(invocation.withFailureDetail(outcome.failure()));
+            }
         }
         long duration = NanoClock.elapsed(start, clock.now());
         Failure original = outcome.failure();

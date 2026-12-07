@@ -285,6 +285,7 @@ public final class HttpClient {
     private static <T> ActionOutcome<T> decode(RawResponse raw, List<Action.NamedCheck<RawResponse>> checks,
                                                Function<RawResponse, T> read, Failure.Phase phase,
                                                ActionInvocation invocation) {
+        invocation.failureDetail(new HttpFailure.ResponseDetail(raw));
         try {
             for (var named : checks) {
                 var diagnostic = new Failure.CheckDiagnostic(named.name(), null);
