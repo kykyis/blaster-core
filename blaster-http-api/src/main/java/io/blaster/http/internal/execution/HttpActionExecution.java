@@ -10,7 +10,7 @@ import io.blaster.api.ActionOutcome;
 import io.blaster.api.Failure;
 import io.blaster.api.FailureHandler;
 import io.blaster.api.UserContext;
-import io.blaster.http.HttpFailure;
+import io.blaster.http.failure.HttpFailure;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.response.RawResponse;
 import io.blaster.http.response.ResponseException;

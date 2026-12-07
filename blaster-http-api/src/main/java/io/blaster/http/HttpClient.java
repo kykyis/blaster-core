@@ -11,6 +11,8 @@ import io.blaster.api.Check;
 import io.blaster.api.CheckResult;
 import io.blaster.api.Failure;
 import io.blaster.api.FailureHandler;
+import io.blaster.http.failure.HttpFailureDraft;
+import io.blaster.http.failure.HttpFailureHandler;
 import io.blaster.http.internal.execution.HttpActionExecution;
 import io.blaster.http.internal.request.HttpUri;
 import io.blaster.http.request.HttpRequestSpec;
@@ -148,22 +150,7 @@ public final class HttpClient {
 
         private <T> Action<Response<T>> responseAction(Class<T> type, Function<RawResponse, Response<T>> read,
                                                        Failure.Phase phase, HttpFailureHandler<Response<T>> handler) {
-            Objects.requireNonNull(handler, "handler");
-            return action(read, phase, (failure, draft) -> {
-                var response = new HttpFailureDraft<>(draft);
-                handler.handle(new HttpFailure(failure), response);
-                try {
-                    if (response.raw() != null) {
-                        draft.recover(read.apply(response.raw()));
-                    } else if (response.typed() != null) {
-                        draft.recover(typedReplacement(type, response.typed()));
-                    } else if (draft.outcome().hasValue()) {
-                        draft.recover(typedReplacement(type, draft.outcome().value()));
-                    }
-                } catch (RuntimeException cause) {
-                    draft.fail(invalidReplacement(failure, cause));
-                }
-            });
+            return action(read, phase, HttpFailureDraft.responseHandler(type, read, handler));
         }
 
         public Extract extract() {
@@ -192,25 +179,8 @@ public final class HttpClient {
             }
 
             public Action<T> onFailure(HttpFailureHandler<T> handler) {
-                Objects.requireNonNull(handler, "handler");
-                return SentRequest.this.action(extraction::read, Failure.Phase.EXTRACT, (failure, draft) -> {
-                    var response = new HttpFailureDraft<>(draft);
-                    handler.handle(new HttpFailure(failure), response);
-                    try {
-                        if (response.raw() != null) {
-                            response.raw().validateJson();
-                        } else if (response.typed() != null) {
-                            requireBody(JsonNode.class, response.typed());
-                        } else {
-                            return;
-                        }
-                        if (!draft.outcome().hasValue()) {
-                            draft.recover();
-                        }
-                    } catch (RuntimeException cause) {
-                        draft.fail(invalidReplacement(failure, cause));
-                    }
-                });
+                return SentRequest.this.action(extraction::read, Failure.Phase.EXTRACT,
+                        HttpFailureDraft.extractionHandler(handler));
             }
         }
 
@@ -221,22 +191,6 @@ public final class HttpClient {
         private <T> Action<T> action(Function<RawResponse, T> read, Failure.Phase phase, FailureHandler<T> recovery) {
             return HttpActionExecution.action(transport, actionName, request, checks, read, phase, recovery);
         }
-    }
-
-    private static <T> T requireBody(Class<T> type, Response<?> response) {
-        return type.cast(Objects.requireNonNull(response.body(), "Replacement response body"));
-    }
-
-    private static <T> Response<T> typedReplacement(Class<T> type, Response<?> response) {
-        T body = requireBody(type, response);
-        if (body instanceof JsonNode tree) {
-            body = type.cast(tree.deepCopy());
-        }
-        return Response.of(response.status(), response.headers(), body);
-    }
-
-    private static Failure invalidReplacement(Failure original, RuntimeException cause) {
-        return new Failure("INVALID_FALLBACK_RESPONSE", Failure.Phase.ON_FAILURE, cause, original);
     }
 
     public record StatusMismatch(int expected, int actual) {}

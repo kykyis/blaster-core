@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.failure;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;

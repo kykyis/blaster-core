@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.failure;
 
 @FunctionalInterface
 public interface HttpFailureHandler<T> {
