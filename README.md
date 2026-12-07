@@ -91,6 +91,20 @@ The coordinator confirms user exits in completion-notification order before rele
 failures, the first failure observed in that order becomes the primary run failure. Fatal errors and earlier
 preparation failures retain their separate lifecycle semantics.
 
+## Run with a named HTTP client
+
+Include `blaster-bootstrap` and `blaster-http-api` as dependencies, and add `blaster-http-netty` at runtime.
+Pass a `ClientSpec` with provider ID `http` and `HttpClientSettings` to `Bootstrap.start`. Scenarios retrieve it through
+`user.client(name, HttpClient.class)`. Bootstrap discovers the provider before opening resources, shares its I/O
+resources across clients in the run, and closes them after the users and teardown hooks finish.
+
+Select `asText()`, `asJson()`, `as(Dto.class)`, or `extract().jsonPointer(path, type).action()` on a prepared request.
+Use `checkStatus` and `check` before materialization. A failure handler can inspect the complete response, when
+available, and propose a replacement response or an explicit extracted value.
+
+The [HTTP starter](examples/http/src/main/java/io/blaster/example/http/HttpStarter.java) demonstrates this wiring.
+Run `./gradlew :examples:http:test` to verify discovery from the packaged adapter and a loopback request.
+
 ## HTTP client capacity
 
 A client defaults to 64 distinct origins, four connections per origin, and 64 queued exchanges per origin. Size these

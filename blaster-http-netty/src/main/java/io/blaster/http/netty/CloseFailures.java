@@ -68,6 +68,12 @@ final class CloseFailures {
         }
     }
 
+    void throwIfAny() {
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
     void complete(CompletableFuture<Void> outcome) {
         if (failure == null) {
             outcome.complete(null);
