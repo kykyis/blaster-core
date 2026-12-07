@@ -10,6 +10,8 @@ import java.util.function.Consumer;
 import java.util.concurrent.Executor;
 
 import io.blaster.http.netty.NettyHttpSettings;
+import io.blaster.http.netty.internal.connection.AddressLookup;
+import io.blaster.http.netty.internal.connection.ChannelConnector;
 import io.blaster.http.netty.internal.wire.ReadFailure;
 import io.blaster.http.netty.internal.wire.RequestWriter;
 import io.blaster.http.netty.internal.wire.ResponseReader;

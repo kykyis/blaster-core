@@ -1,8 +1,9 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.connection;
 
 import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
 
+import io.blaster.http.netty.internal.transport.CloseFailures;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandler;
@@ -18,16 +19,16 @@ import io.netty.util.concurrent.Future;
 
 import io.blaster.http.request.Origin;
 
-final class NioResources implements AutoCloseable {
+public final class NioResources implements AutoCloseable {
     private final MultiThreadIoEventLoopGroup group;
     private final DnsAddressResolverGroup resolver = new DnsAddressResolverGroup(new DnsNameResolverBuilder()
             .datagramChannelType(NioDatagramChannel.class).socketChannelType(NioSocketChannel.class));
 
-    NioResources(int threads) {
+    public NioResources(int threads) {
         group = new MultiThreadIoEventLoopGroup(threads, NioIoHandler.newFactory());
     }
 
-    EventLoop next() {
+    public EventLoop next() {
         return group.next();
     }
 
@@ -35,7 +36,7 @@ final class NioResources implements AutoCloseable {
         return connect(loop, address, handler, 1000);
     }
 
-    ChannelFuture connect(EventLoop loop, InetSocketAddress address, ChannelHandler handler, int timeoutMillis) {
+    public ChannelFuture connect(EventLoop loop, InetSocketAddress address, ChannelHandler handler, int timeoutMillis) {
         return new Bootstrap()
                 .group(loop)
                 .channel(NioSocketChannel.class)
@@ -44,11 +45,11 @@ final class NioResources implements AutoCloseable {
                 .connect(address);
     }
 
-    Future<InetSocketAddress> resolve(EventLoop loop, Origin origin) {
+    public Future<InetSocketAddress> resolve(EventLoop loop, Origin origin) {
         return resolver.getResolver(loop).resolve(InetSocketAddress.createUnresolved(origin.host(), origin.port()));
     }
 
-    boolean inEventLoop() {
+    public boolean inEventLoop() {
         for (var executor : group) {
             if (executor.inEventLoop()) {
                 return true;
@@ -57,7 +58,7 @@ final class NioResources implements AutoCloseable {
         return false;
     }
 
-    boolean terminated() {
+    public boolean terminated() {
         return group.isTerminated();
     }
 

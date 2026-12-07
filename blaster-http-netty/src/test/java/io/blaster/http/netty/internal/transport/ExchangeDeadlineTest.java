@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import io.blaster.http.netty.Loopback;
 import io.blaster.http.netty.NettyHttpTransport;
+import io.blaster.http.netty.internal.connection.NioResources;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;

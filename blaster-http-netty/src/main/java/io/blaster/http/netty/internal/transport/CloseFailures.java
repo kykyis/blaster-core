@@ -8,10 +8,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.LockSupport;
 
-final class CloseFailures {
+public final class CloseFailures {
     private RuntimeException failure;
 
-    void run(Runnable task) {
+    public void run(Runnable task) {
         try {
             task.run();
         } catch (CompletionException cause) {
@@ -68,7 +68,7 @@ final class CloseFailures {
         }
     }
 
-    void throwIfAny() {
+    public void throwIfAny() {
         if (failure != null) {
             throw failure;
         }

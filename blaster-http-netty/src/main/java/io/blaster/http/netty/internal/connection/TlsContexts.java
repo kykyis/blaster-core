@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.connection;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -13,11 +13,11 @@ import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.SslProvider;
 
-final class TlsContexts {
+public final class TlsContexts {
     private TlsContexts() {
     }
 
-    static SslContext create(TlsTrustStore trust) {
+    public static SslContext create(TlsTrustStore trust) {
         var builder = SslContextBuilder.forClient().sslProvider(SslProvider.JDK)
                 .endpointIdentificationAlgorithm("HTTPS");
         try {

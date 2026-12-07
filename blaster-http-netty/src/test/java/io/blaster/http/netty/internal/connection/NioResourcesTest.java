@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.connection;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;

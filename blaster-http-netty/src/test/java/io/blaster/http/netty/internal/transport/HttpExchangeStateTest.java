@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import io.blaster.http.netty.internal.connection.NioResources;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
