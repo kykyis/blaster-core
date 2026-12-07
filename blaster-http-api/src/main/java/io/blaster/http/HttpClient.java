@@ -124,13 +124,46 @@ public final class HttpClient {
             return action(RawResponse::asText);
         }
 
+        public Action<Response<String>> asText(HttpFailureHandler<Response<String>> handler) {
+            return responseAction(String.class, RawResponse::asText, handler);
+        }
+
         public Action<Response<JsonNode>> asJson() {
             return action(RawResponse::asJson);
+        }
+
+        public Action<Response<JsonNode>> asJson(HttpFailureHandler<Response<JsonNode>> handler) {
+            return responseAction(JsonNode.class, RawResponse::asJson, handler);
         }
 
         public <T> Action<Response<T>> as(Class<T> type) {
             Objects.requireNonNull(type, "type");
             return action(raw -> raw.as(type));
+        }
+
+        public <T> Action<Response<T>> as(Class<T> type, HttpFailureHandler<Response<T>> handler) {
+            Objects.requireNonNull(type, "type");
+            return responseAction(type, raw -> raw.as(type), handler);
+        }
+
+        private <T> Action<Response<T>> responseAction(Class<T> type, Function<RawResponse, Response<T>> read,
+                                                       HttpFailureHandler<Response<T>> handler) {
+            Objects.requireNonNull(handler, "handler");
+            return action(read).onFailure((failure, draft) -> {
+                var response = new HttpFailureDraft<>(draft);
+                handler.handle(new HttpFailure(failure), response);
+                try {
+                    if (response.raw() != null) {
+                        draft.recover(read.apply(response.raw()));
+                    } else if (response.typed() != null) {
+                        draft.recover(typedReplacement(type, response.typed()));
+                    } else if (draft.outcome().hasValue()) {
+                        draft.recover(typedReplacement(type, draft.outcome().value()));
+                    }
+                } catch (RuntimeException cause) {
+                    draft.fail(invalidReplacement(failure, cause));
+                }
+            });
         }
 
         public Extract extract() {
@@ -157,11 +190,49 @@ public final class HttpClient {
             public Action<T> action() {
                 return SentRequest.this.action(extraction::read);
             }
+
+            public Action<T> onFailure(HttpFailureHandler<T> handler) {
+                Objects.requireNonNull(handler, "handler");
+                return action().onFailure((failure, draft) -> {
+                    var response = new HttpFailureDraft<>(draft);
+                    handler.handle(new HttpFailure(failure), response);
+                    try {
+                        if (response.raw() != null) {
+                            response.raw().jsonTree();
+                        } else if (response.typed() != null) {
+                            requireBody(JsonNode.class, response.typed());
+                        } else {
+                            return;
+                        }
+                        if (!draft.outcome().hasValue()) {
+                            draft.recover();
+                        }
+                    } catch (RuntimeException cause) {
+                        draft.fail(invalidReplacement(failure, cause));
+                    }
+                });
+            }
         }
 
         private <T> Action<T> action(Function<RawResponse, T> read) {
             return Action.protocolAction(actionName, user -> exchange(request, user, checks, read));
         }
+    }
+
+    private static <T> T requireBody(Class<T> type, Response<?> response) {
+        return type.cast(Objects.requireNonNull(response.body(), "Replacement response body"));
+    }
+
+    private static <T> Response<T> typedReplacement(Class<T> type, Response<?> response) {
+        T body = requireBody(type, response);
+        if (body instanceof JsonNode tree) {
+            body = type.cast(tree.deepCopy());
+        }
+        return Response.of(response.status(), response.headers(), body);
+    }
+
+    private static Failure invalidReplacement(Failure original, RuntimeException cause) {
+        return new Failure("INVALID_FALLBACK_RESPONSE", Failure.Phase.ON_FAILURE, cause, original);
     }
 
     public record StatusMismatch(int expected, int actual) {}
