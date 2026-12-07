@@ -15,7 +15,7 @@ public final class UserContext {
     private final UserVariables vars = new UserVariables();
     private final Consumer<AutoCloseable> resources;
     private final Supplier<Optional<Duration>> remainingBudget;
-    private final Map<String, ?> clients;
+    private final NamedClients clients;
 
     public UserContext(UUID runId, String scenarioId, long vuId) {
         this(runId, scenarioId, vuId, resource -> {
@@ -34,7 +34,12 @@ public final class UserContext {
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
                        Supplier<Optional<Duration>> remainingBudget, Map<String, ?> clients) {
-        this.clients = Map.copyOf(clients);
+        this(runId, scenarioId, vuId, resources, remainingBudget, new NamedClients(clients));
+    }
+
+    public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
+                       Supplier<Optional<Duration>> remainingBudget, NamedClients clients) {
+        this.clients = Objects.requireNonNull(clients, "clients");
         this.remainingBudget = Objects.requireNonNull(remainingBudget, "remainingBudget");
         this.runId = Objects.requireNonNull(runId, "runId");
         this.scenarioId = Objects.requireNonNull(scenarioId, "scenarioId");
@@ -63,16 +68,7 @@ public final class UserContext {
     }
 
     public <T> T client(String name, Class<T> type) {
-        Objects.requireNonNull(type, "type");
-        Object client = clients.get(Objects.requireNonNull(name, "name"));
-        if (client == null) {
-            throw new IllegalArgumentException("Unknown client: " + name);
-        }
-        if (!type.isInstance(client)) {
-            throw new IllegalArgumentException("Client '" + name + "' is " + client.getClass().getName()
-                    + ", requested " + type.getName());
-        }
-        return type.cast(client);
+        return clients.require(name, type);
     }
 
     public <T extends AutoCloseable> T registerResource(T resource) {

@@ -3,14 +3,20 @@ package io.blaster.core;
 import java.util.UUID;
 import java.util.function.Consumer;
 
+import io.blaster.api.NamedClients;
+
 final class ScenarioScope {
     private final ScenarioPlan plan;
     private final LifecycleScope<ScopeContext, ScopeResult> lifecycle;
 
     ScenarioScope(UUID runId, ScenarioPlan plan) {
+        this(runId, plan, NamedClients.empty());
+    }
+
+    ScenarioScope(UUID runId, ScenarioPlan plan, NamedClients clients) {
         this.plan = plan;
         var resources = new ResourceScope();
-        var context = new ScopeContext(runId, plan.id(), resources);
+        var context = new ScopeContext(runId, plan.id(), resources, clients);
         this.lifecycle = new LifecycleScope<>(context, plan.lifecycle(), resources);
     }
 

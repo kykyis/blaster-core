@@ -95,7 +95,8 @@ preparation failures retain their separate lifecycle semantics.
 
 Include `blaster-bootstrap` and `blaster-http-api` as dependencies, and add `blaster-http-netty` at runtime.
 Pass a `ClientSpec` with provider ID `http` and `HttpClientSettings` to `Bootstrap.start`. Scenarios retrieve it through
-`user.client(name, HttpClient.class)`. Bootstrap discovers the provider before opening resources, shares its I/O
+`user.client(name, HttpClient.class)`. Run and scenario setup and teardown use the same lookup on `ScopeContext`.
+Bootstrap discovers the provider before opening resources, shares its I/O
 resources across clients in the run, and closes them after the users and teardown hooks finish.
 
 Select `asText()`, `asJson()`, `as(Dto.class)`, or `extract().jsonPointer(path, type).action()` on a prepared request.

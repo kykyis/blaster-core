@@ -11,6 +11,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
 
 import io.blaster.api.Failure;
+import io.blaster.api.NamedClients;
 
 import static io.blaster.api.Failure.Phase.BODY;
 import static io.blaster.api.Failure.Phase.SETUP;
@@ -54,7 +55,7 @@ public final class Runner {
     public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients) {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
-        var bindings = Map.copyOf(clients);
+        var bindings = new NamedClients(clients);
         externalResources.transferToRun();
         DeadlineTimer openedTimer = null;
         try {
@@ -95,7 +96,7 @@ public final class Runner {
     private void coordinate(UUID runId, RunPlan plan, ResourceScope externalResources, RunHandle handle,
                             RunControl control, DeadlineTimer timer) {
         var resources = new ResourceScope();
-        var scope = new LifecycleScope<>(new ScopeContext(runId, null, resources), plan.lifecycle(), resources);
+        var scope = new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()), plan.lifecycle(), resources);
         var scopes = new ArrayList<ScenarioScope>();
         var cleanup = new CleanupFailures();
         Failure failure = null;
@@ -109,7 +110,7 @@ public final class Runner {
                     if (!control.beginPreparation()) {
                         break;
                     }
-                    var scenarioScope = new ScenarioScope(runId, scenario);
+                    var scenarioScope = new ScenarioScope(runId, scenario, control.clients());
                     scopes.add(scenarioScope);
                     scenarioScope.prepare();
                 }
