@@ -24,6 +24,7 @@ import io.netty.handler.ssl.SslContext;
 
 public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     private final NioResources resources;
+    private final boolean ownsResources;
     private final AddressLookup lookup;
     private final ChannelConnector connector;
     private final NettyHttpSettings settings;
@@ -57,13 +58,27 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
 
     NettyHttpTransport(NioResources resources, AddressLookup lookup, ChannelConnector connector,
                        NettyHttpSettings settings, Executor publisher) {
+        this(resources, lookup, connector, settings, publisher, true);
+    }
+
+    NettyHttpTransport(NioResources resources, AddressLookup lookup, ChannelConnector connector,
+                       NettyHttpSettings settings, Executor publisher, boolean ownsResources) {
         this.resources = resources;
+        this.ownsResources = ownsResources;
         this.publisher = publisher;
         this.settings = Objects.requireNonNull(settings, "settings");
         try {
             this.tls = TlsContexts.create(settings.trustStore());
         } catch (RuntimeException cause) {
-            resources.close();
+            if (ownsResources) {
+                try {
+                    resources.close();
+                } catch (RuntimeException closeFailure) {
+                    if (cause != closeFailure) {
+                        cause.addSuppressed(closeFailure);
+                    }
+                }
+            }
             throw cause;
         }
         this.connector = connector == null ? resources::connect : connector;
@@ -135,7 +150,9 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
             try {
                 failures.run(() -> failures.await(poolsClosing));
             } finally {
-                failures.run(resources::close);
+                if (ownsResources) {
+                    failures.run(resources::close);
+                }
                 failures.awaitPublications(snapshot);
                 failures.complete(closeOutcome);
             }
