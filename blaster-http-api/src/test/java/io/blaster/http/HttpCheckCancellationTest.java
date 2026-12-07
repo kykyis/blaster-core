@@ -13,8 +13,8 @@ import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.HttpRepresentationTest.withResponse;
-import static io.blaster.http.JsonDecoderTest.raw;
+import static io.blaster.http.HttpFixtures.withResponse;
+import static io.blaster.http.HttpFixtures.raw;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpCheckCancellationTest {

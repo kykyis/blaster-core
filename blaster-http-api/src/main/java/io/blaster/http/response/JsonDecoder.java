@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -12,11 +12,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.MapperFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-import static io.blaster.http.ResponseException.Phase.DECODE_JSON;
-import static io.blaster.http.ResponseException.Phase.MAP_DTO;
-import static io.blaster.http.ResponseException.Reason.DTO_MAPPING_FAILED;
-import static io.blaster.http.ResponseException.Reason.EMPTY_JSON_BODY;
-import static io.blaster.http.ResponseException.Reason.INVALID_JSON;
+import static io.blaster.http.response.ResponseException.Phase.DECODE_JSON;
+import static io.blaster.http.response.ResponseException.Phase.MAP_DTO;
+import static io.blaster.http.response.ResponseException.Reason.DTO_MAPPING_FAILED;
+import static io.blaster.http.response.ResponseException.Reason.EMPTY_JSON_BODY;
+import static io.blaster.http.response.ResponseException.Reason.INVALID_JSON;
 
 final class JsonDecoder {
     private static final JsonMapper MAPPER = JsonMapper.builder()

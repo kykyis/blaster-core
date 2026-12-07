@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.util.function.Supplier;
 

@@ -1,12 +1,13 @@
-package io.blaster.http;
+package io.blaster.http.response;
+
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-import static io.blaster.http.JsonDecoderTest.raw;
-import static io.blaster.http.ResponseException.Phase.*;
-import static io.blaster.http.ResponseException.Reason.*;
+import static io.blaster.http.HttpFixtures.raw;
+import static io.blaster.http.response.ResponseException.Phase.*;
+import static io.blaster.http.response.ResponseException.Reason.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DtoResponseTest {

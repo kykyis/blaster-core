@@ -1,16 +1,16 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.math.BigDecimal;
-import java.net.http.HttpHeaders;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.ResponseException.Phase.DECODE_JSON;
-import static io.blaster.http.ResponseException.Reason.*;
+import static io.blaster.http.HttpFixtures.raw;
+import static io.blaster.http.response.ResponseException.Phase.DECODE_JSON;
+import static io.blaster.http.response.ResponseException.Reason.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JsonDecoderTest {
@@ -45,14 +45,6 @@ class JsonDecoderTest {
         var gzip = Map.of("Content-Encoding", List.of("gzip"));
         assertFailure(raw(new byte[0], gzip), EMPTY_JSON_BODY);
         assertFailure(raw(new byte[] {1}, gzip), UNSUPPORTED_CONTENT_ENCODING);
-    }
-
-    static RawResponse raw(String body) {
-        return raw(body.getBytes(StandardCharsets.UTF_8), Map.of());
-    }
-
-    static RawResponse raw(byte[] body, Map<String, List<String>> headers) {
-        return RawResponse.copyOf(201, HttpHeaders.of(headers, (name, value) -> true), ByteBuffer.wrap(body));
     }
 
     private static void assertFailure(RawResponse response, ResponseException.Reason reason) {

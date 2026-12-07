@@ -3,6 +3,8 @@ package io.blaster.http;
 import java.util.Objects;
 
 import io.blaster.api.FailureDraft;
+import io.blaster.http.response.RawResponse;
+import io.blaster.http.response.Response;
 
 public final class HttpFailureDraft<T> {
     private final FailureDraft<T> draft;

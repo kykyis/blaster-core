@@ -2,7 +2,7 @@ package io.blaster.http.transport;
 
 import java.util.Objects;
 
-import io.blaster.http.RawResponse;
+import io.blaster.http.response.RawResponse;
 
 public sealed interface ExchangeResult {
     record Success(RawResponse response) implements ExchangeResult {

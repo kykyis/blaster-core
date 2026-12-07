@@ -1,13 +1,14 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.util.concurrent.atomic.AtomicInteger;
+
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.ObjectNode;
 
-import static io.blaster.http.JsonDecoderTest.raw;
-import static io.blaster.http.ResponseException.Phase.DECODE_JSON;
-import static io.blaster.http.ResponseException.Reason.INVALID_JSON;
+import static io.blaster.http.HttpFixtures.raw;
+import static io.blaster.http.response.ResponseException.Phase.DECODE_JSON;
+import static io.blaster.http.response.ResponseException.Reason.INVALID_JSON;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JsonResponseTest {

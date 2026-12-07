@@ -1,27 +1,18 @@
 package io.blaster.http;
 
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.api.Failure;
-import io.blaster.api.UserContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.JsonDecoderTest.raw;
+import static io.blaster.http.HttpFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpRepresentationTest {
     record Order(int id) {}
-
-    static final UserContext USER = new UserContext(UUID.randomUUID(), "orders", 1);
-
-    static HttpClient withResponse(RawResponse raw) {
-        return new HttpClient((request, context) ->
-                new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Success(raw)), () -> {}));
-    }
 
     @Test
     void createsDeferredJsonAndDtoActionsWithOriginalMetadata() throws Exception {

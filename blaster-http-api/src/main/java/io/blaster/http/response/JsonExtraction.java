@@ -1,12 +1,12 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.util.Objects;
 
 import tools.jackson.databind.JsonNode;
 
-import static io.blaster.http.JsonExtraction.DetailReason.*;
-import static io.blaster.http.ResponseException.Phase.EXTRACT;
-import static io.blaster.http.ResponseException.Reason.CANNOT_EXTRACT_DATA;
+import static io.blaster.http.response.JsonExtraction.DetailReason.*;
+import static io.blaster.http.response.ResponseException.Phase.EXTRACT;
+import static io.blaster.http.response.ResponseException.Reason.CANNOT_EXTRACT_DATA;
 
 /** Typed extraction from a complete HTTP response. */
 public final class JsonExtraction<T> {

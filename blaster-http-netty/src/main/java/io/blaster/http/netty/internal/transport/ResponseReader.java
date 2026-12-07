@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 
-import io.blaster.http.RawResponse;
+import io.blaster.http.response.RawResponse;
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.transport.TransportFailure.BodyLimit;
 

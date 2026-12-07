@@ -1,12 +1,13 @@
-package io.blaster.http;
+package io.blaster.http.response;
+
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.ObjectNode;
 
-import static io.blaster.http.JsonChecks.*;
-import static io.blaster.http.JsonChecks.DetailReason.*;
-import static io.blaster.http.JsonDecoderTest.raw;
-import static io.blaster.http.JsonPointer.jsonPointer;
+import static io.blaster.http.response.JsonChecks.*;
+import static io.blaster.http.response.JsonChecks.DetailReason.*;
+import static io.blaster.http.HttpFixtures.raw;
+import static io.blaster.http.response.JsonPointer.jsonPointer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JsonChecksTest {

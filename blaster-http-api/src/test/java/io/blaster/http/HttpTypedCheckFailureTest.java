@@ -11,8 +11,8 @@ import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.HttpRepresentationTest.withResponse;
-import static io.blaster.http.JsonDecoderTest.raw;
+import static io.blaster.http.HttpFixtures.withResponse;
+import static io.blaster.http.HttpFixtures.raw;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpTypedCheckFailureTest {
@@ -22,7 +22,7 @@ class HttpTypedCheckFailureTest {
         var request = withResponse(raw).get("http://localhost").send();
         for (boolean typed : new boolean[] {false, true}) {
             var received = new AtomicReference<HttpFailure>();
-            HttpFailureHandler<io.blaster.http.Response<tools.jackson.databind.JsonNode>> handler =
+            HttpFailureHandler<io.blaster.http.response.Response<tools.jackson.databind.JsonNode>> handler =
                     (failure, draft) -> received.set(failure);
             var step = typed ? request.asJson(handler).check("reject", response -> CheckResult.fail())
                     : request.check("reject", response -> CheckResult.fail()).asJson(handler);

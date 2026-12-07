@@ -14,6 +14,10 @@ import io.blaster.api.FailureHandler;
 import io.blaster.http.internal.execution.HttpActionExecution;
 import io.blaster.http.internal.request.HttpUri;
 import io.blaster.http.request.HttpRequestSpec;
+import io.blaster.http.response.JsonExtraction;
+import io.blaster.http.response.JsonPointer;
+import io.blaster.http.response.RawResponse;
+import io.blaster.http.response.Response;
 import io.blaster.http.transport.HttpTransport;
 import tools.jackson.databind.JsonNode;
 
@@ -194,7 +198,7 @@ public final class HttpClient {
                     handler.handle(new HttpFailure(failure), response);
                     try {
                         if (response.raw() != null) {
-                            response.raw().jsonTree();
+                            response.raw().validateJson();
                         } else if (response.typed() != null) {
                             requireBody(JsonNode.class, response.typed());
                         } else {

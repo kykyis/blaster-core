@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.util.Objects;
 
@@ -6,8 +6,8 @@ import io.blaster.api.Check;
 import io.blaster.api.CheckResult;
 import tools.jackson.databind.JsonNode;
 
-import static io.blaster.http.JsonLookup.Status.FOUND;
-import static io.blaster.http.JsonLookup.Status.MISSING;
+import static io.blaster.http.response.JsonLookup.Status.FOUND;
+import static io.blaster.http.response.JsonLookup.Status.MISSING;
 
 public final class JsonChecks {
     public enum DetailReason {

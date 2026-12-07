@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.util.List;
 
@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;
 import static io.blaster.api.Chain.chain;
-import static io.blaster.http.JsonPointer.jsonPointer;
+import static io.blaster.http.response.JsonPointer.jsonPointer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JsonPointerTest {

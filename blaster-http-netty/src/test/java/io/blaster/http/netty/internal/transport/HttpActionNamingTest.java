@@ -14,7 +14,7 @@ import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.HttpClient;
-import io.blaster.http.RawResponse;
+import io.blaster.http.response.RawResponse;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import org.junit.jupiter.api.Test;

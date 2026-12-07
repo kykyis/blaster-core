@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 /** A response-processing failure with a reason and the phase that produced it. */
 public final class ResponseException extends RuntimeException {

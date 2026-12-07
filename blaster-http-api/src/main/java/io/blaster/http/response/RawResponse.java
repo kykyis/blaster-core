@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
@@ -9,8 +9,8 @@ import java.util.Objects;
 
 import tools.jackson.databind.JsonNode;
 
-import static io.blaster.http.ResponseException.Phase.DECODE_TEXT;
-import static io.blaster.http.ResponseException.Reason.UNSUPPORTED_CONTENT_ENCODING;
+import static io.blaster.http.response.ResponseException.Phase.DECODE_TEXT;
+import static io.blaster.http.response.ResponseException.Reason.UNSUPPORTED_CONTENT_ENCODING;
 
 /** A snapshot of a complete HTTP response. */
 public final class RawResponse {
@@ -63,6 +63,11 @@ public final class RawResponse {
     public <T> Response<T> as(Class<T> type) {
         Objects.requireNonNull(type, "type");
         return Response.of(status, headers, JsonDecoder.map(jsonTree(), type));
+    }
+
+    /** Parses and validates this response as JSON without exposing its cached tree. */
+    public void validateJson() {
+        jsonTree();
     }
 
     JsonNode jsonTree() {

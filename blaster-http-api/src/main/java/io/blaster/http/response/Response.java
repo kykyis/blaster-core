@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.net.http.HttpHeaders;
 import java.util.Objects;

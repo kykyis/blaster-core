@@ -1,11 +1,12 @@
-package io.blaster.http;
+package io.blaster.http.response;
+
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.ObjectNode;
 
-import static io.blaster.http.JsonDecoderTest.raw;
-import static io.blaster.http.JsonLookup.Status.*;
-import static io.blaster.http.JsonPointer.jsonPointer;
+import static io.blaster.http.HttpFixtures.raw;
+import static io.blaster.http.response.JsonLookup.Status.*;
+import static io.blaster.http.response.JsonPointer.jsonPointer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JsonLookupTest {

@@ -8,8 +8,7 @@ import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.HttpRepresentationTest.*;
-import static io.blaster.http.JsonDecoderTest.raw;
+import static io.blaster.http.HttpFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpFailureTest {

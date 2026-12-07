@@ -1,11 +1,11 @@
 package io.blaster.http;
 
 import io.blaster.api.Failure;
+import io.blaster.http.response.JsonChecks;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.HttpRepresentationTest.*;
-import static io.blaster.http.JsonDecoderTest.raw;
-import static io.blaster.http.JsonPointer.jsonPointer;
+import static io.blaster.http.HttpFixtures.*;
+import static io.blaster.http.response.JsonPointer.jsonPointer;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpResponseChecksTest {

@@ -1,16 +1,17 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.util.List;
+
 
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-import static io.blaster.http.JsonDecoderTest.raw;
-import static io.blaster.http.JsonExtraction.DetailReason.*;
-import static io.blaster.http.JsonPointer.jsonPointer;
-import static io.blaster.http.ResponseException.Phase.DECODE_JSON;
-import static io.blaster.http.ResponseException.Reason.INVALID_JSON;
+import static io.blaster.http.HttpFixtures.raw;
+import static io.blaster.http.response.JsonExtraction.DetailReason.*;
+import static io.blaster.http.response.JsonPointer.jsonPointer;
+import static io.blaster.http.response.ResponseException.Phase.DECODE_JSON;
+import static io.blaster.http.response.ResponseException.Reason.INVALID_JSON;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JsonExtractionFallbackTest {

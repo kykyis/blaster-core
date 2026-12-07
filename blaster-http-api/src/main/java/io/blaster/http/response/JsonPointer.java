@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -6,7 +6,7 @@ import java.util.Objects;
 
 import tools.jackson.databind.JsonNode;
 
-import static io.blaster.http.JsonLookup.Status.*;
+import static io.blaster.http.response.JsonLookup.Status.*;
 
 /** A compiled JSON Pointer in the RFC 6901 string form. */
 public final class JsonPointer {

@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -6,9 +6,9 @@ import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
-import static io.blaster.http.ResponseException.Phase.DECODE_TEXT;
-import static io.blaster.http.ResponseException.Reason.INVALID_CHARSET;
-import static io.blaster.http.ResponseException.Reason.INVALID_TEXT;
+import static io.blaster.http.response.ResponseException.Phase.DECODE_TEXT;
+import static io.blaster.http.response.ResponseException.Reason.INVALID_CHARSET;
+import static io.blaster.http.response.ResponseException.Reason.INVALID_TEXT;
 
 final class TextDecoder {
     private TextDecoder() {

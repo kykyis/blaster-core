@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.response;
 
 import java.net.http.HttpHeaders;
 import java.nio.ByteBuffer;
@@ -6,10 +6,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
+
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.ResponseException.Phase.DECODE_TEXT;
-import static io.blaster.http.ResponseException.Reason.*;
+import static io.blaster.http.response.ResponseException.Phase.DECODE_TEXT;
+import static io.blaster.http.response.ResponseException.Reason.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TextResponseTest {

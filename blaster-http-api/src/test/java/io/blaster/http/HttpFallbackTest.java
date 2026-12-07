@@ -7,17 +7,18 @@ import java.util.concurrent.atomic.AtomicInteger;
 import io.blaster.api.Action;
 import io.blaster.api.CheckResult;
 import io.blaster.api.Failure;
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.http.response.Response;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;
 import static io.blaster.api.Chain.chain;
-import static io.blaster.http.HttpRepresentationTest.withResponse;
-import static io.blaster.http.JsonDecoderTest.raw;
+import static io.blaster.http.HttpFixtures.withResponse;
+import static io.blaster.http.HttpFixtures.raw;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpFallbackTest {

@@ -3,6 +3,7 @@ package io.blaster.http;
 import java.util.Objects;
 
 import io.blaster.api.Failure;
+import io.blaster.http.response.RawResponse;
 import io.blaster.http.transport.TransportFailure;
 
 /** The original HTTP failure, including the complete response when available. */
