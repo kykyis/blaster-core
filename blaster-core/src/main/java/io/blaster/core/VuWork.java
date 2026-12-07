@@ -3,10 +3,13 @@ package io.blaster.core;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.Failure;
 import io.blaster.api.Scenario;
 import io.blaster.api.UserContext;
+import io.blaster.core.internal.runtime.ResultCounter;
+import io.blaster.core.internal.runtime.RunControl;
+import io.blaster.core.internal.runtime.VuControl;
+import io.blaster.core.internal.time.NanoClock;
 
 import static io.blaster.api.Failure.Phase.SETUP;
 
@@ -60,7 +63,7 @@ final class VuWork {
         boolean fatal = false;
         var cleanup = new CleanupFailures();
         var iterations = new ArrayList<IterationResult>();
-        var counts = new ResultCounts.Counter();
+        var counts = new ResultCounter();
         var phase = SETUP;
         try {
             if (run.admit(() -> control.currentCancellation() == null)) {
@@ -104,7 +107,7 @@ final class VuWork {
         return result.afterCleanup(cleanup);
     }
 
-    private VuResult executeIterations(List<IterationResult> iterations, ResultCounts.Counter counts) {
+    private VuResult executeIterations(List<IterationResult> iterations, ResultCounter counts) {
         var history = run.history();
         while (run.admit(() -> control.currentCancellation() == null
                 && policy.admits(counts.total(), clock, windowStart))) {

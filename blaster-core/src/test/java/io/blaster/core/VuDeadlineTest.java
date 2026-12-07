@@ -4,9 +4,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.UUID;
 
-import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.api.ActionFailureException;
 import io.blaster.api.UserContext;
+import io.blaster.core.internal.runtime.VuControl;
+import io.blaster.core.internal.time.ManualDeadlineTimer;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;

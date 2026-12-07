@@ -10,10 +10,14 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
 
-import io.blaster.core.internal.time.DeadlineTimer;
-import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.Failure;
 import io.blaster.api.NamedClients;
+import io.blaster.core.internal.runtime.RunControl;
+import io.blaster.core.internal.runtime.VirtualUser;
+import io.blaster.core.internal.runtime.VuAdmission;
+import io.blaster.core.internal.runtime.VuControl;
+import io.blaster.core.internal.time.DeadlineTimer;
+import io.blaster.core.internal.time.NanoClock;
 
 import static io.blaster.api.Failure.Phase.BODY;
 import static io.blaster.api.Failure.Phase.SETUP;
@@ -68,7 +72,7 @@ public final class Runner {
             var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
                     settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings);
             var handle = new RunHandle(control::stop);
-            control.attach(handle);
+            control.attach(handle::publish);
             coordinators.newThread(() -> coordinate(runId, plan, externalResources, handle, control, timer)).start();
             return handle;
         } catch (RuntimeException | Error failure) {
@@ -143,7 +147,7 @@ public final class Runner {
             scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
             externalResources.close(cleanup, onFatal);
         }
-        var failures = control.finish(cleanup);
+        var failures = control.finish(cleanup.all());
         timer.close();
         handle.finishCleanup(failures);
     }
@@ -160,7 +164,7 @@ public final class Runner {
             var launch = slots.launch(scenario.id(), (user, reservedAt) -> {
                 var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
                 control.register(user.vuId(), state);
-                var actions = new ActionExecutor(clock, state, result -> control.record(result.inScenario(user.scenarioId())));
+                var actions = new ActionExecutor(clock, state, result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary));
                 var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
                         settings.iterations(), clock, startedAt, control, state);
                 var vu = new VirtualUser<>(user, work::run, () -> readyToJoin.add(user.vuId()));

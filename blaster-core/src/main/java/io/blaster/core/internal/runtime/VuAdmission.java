@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.runtime;
 
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -8,15 +8,16 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.BiFunction;
 
-import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.UserContext;
+import io.blaster.core.VuResult;
+import io.blaster.core.internal.time.NanoClock;
 
-final class VuAdmission {
-    enum Status {
+public final class VuAdmission {
+    public enum Status {
         STARTED, AT_CAPACITY, ADMISSION_CLOSED, START_FAILED
     }
 
-    record Result(Status status, VirtualUser<VuResult> user, Throwable cause, long id) {
+    public record Result(Status status, VirtualUser<VuResult> user, Throwable cause, long id) {
         Result(Status status) {
             this(status, null, null, 0);
         }
@@ -44,11 +45,11 @@ final class VuAdmission {
         this.limit = limit;
     }
 
-    Result launch(String scenarioId, Function<UserContext, VirtualUser<VuResult>> factory) {
+    public Result launch(String scenarioId, Function<UserContext, VirtualUser<VuResult>> factory) {
         return launch(scenarioId, (user, reservedAt) -> factory.apply(user));
     }
 
-    Result launch(String scenarioId, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory) {
+    public Result launch(String scenarioId, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory) {
         long id;
         long reservedAt;
         synchronized (lock) {
@@ -85,7 +86,7 @@ final class VuAdmission {
         }
     }
 
-    List<Long> activeIds() {
+    public List<Long> activeIds() {
         synchronized (lock) {
             return List.copyOf(active.keySet());
         }

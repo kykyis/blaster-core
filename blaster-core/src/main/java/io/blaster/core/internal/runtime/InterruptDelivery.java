@@ -1,8 +1,8 @@
-package io.blaster.core;
+package io.blaster.core.internal.runtime;
 
 import java.util.concurrent.CompletableFuture;
 
-final class InterruptDelivery {
+public final class InterruptDelivery {
     private final Thread target;
     private final CompletableFuture<Void> delivered = new CompletableFuture<>();
 
@@ -10,7 +10,7 @@ final class InterruptDelivery {
         this.target = target;
     }
 
-    void deliver() {
+    public void deliver() {
         try {
             target.interrupt();
         } finally {

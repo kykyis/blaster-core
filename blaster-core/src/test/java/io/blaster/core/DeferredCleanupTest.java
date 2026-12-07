@@ -1,5 +1,7 @@
 package io.blaster.core;
 
+import io.blaster.core.internal.runtime.RunControl;
+import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 
 import java.time.Duration;
@@ -100,7 +102,7 @@ class DeferredCleanupTest {
         try (var clock = new ManualDeadlineTimer()) {
             var control = new RunControl(UUID.randomUUID(), 1, clock.clock, clock, 0, 10);
             var handle = new RunHandle(control::stop);
-            control.attach(handle);
+            control.attach(handle::publish);
             assertTrue(control.openWindow());
             var completed = new VuResult(VuResult.Status.COMPLETED, null, List.of());
             var launch = control.slots().launch("orders", user -> new VirtualUser<>(user, () -> completed));

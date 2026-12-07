@@ -6,8 +6,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.UserContext;
+import io.blaster.core.internal.runtime.VirtualUser;
+import io.blaster.core.internal.time.NanoClock;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;

@@ -1,4 +1,6 @@
-package io.blaster.core;
+package io.blaster.core.internal.runtime;
+
+import io.blaster.core.VuResult;
 
 import java.time.Duration;
 import java.util.List;
@@ -8,12 +10,12 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.core.VuAdmission.Status.*;
+import static io.blaster.core.internal.runtime.VuAdmission.Status.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VuAdmissionTest {
     private final VuAdmission admission = new VuAdmission(new Object(), UUID.randomUUID(), 1);
-    private final VuResult completed = new VuResult(VuResult.Status.COMPLETED, null, List.of());
+    private final VuResult completed = new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), null);
 
     @Test
     void retainsSlotUntilThreadExitEvenWhenOutcomeIsReady() throws Exception {

@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.runtime;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -6,13 +6,21 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
-import io.blaster.core.internal.time.DeadlineTimer;
-import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.Failure;
 import io.blaster.api.NamedClients;
+import io.blaster.core.ActionResult;
+import io.blaster.core.HistorySettings;
+import io.blaster.core.IterationResult;
+import io.blaster.core.RunOutcome;
+import io.blaster.core.ScopeResult;
+import io.blaster.core.VuResult;
+import io.blaster.core.internal.time.DeadlineTimer;
+import io.blaster.core.internal.time.NanoClock;
 
-final class RunControl {
+public final class RunControl {
     private final UUID runId;
     private final VuAdmission slots;
     private final NanoClock clock;
@@ -21,14 +29,14 @@ final class RunControl {
     private final long interruptWaitNanos;
     private final HistorySettings history;
     private final NamedClients clients;
-    private final ResultCounts.Counter actionCounts = new ResultCounts.Counter();
-    private final ResultCounts.Counter iterationCounts = new ResultCounts.Counter();
+    private final ResultCounter actionCounts = new ResultCounter();
+    private final ResultCounter iterationCounts = new ResultCounter();
 
     private final Map<Long, VuControl> users = new LinkedHashMap<>();
     private final List<ActionResult<?>> actions = new ArrayList<>();
     private final Map<Long, VuResult> confirmed = new LinkedHashMap<>();
     private final List<Failure> cleanupFailures = new ArrayList<>();
-    private RunHandle handle;
+    private Consumer<RunOutcome> publisher;
     private RunOutcome snapshot;
     private RunOutcome.Window window = RunOutcome.Window.NOT_STARTED;
     private RunOutcome.PendingStage stage = RunOutcome.PendingStage.PREPARATION;
@@ -42,20 +50,20 @@ final class RunControl {
     private Thread preparing;
     private InterruptDelivery preparationSignal;
 
-    RunControl(UUID runId, int maxUsers) {
+    public RunControl(UUID runId, int maxUsers) {
         this(runId, maxUsers, NanoClock.system(), null, 0, 0);
     }
 
-    RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos) {
+    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos) {
         this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, HistorySettings.DEFAULT);
     }
 
-    RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
+    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
                HistorySettings history) {
         this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, history, NamedClients.empty());
     }
 
-    RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
+    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
                HistorySettings history, NamedClients clients) {
         this.runId = runId;
         this.history = history;
@@ -67,27 +75,27 @@ final class RunControl {
         this.interruptWaitNanos = interruptWaitNanos;
     }
 
-    NamedClients clients() {
+    public NamedClients clients() {
         return clients;
     }
 
-    HistorySettings history() {
+    public HistorySettings history() {
         return history;
     }
 
-    void attach(RunHandle handle) {
-        this.handle = handle;
+    public void attach(Consumer<RunOutcome> publisher) {
+        this.publisher = publisher;
     }
 
-    VuAdmission slots() {
+    public VuAdmission slots() {
         return slots;
     }
 
-    synchronized void register(long id, VuControl user) {
+    public synchronized void register(long id, VuControl user) {
         users.put(id, user);
     }
 
-    synchronized boolean openWindow() {
+    public synchronized boolean openWindow() {
         if (stopped) {
             return false;
         }
@@ -97,18 +105,18 @@ final class RunControl {
         return true;
     }
 
-    synchronized long windowStart() {
+    public synchronized long windowStart() {
         return windowStart;
     }
 
-    synchronized void discard(long id) {
+    public synchronized void discard(long id) {
         var user = users.remove(id);
         if (user != null) {
             user.discard();
         }
     }
 
-    synchronized ScopeResult scopeResult(Failure failure) {
+    public synchronized ScopeResult scopeResult(Failure failure) {
         if (fatal != null) {
             return new ScopeResult(ScopeResult.Status.ABORTED, fatal);
         }
@@ -118,7 +126,7 @@ final class RunControl {
         return new ScopeResult(failure);
     }
 
-    synchronized void confirmExit(long id, VirtualUser<VuResult> user, VuResult result) {
+    public synchronized void confirmExit(long id, VirtualUser<VuResult> user, VuResult result) {
         freezeIfDue();
         slots.release(id, user);
         users.remove(id);
@@ -135,24 +143,24 @@ final class RunControl {
         }
     }
 
-    synchronized void record(ActionResult<?> action) {
+    public synchronized void record(ActionResult<?> action, UnaryOperator<ActionResult<?>> summarize) {
         freezeIfDue();
         if (snapshot == null) {
             actionCounts.record(action.outcome().failure() == null, action.cancelled());
             if (actions.size() < history.actionSamples()) {
-                actions.add(history.retainPayloads() ? action : action.summary());
+                actions.add(history.retainPayloads() ? action : summarize.apply(action));
             }
         }
     }
 
-    synchronized void recordIteration(IterationResult iteration) {
+    public synchronized void recordIteration(IterationResult iteration) {
         freezeIfDue();
         if (snapshot == null) {
             iterationCounts.record(iteration);
         }
     }
 
-    synchronized void beginCleanup(Failure failure) {
+    public synchronized void beginCleanup(Failure failure) {
         freezeIfDue();
         if (workFailure == null) {
             workFailure = failure;
@@ -163,7 +171,7 @@ final class RunControl {
         stage = RunOutcome.PendingStage.CLEANUP;
     }
 
-    void abort(Failure failure, VuControl caller) {
+    public void abort(Failure failure, VuControl caller) {
         List<InterruptDelivery> signals;
         synchronized (this) {
             if (fatal != null || finished) {
@@ -180,11 +188,11 @@ final class RunControl {
         deliver(signals);
     }
 
-    synchronized boolean admit(BooleanSupplier condition) {
+    public synchronized boolean admit(BooleanSupplier condition) {
         return !stopped && condition.getAsBoolean();
     }
 
-    synchronized boolean beginPreparation() {
+    public synchronized boolean beginPreparation() {
         if (stopped) {
             return false;
         }
@@ -192,7 +200,7 @@ final class RunControl {
         return true;
     }
 
-    void endPreparation() {
+    public void endPreparation() {
         InterruptDelivery signal;
         synchronized (this) {
             preparing = null;
@@ -204,7 +212,7 @@ final class RunControl {
         }
     }
 
-    synchronized void stop() {
+    public synchronized void stop() {
         if (stopped || finished) {
             return;
         }
@@ -222,7 +230,7 @@ final class RunControl {
         resultAt = forceAt + interruptWaitNanos;
     }
 
-    synchronized boolean forceDue() {
+    public synchronized boolean forceDue() {
         return fatal != null || forceAt != null && NanoClock.elapsed(forceAt, clock.now()) >= 0;
     }
 
@@ -243,13 +251,13 @@ final class RunControl {
 
     private void publish(RunOutcome result) {
         snapshot = result;
-        if (handle != null) {
+        if (publisher != null) {
             Thread.startVirtualThread(() -> {
                 RunOutcome selected;
                 synchronized (this) {
                     selected = snapshot;
                 }
-                handle.publish(selected);
+                publisher.accept(selected);
             });
         }
     }
@@ -286,16 +294,19 @@ final class RunControl {
         signals.forEach(signal -> Thread.startVirtualThread(signal::deliver));
     }
 
-    synchronized boolean stopped() {
+    public synchronized boolean stopped() {
         return stopped;
     }
 
-    synchronized List<Failure> finish(CleanupFailures cleanup) {
+    public synchronized List<Failure> finish(List<Failure> cleanup) {
         freezeIfDue();
         finished = true;
-        cleanupFailures.addAll(cleanup.all());
+        cleanupFailures.addAll(cleanup);
         if (snapshot == null) {
-            var primary = fatal == null ? cleanup.primary(workFailure) : fatal;
+            var primary = fatal == null ? workFailure : fatal;
+            if (primary == null && !cleanup.isEmpty()) {
+                primary = cleanup.getFirst();
+            }
             var status = fatal != null ? RunOutcome.Status.ABORTED : stopped ? RunOutcome.Status.STOPPED
                     : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
             publish(new RunOutcome(runId, status, window, primary,

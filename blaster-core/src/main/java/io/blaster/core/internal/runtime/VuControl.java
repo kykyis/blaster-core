@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.runtime;
 
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
@@ -7,8 +7,8 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 
-final class VuControl {
-    final Object lock;
+public final class VuControl {
+    private final Object lock;
     private final NanoClock clock;
     private final Long deadline;
     private String cancellation;
@@ -17,17 +17,21 @@ final class VuControl {
     private InterruptDelivery pendingSignal;
     private boolean cleaning;
 
-    VuControl(Object lock) {
+    public VuControl(Object lock) {
         this(lock, NanoClock.system(), 0, null);
     }
 
-    VuControl(Object lock, NanoClock clock, long reservedAt, Duration timeout) {
+    public VuControl(Object lock, NanoClock clock, long reservedAt, Duration timeout) {
         this.lock = lock;
         this.clock = clock;
         this.deadline = timeout == null ? null : reservedAt + timeout.toNanos();
     }
 
-    void arm(Thread thread, DeadlineTimer deadlines) {
+    public Object lock() {
+        return lock;
+    }
+
+    public void arm(Thread thread, DeadlineTimer deadlines) {
         synchronized (lock) {
             owner = thread;
             if (deadline != null) {
@@ -36,7 +40,7 @@ final class VuControl {
         }
     }
 
-    void cancel(String reason) {
+    public void cancel(String reason) {
         synchronized (lock) {
             chooseCancellation(reason);
         }
@@ -49,7 +53,7 @@ final class VuControl {
         }
     }
 
-    InterruptDelivery reserveSignal(String reason) {
+    public InterruptDelivery reserveSignal(String reason) {
         synchronized (lock) {
             if (cleaning || cancellation != null) {
                 return null;
@@ -68,7 +72,7 @@ final class VuControl {
         }
     }
 
-    String currentCancellation() {
+    public String currentCancellation() {
         synchronized (lock) {
             if (!cleaning && deadlineReached()) {
                 chooseCancellation("VU_DEADLINE");
@@ -83,14 +87,14 @@ final class VuControl {
         }
     }
 
-    Optional<Duration> remainingBudget() {
+    public Optional<Duration> remainingBudget() {
         if (deadline == null) {
             return Optional.empty();
         }
         return Optional.of(Duration.ofNanos(Math.max(0, NanoClock.elapsed(clock.now(), deadline))));
     }
 
-    String enterCleanup() {
+    public String enterCleanup() {
         InterruptDelivery signal;
         String reason;
         synchronized (lock) {

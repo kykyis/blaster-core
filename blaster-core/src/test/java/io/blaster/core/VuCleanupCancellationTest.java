@@ -7,9 +7,12 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import io.blaster.api.UserContext;
+import io.blaster.core.internal.runtime.RunControl;
+import io.blaster.core.internal.runtime.VirtualUser;
+import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
-import io.blaster.api.UserContext;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;
