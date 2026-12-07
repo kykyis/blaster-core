@@ -36,7 +36,7 @@ public final class HttpActionExecution {
                                                  List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read,
                                                  Failure.Phase phase, ActionInvocation invocation)
             throws InterruptedException, ExecutionException {
-        var context = new ExchangeContext(user.remainingBudget(), System::nanoTime, new AttemptCounter());
+        var context = new ExchangeContext(user.remainingBudget(), System::nanoTime, new AttemptCounter(invocation.attempt()));
         var exchange = transport.exchange(request, context);
         return switch (await(exchange)) {
             case ExchangeResult.Success success -> decode(success.response(), checks, read, phase, invocation);

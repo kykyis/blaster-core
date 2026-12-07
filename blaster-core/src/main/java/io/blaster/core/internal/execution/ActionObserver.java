@@ -12,6 +12,8 @@ public interface ActionObserver {
         Measurement NONE = (status, reason, durationNanos) -> {};
 
         void finish(Status status, String reason, long durationNanos);
+
+        default void attempt() {}
     }
 
     enum Status {

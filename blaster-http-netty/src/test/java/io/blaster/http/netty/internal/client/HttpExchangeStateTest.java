@@ -4,6 +4,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.http.netty.internal.connection.NioResources;
 import io.blaster.http.request.HttpRequestSpec;
@@ -24,7 +25,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class HttpExchangeStateTest {
     @Test
     void recordsOneAttemptAtTheWriteBoundaryAndKeepsTheFirstFailure() throws Exception {
-        var attempts = new AttemptCounter();
+        var notifications = new AtomicInteger();
+        var attempts = new AttemptCounter(notifications::incrementAndGet);
         var cause = new java.io.IOException("Test write failure");
         try (var client = new TransportClient(new NioResources(1), null, (loop, address, handler, timeout) -> {
             var channel = new EmbeddedChannel(new ChannelOutboundHandlerAdapter() {
@@ -32,6 +34,7 @@ class HttpExchangeStateTest {
                 public void write(ChannelHandlerContext context, Object message, ChannelPromise promise) {
                     assertTrue(loop.inEventLoop());
                     assertEquals(1, attempts.count());
+                    assertEquals(1, notifications.get());
                     ReferenceCountUtil.release(message);
                     promise.setFailure(cause);
                 }
@@ -47,6 +50,7 @@ class HttpExchangeStateTest {
             assertSame(cause, failed.failure().cause());
             assertSame(failed, exchange.result().toCompletableFuture().join());
             assertEquals(1, attempts.count());
+            assertEquals(1, notifications.get());
         }
     }
 }

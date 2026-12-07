@@ -46,6 +46,26 @@ class HttpMeasurementsTest {
     }
 
     @Test
+    void countsOneAttemptWhenAFailedExchangeRecovers() {
+        var lock = new Object();
+        var measurements = new HttpMeasurements(lock);
+        var executor = new ActionExecutor(NanoClock.system(), new VuControl(lock), result -> {}, measurements);
+        var user = new UserContext(UUID.randomUUID(), "orders", 1);
+        var action = Action.<String>measuredProtocolAction("http", "create", (context, invocation) -> {
+            invocation.attempt().run();
+            invocation.attempt().run();
+            return ActionOutcome.failed(new Failure("TIMEOUT", Failure.Phase.READ, null));
+        }).onFailure((failure, draft) -> draft.recover("fallback"));
+
+        assertEquals("fallback", executor.execute(action, user).value());
+        var row = measurements.counts().get("create");
+        assertEquals(1, row.attempts());
+        assertEquals(1, row.completed());
+        assertEquals(1, row.successes());
+        assertTrue(row.reasons().isEmpty());
+    }
+
+    @Test
     void groupsCancellationCodesAndRejectsDuplicateFinalization() {
         var measurements = new HttpMeasurements(new Object());
         for (String code : List.of("VU_DEADLINE", "RUN_STOP", "INTERRUPTED")) {

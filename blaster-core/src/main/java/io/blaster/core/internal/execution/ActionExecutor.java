@@ -68,7 +68,7 @@ public final class ActionExecutor {
             synchronized (lock) {
                 return cancellation(phase, interruption, null);
             }
-        });
+        }, measurement::attempt);
         ActionOutcome<T> outcome;
         try {
             outcome = action.evaluate(user, invocation);

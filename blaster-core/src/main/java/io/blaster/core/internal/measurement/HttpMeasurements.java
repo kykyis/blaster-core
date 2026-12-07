@@ -38,10 +38,21 @@ public final class HttpMeasurements implements ActionObserver {
 
     private final class Call implements Measurement {
         private final Row row;
+        private boolean attempted;
         private boolean finished;
 
         private Call(Row row) {
             this.row = row;
+        }
+
+        @Override
+        public void attempt() {
+            synchronized (lock) {
+                if (!attempted && !finished) {
+                    attempted = true;
+                    row.attempts++;
+                }
+            }
         }
 
         @Override

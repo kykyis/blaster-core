@@ -3,6 +3,7 @@ package io.blaster.http.netty.internal.client;
 import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import io.blaster.http.netty.Loopback;
@@ -22,7 +23,8 @@ class PoolCancellationTest {
     @Test
     void removesCancelledWaitersAndSkipsExpiredWaitersWithoutSending() throws Exception {
         var settings = new NettyHttpSettings(Duration.ofSeconds(1), Duration.ofSeconds(5), 1, 1);
-        var attempts = new AttemptCounter();
+        var notifications = new AtomicInteger();
+        var attempts = new AttemptCounter(notifications::incrementAndGet);
         var clock = new AtomicLong();
         try (var transport = new TransportClient(settings); var server = Loopback.listen()) {
             server.setSoTimeout(5000);
@@ -49,6 +51,7 @@ class PoolCancellationTest {
                 assertEquals(TransportFailure.Reason.TIMEOUT, failure.reason());
                 assertEquals(TransportFailure.Phase.ACQUIRE, failure.phase());
                 assertEquals(0, attempts.count());
+                assertEquals(0, notifications.get());
 
                 var next = exchange(transport, server, "/next");
                 assertEquals("GET /next HTTP/1.1", Loopback.request(socket).getFirst());

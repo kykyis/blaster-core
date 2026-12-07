@@ -10,10 +10,21 @@ public final class ActionInvocation {
     }
 
     private final Cancellation cancellation;
+    private final Runnable attempt;
     private Object failureDetail;
 
     public ActionInvocation(Cancellation cancellation) {
+        this(cancellation, () -> {});
+    }
+
+    public ActionInvocation(Cancellation cancellation, Runnable attempt) {
         this.cancellation = Objects.requireNonNull(cancellation, "cancellation");
+        this.attempt = Objects.requireNonNull(attempt, "attempt");
+    }
+
+    /** Returns the signal for a protocol adapter to record an admitted transmission. */
+    public Runnable attempt() {
+        return attempt;
     }
 
     static ActionInvocation standalone() {
