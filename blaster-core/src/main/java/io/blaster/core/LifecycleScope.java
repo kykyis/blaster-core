@@ -4,25 +4,25 @@ import java.util.function.Consumer;
 
 import static io.blaster.api.Failure.Phase.TEARDOWN;
 
-final class LifecycleScope<C, R> {
+public final class LifecycleScope<C, R> {
     private final C context;
     private final Lifecycle<C, R> lifecycle;
     private final ResourceScope resources;
     private boolean prepared;
     private boolean closed;
 
-    LifecycleScope(C context, Lifecycle<C, R> lifecycle, ResourceScope resources) {
+    public LifecycleScope(C context, Lifecycle<C, R> lifecycle, ResourceScope resources) {
         this.context = context;
         this.lifecycle = lifecycle;
         this.resources = resources;
     }
 
-    void prepare() throws Exception {
+    public void prepare() throws Exception {
         lifecycle.setup().run(context);
         prepared = true;
     }
 
-    void close(R result, CleanupFailures failures, Consumer<Error> onFatal) {
+    public void close(R result, CleanupFailures failures, Consumer<Error> onFatal) {
         if (closed) {
             return;
         }

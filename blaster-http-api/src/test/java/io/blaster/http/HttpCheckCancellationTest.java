@@ -9,7 +9,7 @@ import io.blaster.api.CheckResult;
 import io.blaster.api.Failure;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.Runner;
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
 import org.junit.jupiter.api.Test;
 

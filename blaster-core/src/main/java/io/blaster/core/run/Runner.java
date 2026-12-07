@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -12,6 +12,13 @@ import java.util.function.Function;
 
 import io.blaster.api.Failure;
 import io.blaster.api.NamedClients;
+import io.blaster.core.CleanupFailures;
+import io.blaster.core.LifecycleScope;
+import io.blaster.core.ResourceScope;
+import io.blaster.core.ScenarioScope;
+import io.blaster.core.ScopeContext;
+import io.blaster.core.ScopeResult;
+import io.blaster.core.VuWork;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.RunControl;

@@ -5,7 +5,7 @@ import java.util.List;
 
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.bootstrap.ClientSpec;
-import io.blaster.core.RunHandle;
+import io.blaster.core.run.RunHandle;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;

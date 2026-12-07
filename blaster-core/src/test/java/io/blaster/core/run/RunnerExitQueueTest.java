@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run;
 
 import java.time.Duration;
 import java.util.List;

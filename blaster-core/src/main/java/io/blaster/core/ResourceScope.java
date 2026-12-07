@@ -27,7 +27,7 @@ public final class ResourceScope implements AutoCloseable {
         return resource;
     }
 
-    synchronized void transferToRun() {
+    public synchronized void transferToRun() {
         if (state != State.OPEN) {
             throw new IllegalStateException("Resource scope has already been transferred or closed");
         }
@@ -61,7 +61,7 @@ public final class ResourceScope implements AutoCloseable {
         }
     }
 
-    void close(CleanupFailures failures, Consumer<Error> onFatal) {
+    public void close(CleanupFailures failures, Consumer<Error> onFatal) {
         close(detach(true), failures, onFatal);
     }
 

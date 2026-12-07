@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run;
 
 import java.io.IOException;
 import java.util.List;
@@ -8,6 +8,7 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.blaster.core.Lifecycle;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;

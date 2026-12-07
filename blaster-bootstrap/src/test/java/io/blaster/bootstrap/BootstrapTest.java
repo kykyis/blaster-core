@@ -8,7 +8,7 @@ import java.util.concurrent.TimeUnit;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.Runner;
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.spi.ClientHandle;
 import io.blaster.spi.ProtocolProvider;

@@ -1,5 +1,7 @@
-package io.blaster.core;
+package io.blaster.core.run;
 
+import io.blaster.core.Lifecycle;
+import io.blaster.core.ResourceScope;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;

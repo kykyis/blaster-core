@@ -18,7 +18,7 @@ import io.blaster.core.run.result.VuResult;
 
 import static io.blaster.api.Failure.Phase.SETUP;
 
-final class VuWork {
+public final class VuWork {
     private final IterationExecutor executor;
     private final Scenario scenario;
     private final UserContext user;
@@ -29,26 +29,26 @@ final class VuWork {
     private final RunControl run;
     private final VuControl control;
 
-    VuWork(IterationExecutor executor, Scenario scenario, UserContext user) {
+    public VuWork(IterationExecutor executor, Scenario scenario, UserContext user) {
         this(executor, scenario, user, Lifecycle.none());
     }
 
-    VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks) {
+    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks) {
         this(executor, scenario, identity, hooks, IterationPolicy.ONCE, NanoClock.system(), 0);
     }
 
-    VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
+    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
            IterationPolicy policy, NanoClock clock, long windowStart) {
         this(executor, scenario, identity, hooks, policy, clock, windowStart,
                 new RunControl(identity.runId(), 1));
     }
 
-    VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
+    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
            IterationPolicy policy, NanoClock clock, long windowStart, RunControl run) {
         this(executor, scenario, identity, hooks, policy, clock, windowStart, run, new VuControl(run));
     }
 
-    VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
+    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
            IterationPolicy policy, NanoClock clock, long windowStart, RunControl run, VuControl control) {
         this.run = run;
         this.control = control;
@@ -63,7 +63,7 @@ final class VuWork {
         this.scope = new LifecycleScope<>(user, hooks, resources);
     }
 
-    VuResult run() {
+    public VuResult run() {
         VuResult result = null;
         boolean fatal = false;
         var cleanup = new CleanupFailures();

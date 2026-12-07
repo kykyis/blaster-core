@@ -2,7 +2,9 @@ package io.blaster.core;
 
 import java.util.List;
 
+import io.blaster.core.run.RunnerStopTest;
 import io.blaster.api.CheckResult;
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;

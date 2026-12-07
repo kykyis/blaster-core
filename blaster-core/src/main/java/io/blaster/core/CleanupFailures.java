@@ -6,7 +6,7 @@ import java.util.List;
 import io.blaster.api.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
 
-final class CleanupFailures {
+public final class CleanupFailures {
     private boolean interrupted;
     private final List<Failure> failures = new ArrayList<>();
 
@@ -19,15 +19,15 @@ final class CleanupFailures {
         interrupted |= Thread.interrupted();
     }
 
-    boolean interrupted() {
+    public boolean interrupted() {
         return interrupted;
     }
 
-    Failure primary(Failure workFailure) {
+    public Failure primary(Failure workFailure) {
         return workFailure == null && !failures.isEmpty() ? failures.getFirst() : workFailure;
     }
 
-    List<Failure> all() {
+    public List<Failure> all() {
         return List.copyOf(failures);
     }
 }

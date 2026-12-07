@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;

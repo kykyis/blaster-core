@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run;
 
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -7,6 +7,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.blaster.api.UserContext;
+import io.blaster.core.Lifecycle;
+import io.blaster.core.ResourceScope;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.runtime.VuAdmission;
@@ -22,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import static io.blaster.api.Action.action;
 import static org.junit.jupiter.api.Assertions.*;
 
-class RunnerStopTest {
+public class RunnerStopTest {
     @Test
     void stopsBeforeEnteringPreparation() throws Exception {
         var release = new CountDownLatch(1);
@@ -115,7 +117,7 @@ class RunnerStopTest {
         assertTrue(control.slots().activeIds().isEmpty());
     }
 
-    static void await(CountDownLatch latch) {
+    public static void await(CountDownLatch latch) {
         try {
             assertTrue(latch.await(5, TimeUnit.SECONDS));
         } catch (InterruptedException exception) {
@@ -124,7 +126,7 @@ class RunnerStopTest {
         }
     }
 
-    static RunOutcome result(RunHandle handle) throws Exception {
+    public static RunOutcome result(RunHandle handle) throws Exception {
         return handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
     }
 }
