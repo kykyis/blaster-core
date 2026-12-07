@@ -24,6 +24,21 @@ Set `JAVA_HOME` to a JDK 25 installation and run the Gradle wrapper from the rep
 
 On Windows, run `.\gradlew.bat check assemble`. The checks do not require Docker.
 
+## Java package imports
+
+Existing scenarios that imported classes from `io.blaster.core` or `io.blaster.http` need the new imports.
+
+| Types | Package |
+| --- | --- |
+| `Runner`, `RunHandle` | `io.blaster.core.run` |
+| `RunPlan`, `ScenarioPlan`, run settings and policies | `io.blaster.core.run.plan` |
+| `RunOutcome`, iteration and action results, counts | `io.blaster.core.run.result` |
+| Lifecycle hooks, scope contexts, resources | `io.blaster.core.lifecycle` |
+| `HttpClient`, `HttpClientSettings` | `io.blaster.http.client` |
+| `HttpRequestSpec`, `Origin` | `io.blaster.http.request` |
+| Response snapshots, representations, JSON checks and extraction | `io.blaster.http.response` |
+| HTTP failures, handlers and recovery drafts | `io.blaster.http.failure` |
+
 ## Run a Java scenario
 
 Save this example as `RunnerExample.java` in the repository root. It runs one iteration for each of two virtual users. The first action passes its result to a dependent action, which checks the resulting string.
@@ -32,9 +47,9 @@ Save this example as `RunnerExample.java` in the repository root. It runs one it
 import java.util.List;
 
 import io.blaster.api.CheckResult;
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
 
 import static io.blaster.api.Action.action;
