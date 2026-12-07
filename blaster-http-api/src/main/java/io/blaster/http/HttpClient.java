@@ -13,6 +13,7 @@ import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.HttpTransport;
+import io.blaster.http.transport.TransportFailure;
 
 public final class HttpClient {
     private final HttpTransport transport;
@@ -105,9 +106,20 @@ public final class HttpClient {
             case ExchangeResult.Success success -> decodeText(success.response());
             case ExchangeResult.Failed failed -> {
                 var failure = failed.failure();
-                yield ActionOutcome.failed(new Failure(failure.reason().name(), Failure.Phase.valueOf(failure.phase().name()),
+                yield ActionOutcome.failed(new Failure(failure.reason().name(), failurePhase(failure.phase()),
                         failure.cause()).withDetail(failure));
             }
+        };
+    }
+
+    private static Failure.Phase failurePhase(TransportFailure.Phase phase) {
+        return switch (phase) {
+            case ACQUIRE -> Failure.Phase.ACQUIRE;
+            case DNS -> Failure.Phase.DNS;
+            case CONNECT -> Failure.Phase.CONNECT;
+            case TLS -> Failure.Phase.TLS;
+            case WRITE -> Failure.Phase.WRITE;
+            case READ -> Failure.Phase.READ;
         };
     }
 
