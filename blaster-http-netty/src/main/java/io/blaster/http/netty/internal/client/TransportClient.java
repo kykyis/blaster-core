@@ -11,13 +11,16 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.LockSupport;
 
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.netty.internal.connection.AddressLookup;
 import io.blaster.http.netty.internal.connection.ChannelConnector;
 import io.blaster.http.netty.internal.connection.NioResources;
 import io.blaster.http.netty.internal.connection.TlsContexts;
-import io.blaster.http.netty.internal.transport.CloseFailures;
+import io.blaster.http.netty.internal.shutdown.CloseFailures;
 import io.blaster.http.netty.internal.exchange.HttpExchange;
 import io.blaster.http.netty.internal.exchange.OriginPool;
 import io.blaster.http.request.HttpRequestSpec;
@@ -155,7 +158,7 @@ public final class TransportClient implements HttpTransport, AutoCloseable {
                 if (ownsResources) {
                     failures.run(resources::close);
                 }
-                failures.awaitPublications(snapshot);
+                awaitPublications(snapshot, failures);
                 failures.complete(closeOutcome);
             }
         }
@@ -163,6 +166,33 @@ public final class TransportClient implements HttpTransport, AutoCloseable {
             closeOutcome.join();
         } catch (CompletionException cause) {
             throw (RuntimeException) cause.getCause();
+        }
+    }
+
+    private static void awaitPublications(List<HttpExchange> exchanges, CloseFailures failures) {
+        var pending = new ArrayList<>(exchanges);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        boolean interrupted = Thread.interrupted();
+        try {
+            // A stage becomes readable before its synchronous subscribers return.
+            // Waiting on a dependent stage could instead wait for a subscriber that calls close().
+            while (true) {
+                pending.removeIf(HttpExchange::isPublished);
+                if (pending.isEmpty()) {
+                    return;
+                }
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    failures.add(new TimeoutException("Timed out publishing " + pending.size() + " HTTP exchange results"));
+                    return;
+                }
+                LockSupport.parkNanos(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(1)));
+                interrupted |= Thread.interrupted();
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 }

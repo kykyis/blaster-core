@@ -3,7 +3,7 @@ package io.blaster.http.netty.internal.connection;
 import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
 
-import io.blaster.http.netty.internal.transport.CloseFailures;
+import io.blaster.http.netty.internal.shutdown.CloseFailures;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandler;

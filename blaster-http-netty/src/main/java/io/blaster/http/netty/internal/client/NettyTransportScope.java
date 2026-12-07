@@ -11,7 +11,7 @@ import io.blaster.http.client.HttpClientSettings;
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.netty.TlsTrustStore;
 import io.blaster.http.netty.internal.connection.NioResources;
-import io.blaster.http.netty.internal.transport.CloseFailures;
+import io.blaster.http.netty.internal.shutdown.CloseFailures;
 import io.blaster.spi.ClientHandle;
 import io.blaster.spi.TransportScope;
 
