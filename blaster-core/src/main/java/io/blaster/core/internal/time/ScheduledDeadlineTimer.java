@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.time;
 
 import java.util.Objects;
 import java.util.concurrent.ScheduledThreadPoolExecutor;

@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.BiFunction;
 
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.UserContext;
 
 final class VuAdmission {

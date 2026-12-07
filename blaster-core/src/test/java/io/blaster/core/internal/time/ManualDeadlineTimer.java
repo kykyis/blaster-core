@@ -1,25 +1,25 @@
-package io.blaster.core;
+package io.blaster.core.internal.time;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.RejectedExecutionException;
 
-final class ManualDeadlineTimer implements DeadlineTimer {
+public final class ManualDeadlineTimer implements DeadlineTimer {
     private final List<Task> pending = new ArrayList<>();
     private volatile long now;
     private boolean closed;
 
-    final NanoClock clock = new NanoClock(() -> now);
+    public final NanoClock clock = new NanoClock(() -> now);
 
-    synchronized void advance(long nanos) {
+    public synchronized void advance(long nanos) {
         if (nanos < 0) {
             throw new IllegalArgumentException("Cannot move time backwards");
         }
         now += nanos;
     }
 
-    boolean runNextReady() {
+    public boolean runNextReady() {
         Task next = takeNextReady();
         if (next == null) {
             return false;

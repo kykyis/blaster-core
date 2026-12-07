@@ -10,6 +10,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
 
+import io.blaster.core.internal.time.DeadlineTimer;
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.Failure;
 import io.blaster.api.NamedClients;
 
@@ -31,7 +33,7 @@ public final class Runner {
     }
 
     Runner(NanoClock clock, ThreadFactory coordinators) {
-        this(clock, coordinators, ScheduledDeadlineTimer::new);
+        this(clock, coordinators, DeadlineTimer::scheduled);
     }
 
     Runner(NanoClock clock, ThreadFactory coordinators, Function<NanoClock, DeadlineTimer> timers) {

@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.UserContext;
 import org.junit.jupiter.api.Test;
 

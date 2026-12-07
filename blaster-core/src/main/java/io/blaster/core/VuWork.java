@@ -3,6 +3,7 @@ package io.blaster.core;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.Failure;
 import io.blaster.api.Scenario;
 import io.blaster.api.UserContext;

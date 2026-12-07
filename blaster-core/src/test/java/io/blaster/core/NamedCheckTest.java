@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.Check;
 import io.blaster.api.CheckResult;
 import io.blaster.api.UserContext;

@@ -1,5 +1,7 @@
 package io.blaster.core;
 
+import io.blaster.core.internal.time.NanoClock;
+
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;

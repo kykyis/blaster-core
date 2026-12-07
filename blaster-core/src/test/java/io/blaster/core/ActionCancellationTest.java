@@ -7,6 +7,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.UserContext;
 import org.junit.jupiter.api.Test;
 

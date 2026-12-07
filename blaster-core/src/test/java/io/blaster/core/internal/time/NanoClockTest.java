@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.time;
 
 import java.time.Duration;
 

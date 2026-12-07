@@ -7,6 +7,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import io.blaster.core.internal.time.ManualDeadlineTimer;
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.api.UserContext;
 import org.junit.jupiter.api.Test;
 
