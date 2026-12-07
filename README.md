@@ -54,8 +54,10 @@ class RunnerExample {
         var result = run.outcome().toCompletableFuture().join();
         run.cleanup().toCompletableFuture().join();
 
-        System.out.printf("%s: %d users, %d actions%n",
-                result.status(), result.users().size(), result.actions().size());
+        System.out.println("Run status: " + result.status());
+        var counts = result.iterationCounts();
+        System.out.printf("Iterations: %d succeeded, %d failed, %d cancelled%n",
+                counts.succeeded(), counts.failed(), counts.cancelled());
     }
 }
 ```
@@ -66,7 +68,17 @@ Run the source file with both built JARs on the classpath.
 java --class-path "blaster-api/build/libs/blaster-api.jar:blaster-core/build/libs/blaster-core.jar" RunnerExample.java
 ```
 
-On Windows, use a semicolon as the classpath separator. The example prints `COMPLETED: 2 users, 4 actions`.
+On Windows, use a semicolon as the classpath separator. The example produces this output.
+
+```text
+Run status: COMPLETED
+Iterations: 2 succeeded, 0 failed, 0 cancelled
+```
+
+`COMPLETED` describes the run lifecycle. If both greeting checks fail, the run still reports `COMPLETED` and the
+iteration line reports zero successes and two failures. Use `iterationCounts()` or `actionCounts()` to evaluate business
+results, and define a separate acceptance criterion for CI when appropriate. Action durations measure the body and
+checks up to the preliminary outcome. Time spent in `onFailure` belongs to iteration time.
 
 `RunHandle.stop()` closes admission and returns the same completion stage as `outcome()`. If work outlives the stop deadline, the runner can publish a partial result while resources remain open. Wait on `cleanup()` to observe resource closure.
 
