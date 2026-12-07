@@ -4,7 +4,7 @@ Blaster Core is a local load-testing engine for Java 25. A scenario runs as a ch
 
 The current runner supports fixed user groups, iteration limits and time windows, named checks, failure recovery, and setup and teardown at run, scenario, and user scope.
 
-The Netty HTTP/1.1 transport supports GET and byte-array POST, connection reuse, HTTPS with JDK TLS, and configurable exchange deadlines and response size limits. Use `HttpClient` with a `NettyHttpTransport` to build deferred actions such as `client.get(uri).send().asText()`. Keep the transport open until the run's cleanup stage completes. The console metrics report and JFR profiling command are planned for later work.
+The Netty HTTP/1.1 transport supports GET and byte-array POST, connection reuse, HTTPS with JDK TLS, and configurable exchange deadlines and response size limits. Use `HttpClient` with a `NettyHttpTransport` to build deferred actions such as `client.get(uri).send().asText()`. Keep the transport open until the run's cleanup stage completes. The standalone HTTP demo and JFR profiling command are planned for later work.
 
 Name HTTP actions with a stable business label such as `client.post(uri).named("confirmOrder").send().asText()`.
 The default label is the HTTP method. Action samples carry the scenario ID and action name, so consumers can group them
@@ -157,6 +157,13 @@ If the exchange fails before the response is complete, `failure.rawResponse()` i
 The [HTTP starter](examples/http/src/main/java/io/blaster/example/http/HttpStarter.java) demonstrates this wiring.
 Run `./gradlew :blaster-http-netty:jar :blaster-bootstrap:test :examples:http:test` to verify provider discovery
 from the packaged adapter, Bootstrap validation, and a loopback request through the starter.
+
+## HTTP run report
+
+Pass the run outcome to `io.blaster.core.run.result.ConsoleReport.format(outcome)` to render the HTTP report.
+It shows the measured window, total and named action counts, throughput, latency percentiles, and outcome reason
+codes. The report uses the immutable `outcome.httpMetrics()` snapshot. When a partial outcome reports pending
+users or deferred cleanup, wait on `run.cleanup()` to observe resource closure.
 
 ## HTTP client capacity
 
