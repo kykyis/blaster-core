@@ -20,17 +20,19 @@ public final class Action<T> implements Iteration {
     }
 
     private final String name;
+    private final String measurementKind;
     private final ActionBody<T> body;
     private final InvocationBody<T> protocolBody;
     private final FailureHandler<T> failureHandler;
     private final List<NamedCheck<T>> checks;
 
-    private Action(String name, ActionBody<T> body, InvocationBody<T> protocolBody,
+    private Action(String name, String measurementKind, ActionBody<T> body, InvocationBody<T> protocolBody,
                    FailureHandler<T> failureHandler, List<NamedCheck<T>> checks) {
         if (Objects.requireNonNull(name, "name").isBlank()) {
             throw new IllegalArgumentException("Action name must not be blank");
         }
         this.name = name;
+        this.measurementKind = measurementKind;
         this.body = body;
         this.protocolBody = protocolBody;
         this.failureHandler = failureHandler;
@@ -38,7 +40,7 @@ public final class Action<T> implements Iteration {
     }
 
     public static <T> Action<T> action(String name, ActionBody<T> body) {
-        return new Action<>(name, Objects.requireNonNull(body, "body"), null, null, List.of());
+        return new Action<>(name, null, Objects.requireNonNull(body, "body"), null, null, List.of());
     }
 
     public static <T> Action<T> protocolAction(String name, ProtocolActionBody<T> body) {
@@ -47,7 +49,19 @@ public final class Action<T> implements Iteration {
     }
 
     public static <T> Action<T> protocolAction(String name, InvocationBody<T> body) {
-        return new Action<>(name, null, Objects.requireNonNull(body, "body"), null, List.of());
+        return new Action<>(name, null, null, Objects.requireNonNull(body, "body"), null, List.of());
+    }
+
+    /** Builds a protocol action that the runner measures under the supplied operation kind. */
+    public static <T> Action<T> measuredProtocolAction(String kind, String name, InvocationBody<T> body) {
+        if (Objects.requireNonNull(kind, "kind").isBlank()) {
+            throw new IllegalArgumentException("Measurement kind must not be blank");
+        }
+        return new Action<>(name, kind, null, Objects.requireNonNull(body, "body"), null, List.of());
+    }
+
+    public String measurementKind() {
+        return measurementKind;
     }
 
     public ActionOutcome<T> evaluate(UserContext user) throws Exception {
@@ -60,7 +74,7 @@ public final class Action<T> implements Iteration {
     }
 
     public Action<T> onFailure(FailureHandler<T> handler) {
-        return new Action<>(name, body, protocolBody, Objects.requireNonNull(handler, "handler"), checks);
+        return new Action<>(name, measurementKind, body, protocolBody, Objects.requireNonNull(handler, "handler"), checks);
     }
 
     public Action<T> check(String name, Check<? super T> check) {
@@ -70,7 +84,7 @@ public final class Action<T> implements Iteration {
         }
         var updated = new ArrayList<>(checks);
         updated.add(named);
-        return new Action<>(this.name, body, protocolBody, failureHandler, List.copyOf(updated));
+        return new Action<>(this.name, measurementKind, body, protocolBody, failureHandler, List.copyOf(updated));
     }
 
     public String name() {

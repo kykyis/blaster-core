@@ -27,7 +27,7 @@ public final class HttpActionExecution {
     public static <T> Action<T> action(HttpTransport transport, String name, HttpRequestSpec request,
                                        List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read,
                                        Failure.Phase phase, FailureHandler<T> recovery) {
-        Action<T> action = Action.protocolAction(name,
+        Action<T> action = Action.measuredProtocolAction("http", name,
                 (user, invocation) -> exchange(transport, request, user, checks, read, phase, invocation));
         return recovery == null ? action : action.onFailure(recovery);
     }

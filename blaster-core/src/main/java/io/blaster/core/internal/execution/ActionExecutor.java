@@ -12,6 +12,8 @@ import io.blaster.api.Failure.CheckDiagnostic;
 import io.blaster.api.Failure;
 import io.blaster.api.FailureDraft;
 import io.blaster.api.UserContext;
+import io.blaster.core.internal.execution.ActionObserver.Measurement;
+import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
@@ -25,31 +27,41 @@ public final class ActionExecutor {
     private final Object lock;
     private final Supplier<String> cancellationReason;
     private final Consumer<ActionResult<?>> results;
+    private final ActionObserver observer;
 
     public ActionExecutor(NanoClock clock, Supplier<String> cancellationReason, Consumer<ActionResult<?>> results) {
-        this(clock, new Object(), cancellationReason, results);
+        this(clock, new Object(), cancellationReason, results, ActionObserver.NONE);
     }
 
     public ActionExecutor(NanoClock clock, VuControl control, Consumer<ActionResult<?>> results) {
-        this(clock, control.lock(), control::currentCancellation, results);
+        this(clock, control.lock(), control::currentCancellation, results, ActionObserver.NONE);
     }
 
-    private ActionExecutor(NanoClock clock, Object lock, Supplier<String> cancellationReason,
-                           Consumer<ActionResult<?>> results) {
+    public ActionExecutor(NanoClock clock, VuControl control, Consumer<ActionResult<?>> results,
+                          ActionObserver observer) {
+        this(clock, control.lock(), control::currentCancellation, results, observer);
+    }
+
+    ActionExecutor(NanoClock clock, Object lock, Supplier<String> cancellationReason,
+                   Consumer<ActionResult<?>> results, ActionObserver observer) {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.lock = lock;
         this.cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
         this.results = Objects.requireNonNull(results, "results");
+        this.observer = Objects.requireNonNull(observer, "observer");
     }
 
     public <T> ActionOutcome<T> execute(Action<T> action, UserContext user) {
         long start;
+        Measurement measurement;
         synchronized (lock) {
             Failure cancellation = cancellation(BODY, null, null);
             if (cancellation != null) {
                 return ActionOutcome.failed(cancellation);
             }
             start = clock.now();
+            measurement = action.measurementKind() == null ? Measurement.NONE
+                    : observer.start(action.measurementKind(), action.name());
         }
 
         var invocation = new ActionInvocation((phase, interruption) -> {
@@ -67,7 +79,7 @@ public final class ActionExecutor {
         } catch (Exception | AssertionError exception) {
             outcome = ActionOutcome.failed(new Failure(exceptionReason(exception), BODY, exception));
         } catch (Error error) {
-            recordFatal(action.name(), NanoClock.elapsed(start, clock.now()), BODY, error, null);
+            recordFatal(measurement, action.name(), NanoClock.elapsed(start, clock.now()), BODY, error, null);
             throw error;
         }
 
@@ -75,7 +87,7 @@ public final class ActionExecutor {
         Checked<T> checked = new Checked<>(outcome, preliminaryFailure == null ? BODY : preliminaryFailure.phase(),
                 preliminaryFailure == null ? null : preliminaryFailure.check());
         if (outcome.hasValue() && !action.checks().isEmpty()) {
-            checked = evaluateChecks(action, outcome, start, invocation);
+            checked = evaluateChecks(action, outcome, start, invocation, measurement);
             outcome = checked.outcome();
             if (outcome.failure() != null) {
                 outcome = ActionOutcome.failed(invocation.withFailureDetail(outcome.failure()));
@@ -89,19 +101,19 @@ public final class ActionExecutor {
                 cancellation = cancellation.withCheck(checked.diagnostic());
             }
             if (cancellation != null || original == null || action.failureHandler() == null) {
-                return record(action.name(), duration, cancellation, outcome);
+                return record(measurement, action.name(), duration, cancellation, outcome);
             }
         }
 
-        outcome = handleFailure(action, original, duration);
+        outcome = handleFailure(action, original, duration, measurement);
         synchronized (lock) {
             var cancellation = cancellation(ON_FAILURE, interruptionOf(outcome.failure()), original);
-            return record(action.name(), duration, cancellation, outcome);
+            return record(measurement, action.name(), duration, cancellation, outcome);
         }
     }
 
     private <T> Checked<T> evaluateChecks(Action<T> action, ActionOutcome<T> outcome, long start,
-                                          ActionInvocation invocation) {
+                                          ActionInvocation invocation, Measurement measurement) {
         var checked = new Checked<>(outcome, BODY, null);
         for (var named : action.checks()) {
             var cancellation = invocation.cancellation(checked.phase(), checked.diagnostic(), null);
@@ -124,7 +136,7 @@ public final class ActionExecutor {
             } catch (Exception | AssertionError exception) {
                 return checkFailure(exceptionReason(exception), exception, diagnostic);
             } catch (Error error) {
-                recordFatal(action.name(), NanoClock.elapsed(start, clock.now()), CHECK, error, diagnostic);
+                recordFatal(measurement, action.name(), NanoClock.elapsed(start, clock.now()), CHECK, error, diagnostic);
                 throw error;
             }
             checked = new Checked<>(outcome, CHECK, diagnostic);
@@ -140,7 +152,7 @@ public final class ActionExecutor {
     private record Checked<T>(ActionOutcome<T> outcome, Failure.Phase phase, CheckDiagnostic diagnostic) {
     }
 
-    private <T> ActionOutcome<T> handleFailure(Action<T> action, Failure original, long duration) {
+    private <T> ActionOutcome<T> handleFailure(Action<T> action, Failure original, long duration, Measurement measurement) {
         var draft = new FailureDraft<T>(original);
         try {
             action.failureHandler().handle(original, draft);
@@ -151,7 +163,7 @@ public final class ActionExecutor {
         } catch (Exception | AssertionError exception) {
             return ActionOutcome.failed(new Failure(exceptionReason(exception), ON_FAILURE, exception, original));
         } catch (Error error) {
-            recordFatal(action.name(), duration, ON_FAILURE, error, null);
+            recordFatal(measurement, action.name(), duration, ON_FAILURE, error, null);
             throw error;
         }
     }
@@ -187,18 +199,21 @@ public final class ActionExecutor {
         return failure != null && failure.cause() instanceof InterruptedException exception ? exception : null;
     }
 
-    private <T> ActionOutcome<T> record(String name, long duration, Failure cancellation, ActionOutcome<T> outcome) {
+    private <T> ActionOutcome<T> record(Measurement measurement, String name, long duration, Failure cancellation, ActionOutcome<T> outcome) {
         var chosen = cancellation == null ? outcome : ActionOutcome.<T>failed(cancellation);
+        var failure = chosen.failure();
+        var status = cancellation != null ? Status.CANCELLED : failure == null ? Status.SUCCESS : Status.ERROR;
+        measurement.finish(status, failure == null ? null : failure.reason(), duration);
         results.accept(new ActionResult<>(name, chosen, duration, cancellation != null, null));
         return chosen;
     }
 
-    private void recordFatal(String name, long duration, Failure.Phase phase, Error error,
+    private void recordFatal(Measurement measurement, String name, long duration, Failure.Phase phase, Error error,
                              CheckDiagnostic diagnostic) {
         synchronized (lock) {
             try {
                 var failure = new Failure(exceptionReason(error), phase, error).withCheck(diagnostic);
-                record(name, duration, null, ActionOutcome.failed(failure));
+                record(measurement, name, duration, null, ActionOutcome.failed(failure));
             } catch (RuntimeException | Error reportingFailure) {
                 if (reportingFailure != error) {
                     error.addSuppressed(reportingFailure);
