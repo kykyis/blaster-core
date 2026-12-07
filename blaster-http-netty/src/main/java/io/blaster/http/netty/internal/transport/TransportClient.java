@@ -12,8 +12,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 
-import io.blaster.http.HttpRequestSpec;
-import io.blaster.http.Origin;
+import io.blaster.http.request.HttpRequestSpec;
+import io.blaster.http.request.Origin;
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;

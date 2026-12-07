@@ -13,6 +13,7 @@ import io.blaster.api.Failure;
 import io.blaster.api.FailureHandler;
 import io.blaster.http.internal.execution.HttpActionExecution;
 import io.blaster.http.internal.request.HttpUri;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.HttpTransport;
 import tools.jackson.databind.JsonNode;
 

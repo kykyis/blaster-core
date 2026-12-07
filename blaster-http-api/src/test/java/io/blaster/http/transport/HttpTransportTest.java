@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.RawResponse;
 import org.junit.jupiter.api.Test;
 

@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.concurrent.Executor;
 
-import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;

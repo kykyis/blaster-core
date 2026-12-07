@@ -11,7 +11,7 @@ import io.blaster.api.Failure;
 import io.blaster.api.FailureHandler;
 import io.blaster.api.UserContext;
 import io.blaster.http.HttpFailure;
-import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.RawResponse;
 import io.blaster.http.ResponseException;
 import io.blaster.http.transport.AttemptCounter;

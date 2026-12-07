@@ -1,6 +1,6 @@
 package io.blaster.http.transport;
 
-import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.request.HttpRequestSpec;
 
 /**
  * Asynchronous boundary between the HTTP facade and an adapter.

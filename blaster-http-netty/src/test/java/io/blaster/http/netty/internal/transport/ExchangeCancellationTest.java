@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-import io.blaster.http.HttpRequestSpec;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.netty.NettyHttpTransport;
 import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;

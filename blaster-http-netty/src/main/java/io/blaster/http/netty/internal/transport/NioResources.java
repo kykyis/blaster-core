@@ -16,7 +16,7 @@ import io.netty.resolver.dns.DnsAddressResolverGroup;
 import io.netty.resolver.dns.DnsNameResolverBuilder;
 import io.netty.util.concurrent.Future;
 
-import io.blaster.http.Origin;
+import io.blaster.http.request.Origin;
 
 final class NioResources implements AutoCloseable {
     private final MultiThreadIoEventLoopGroup group;

@@ -3,8 +3,8 @@ package io.blaster.http.internal.request;
 import java.net.URI;
 
 import io.blaster.http.HttpClient;
-import io.blaster.http.HttpRequestSpec;
-import io.blaster.http.Origin;
+import io.blaster.http.request.HttpRequestSpec;
+import io.blaster.http.request.Origin;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

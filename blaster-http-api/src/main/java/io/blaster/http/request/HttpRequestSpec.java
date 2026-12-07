@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.request;
 
 import java.net.URI;
 import java.util.ArrayList;
