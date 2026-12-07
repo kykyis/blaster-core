@@ -4,4 +4,6 @@ plugins {
 
 dependencies {
     api project(':blaster-api')
+    implementation 'org.hdrhistogram:HdrHistogram:2.2.2'
+
 }

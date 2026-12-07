@@ -99,6 +99,9 @@ public final class HttpMeasurements implements ActionObserver {
                     case ERROR -> row.errors++;
                     case CANCELLED -> row.cancelled++;
                 }
+                if (status != Status.CANCELLED) {
+                    row.latency.record(durationNanos);
+                }
                 if (status != Status.SUCCESS) {
                     row.reasons.merge(reason, 1L, Long::sum);
                 }
@@ -113,9 +116,10 @@ public final class HttpMeasurements implements ActionObserver {
         private long errors;
         private long cancelled;
         private final Map<String, Long> reasons = new HashMap<>();
+        private final LatencyAccumulator latency = new LatencyAccumulator();
 
         HttpActionCounts counts() {
-            return new HttpActionCounts(started, attempts, successes, errors, cancelled, reasons);
+            return new HttpActionCounts(started, attempts, successes, errors, cancelled, reasons, latency.snapshot());
         }
     }
 }

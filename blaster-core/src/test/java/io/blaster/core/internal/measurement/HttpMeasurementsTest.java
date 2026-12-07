@@ -66,6 +66,21 @@ class HttpMeasurementsTest {
     }
 
     @Test
+    void countsInRangeSamplesAndOverflowButExcludesCancellation() {
+        var measurements = new HttpMeasurements(new Object());
+        measurements.start("http", "create").finish(Status.SUCCESS, null, 0);
+        measurements.start("http", "create").finish(Status.SUCCESS, null, 999);
+        measurements.start("http", "create").finish(Status.ERROR, "TIMEOUT", 60_000_000_999L);
+        measurements.start("http", "create").finish(Status.ERROR, "TIMEOUT", 60_000_001_000L);
+        measurements.start("http", "create").finish(Status.CANCELLED, "RUN_STOP", 60_000_001_000L);
+
+        var row = measurements.freeze().actions().get("create");
+        assertEquals(3, row.latency().count());
+        assertEquals(1, row.latency().overflow());
+        assertEquals(row.successes() + row.errors(), row.latency().count() + row.latency().overflow());
+    }
+
+    @Test
     void groupsCancellationCodesAndRejectsDuplicateFinalization() {
         var measurements = new HttpMeasurements(new Object());
         for (String code : List.of("VU_DEADLINE", "RUN_STOP", "INTERRUPTED")) {
