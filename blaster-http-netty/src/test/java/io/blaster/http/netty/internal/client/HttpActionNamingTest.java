@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.client;
 
 import java.net.URI;
 import java.net.http.HttpHeaders;

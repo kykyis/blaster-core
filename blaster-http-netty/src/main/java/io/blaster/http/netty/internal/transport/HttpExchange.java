@@ -34,7 +34,7 @@ import io.netty.util.concurrent.Future;
 
 import static io.blaster.http.transport.TransportFailure.Reason.*;
 
-final class HttpExchange {
+public final class HttpExchange {
     private final EventLoop loop;
     private final OriginPool pool;
     private final HttpRequestSpec request;
@@ -63,7 +63,7 @@ final class HttpExchange {
     private boolean attempted;
     private boolean finished;
 
-    HttpExchange(OriginPool pool, HttpRequestSpec request, ExchangeContext context,
+    public HttpExchange(OriginPool pool, HttpRequestSpec request, ExchangeContext context,
                  AddressLookup lookup, ChannelConnector connector, NettyHttpSettings settings, SslContext tls,
                  Executor publisher, Consumer<HttpExchange> onTerminal) {
         this.pool = pool;
@@ -85,7 +85,7 @@ final class HttpExchange {
         handle.result().whenComplete((outcome, error) -> onTerminal.accept(this));
     }
 
-    ExchangeHandle handle() {
+    private ExchangeHandle handle() {
         return handle;
     }
 
@@ -93,11 +93,11 @@ final class HttpExchange {
         fail(POOL_QUEUE_FULL, null);
     }
 
-    void shutdown() {
+    public void shutdown() {
         onLoop(() -> fail(TRANSPORT_CLOSED, null));
     }
 
-    void start() {
+    public ExchangeHandle start() {
         onLoop(() -> {
             if (!mayProceed()) {
                 return;
@@ -105,6 +105,7 @@ final class HttpExchange {
             deadlineTimer = loop.schedule(() -> fail(TIMEOUT, null), Math.max(0, deadline - now()), TimeUnit.NANOSECONDS);
             pool.acquire(this);
         });
+        return handle();
     }
 
     void openConnection() {

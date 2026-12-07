@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.client;
 
 import java.time.Duration;
 import java.util.Optional;
@@ -14,8 +14,8 @@ import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.netty.internal.transport.OriginPoolLimitTest.exchange;
-import static io.blaster.http.netty.internal.transport.OriginPoolLimitTest.respond;
+import static io.blaster.http.netty.internal.client.OriginPoolLimitTest.exchange;
+import static io.blaster.http.netty.internal.client.OriginPoolLimitTest.respond;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PoolCancellationTest {

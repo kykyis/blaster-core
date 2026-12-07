@@ -1,7 +1,7 @@
 package io.blaster.http.netty;
 
 import io.blaster.http.request.HttpRequestSpec;
-import io.blaster.http.netty.internal.transport.TransportClient;
+import io.blaster.http.netty.internal.client.TransportClient;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.HttpTransport;

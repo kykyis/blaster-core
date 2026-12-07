@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.client;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;

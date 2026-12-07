@@ -14,7 +14,7 @@ import io.blaster.http.transport.TransportFailure.Reason;
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoop;
 
-final class OriginPool {
+public final class OriginPool {
     private final EventLoop loop;
     private final int maxConnections;
     private final int maxPending;
@@ -25,7 +25,7 @@ final class OriginPool {
     private volatile boolean closing;
     private boolean drainScheduled;
 
-    OriginPool(EventLoop loop, int maxConnections, int maxPending) {
+    public OriginPool(EventLoop loop, int maxConnections, int maxPending) {
         this.loop = loop;
         this.maxConnections = maxConnections;
         this.maxPending = maxPending;
@@ -116,7 +116,7 @@ final class OriginPool {
         return closing;
     }
 
-    synchronized void stopAdmission() {
+    public synchronized void stopAdmission() {
         closing = true;
     }
 
@@ -131,7 +131,7 @@ final class OriginPool {
         return null;
     }
 
-    CompletableFuture<Void> close() {
+    public CompletableFuture<Void> close() {
         stopAdmission();
         var outcome = new CompletableFuture<Void>();
         try {

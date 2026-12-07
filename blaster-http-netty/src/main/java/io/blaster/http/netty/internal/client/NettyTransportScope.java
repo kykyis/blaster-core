@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.client;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -11,6 +11,7 @@ import io.blaster.http.client.HttpClientSettings;
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.netty.TlsTrustStore;
 import io.blaster.http.netty.internal.connection.NioResources;
+import io.blaster.http.netty.internal.transport.CloseFailures;
 import io.blaster.spi.ClientHandle;
 import io.blaster.spi.TransportScope;
 

@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.client;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -17,6 +17,9 @@ import io.blaster.http.netty.internal.connection.AddressLookup;
 import io.blaster.http.netty.internal.connection.ChannelConnector;
 import io.blaster.http.netty.internal.connection.NioResources;
 import io.blaster.http.netty.internal.connection.TlsContexts;
+import io.blaster.http.netty.internal.transport.CloseFailures;
+import io.blaster.http.netty.internal.transport.HttpExchange;
+import io.blaster.http.netty.internal.transport.OriginPool;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.request.Origin;
 import io.blaster.http.transport.ExchangeContext;
@@ -109,9 +112,7 @@ public final class TransportClient implements HttpTransport, AutoCloseable {
             operation = new HttpExchange(pool, request, context, lookup, connector, settings, tls, publisher, this::retire);
             active.add(operation);
         }
-        var handle = operation.handle();
-        operation.start();
-        return handle;
+        return operation.start();
     }
 
     private static ExchangeHandle rejected(TransportFailure.Reason reason) {

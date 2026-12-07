@@ -29,7 +29,7 @@ public final class CloseFailures {
         }
     }
 
-    void await(List<CompletableFuture<Void>> operations) {
+    public void await(List<CompletableFuture<Void>> operations) {
         var all = CompletableFuture.allOf(operations.toArray(CompletableFuture<?>[]::new));
         try {
             all.orTimeout(5, TimeUnit.SECONDS).join();
@@ -41,7 +41,7 @@ public final class CloseFailures {
         operations.stream().filter(CompletableFuture::isDone).forEach(operation -> run(operation::join));
     }
 
-    void awaitPublications(List<HttpExchange> exchanges) {
+    public void awaitPublications(List<HttpExchange> exchanges) {
         var pending = new ArrayList<>(exchanges);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
         boolean interrupted = Thread.interrupted();
@@ -74,7 +74,7 @@ public final class CloseFailures {
         }
     }
 
-    void complete(CompletableFuture<Void> outcome) {
+    public void complete(CompletableFuture<Void> outcome) {
         if (failure == null) {
             outcome.complete(null);
         } else {
