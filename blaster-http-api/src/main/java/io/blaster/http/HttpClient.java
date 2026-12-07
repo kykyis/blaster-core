@@ -3,6 +3,7 @@ package io.blaster.http;
 import java.net.URI;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Function;
 
 import io.blaster.api.Action;
 import io.blaster.api.ActionOutcome;
@@ -14,6 +15,7 @@ import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.HttpTransport;
 import io.blaster.http.transport.TransportFailure;
+import tools.jackson.databind.JsonNode;
 
 public final class HttpClient {
     private final HttpTransport transport;
@@ -94,16 +96,28 @@ public final class HttpClient {
         }
 
         public Action<Response<String>> asText() {
-            return Action.protocolAction(actionName,
-                    user -> readText(request, user));
+            return action(RawResponse::asText);
+        }
+
+        public Action<Response<JsonNode>> asJson() {
+            return action(RawResponse::asJson);
+        }
+
+        public <T> Action<Response<T>> as(Class<T> type) {
+            Objects.requireNonNull(type, "type");
+            return action(raw -> raw.as(type));
+        }
+
+        private <T> Action<T> action(Function<RawResponse, T> read) {
+            return Action.protocolAction(actionName, user -> exchange(request, user, read));
         }
     }
 
-    private ActionOutcome<Response<String>> readText(HttpRequestSpec request, UserContext user)
+    private <T> ActionOutcome<T> exchange(HttpRequestSpec request, UserContext user, Function<RawResponse, T> read)
             throws InterruptedException, ExecutionException {
         var exchange = transport.exchange(request, new ExchangeContext(user.remainingBudget(), System::nanoTime, new AttemptCounter()));
         return switch (await(exchange)) {
-            case ExchangeResult.Success success -> decodeText(success.response());
+            case ExchangeResult.Success success -> decode(success.response(), read);
             case ExchangeResult.Failed failed -> {
                 var failure = failed.failure();
                 yield ActionOutcome.failed(new Failure(failure.reason().name(), failurePhase(failure.phase()),
@@ -140,12 +154,17 @@ public final class HttpClient {
         }
     }
 
-    private static ActionOutcome<Response<String>> decodeText(RawResponse raw) {
+    private static <T> ActionOutcome<T> decode(RawResponse raw, Function<RawResponse, T> read) {
         try {
-            return ActionOutcome.success(raw.asText());
+            return ActionOutcome.success(read.apply(raw));
         } catch (ResponseException failure) {
-            return ActionOutcome.failed(new Failure(failure.reason().name(), Failure.Phase.DECODE_TEXT, failure)
-                    .withDetail(raw));
+            var phase = switch (failure.phase()) {
+                case DECODE_TEXT -> Failure.Phase.DECODE_TEXT;
+                case DECODE_JSON -> Failure.Phase.DECODE_JSON;
+                case MAP_DTO -> Failure.Phase.MAP_DTO;
+                case EXTRACT -> throw new IllegalStateException("Unexpected extraction failure", failure);
+            };
+            return ActionOutcome.failed(new Failure(failure.reason().name(), phase, failure).withDetail(raw));
         }
     }
 }

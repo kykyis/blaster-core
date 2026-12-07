@@ -5,7 +5,7 @@ import java.util.Objects;
 public record Failure(String reason, Phase phase, Throwable cause, Failure originalFailure, CheckDiagnostic check, Object detail) {
     public enum Phase {
         BODY, CHECK, BUILD_ITERATION, BUILD_NEXT_ACTION, ON_FAILURE, SETUP, START_VU, TEARDOWN, RESOURCE_CLOSE,
-        ACQUIRE, DNS, CONNECT, TLS, WRITE, READ, DECODE_TEXT
+        ACQUIRE, DNS, CONNECT, TLS, WRITE, READ, DECODE_TEXT, DECODE_JSON, MAP_DTO
     }
 
     public record CheckDiagnostic(String name, Object detail) {
