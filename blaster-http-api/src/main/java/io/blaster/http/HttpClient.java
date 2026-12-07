@@ -234,13 +234,13 @@ public final class HttpClient {
                 case MAP_DTO -> Failure.Phase.MAP_DTO;
                 case EXTRACT -> Failure.Phase.EXTRACT;
             };
-            return ActionOutcome.failed(new Failure(failure.reason().name(), phase, failure).withDetail(raw));
+            return ActionOutcome.failed(new Failure(failure.reason().name(), phase, failure).withDetail(new HttpFailure.ResponseDetail(raw)));
         }
     }
 
     private static <T> ActionOutcome<T> checkFailure(RawResponse raw, String name, String reason, Object detail,
                                                      Throwable cause) {
         return ActionOutcome.failed(new Failure(reason, Failure.Phase.CHECK, cause)
-                .withCheck(new Failure.CheckDiagnostic(name, detail)).withDetail(raw));
+                .withCheck(new Failure.CheckDiagnostic(name, detail)).withDetail(new HttpFailure.ResponseDetail(raw)));
     }
 }
