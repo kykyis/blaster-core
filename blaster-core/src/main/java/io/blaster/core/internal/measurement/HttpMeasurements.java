@@ -3,17 +3,26 @@ package io.blaster.core.internal.measurement;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.BooleanSupplier;
 
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.run.result.HttpActionCounts;
+import io.blaster.core.run.result.HttpMetricsSnapshot;
 
 /** Run-owned counts, ordered with action admission and finalization under the run state lock. */
 public final class HttpMeasurements implements ActionObserver {
     private final Object lock;
+    private final BooleanSupplier withinWindow;
+    private HttpMetricsSnapshot frozen;
     private final Map<String, Row> rows = new TreeMap<>();
 
     public HttpMeasurements(Object lock) {
+        this(lock, () -> true);
+    }
+
+    public HttpMeasurements(Object lock, BooleanSupplier withinWindow) {
         this.lock = lock;
+        this.withinWindow = withinWindow;
     }
 
     @Override
@@ -22,6 +31,9 @@ public final class HttpMeasurements implements ActionObserver {
             return Measurement.NONE;
         }
         synchronized (lock) {
+            if (!accepting()) {
+                return Measurement.NONE;
+            }
             var row = rows.computeIfAbsent(name, ignored -> new Row());
             row.started++;
             return new Call(row);
@@ -30,10 +42,27 @@ public final class HttpMeasurements implements ActionObserver {
 
     public Map<String, HttpActionCounts> counts() {
         synchronized (lock) {
+            if (frozen != null) {
+                return frozen.actions();
+            }
             Map<String, HttpActionCounts> counts = new TreeMap<>();
             rows.forEach((name, row) -> counts.put(name, row.counts()));
             return Map.copyOf(counts);
         }
+    }
+
+    public HttpMetricsSnapshot freeze() {
+        synchronized (lock) {
+            if (frozen == null) {
+                frozen = new HttpMetricsSnapshot(counts());
+                rows.clear();
+            }
+            return frozen;
+        }
+    }
+
+    private boolean accepting() {
+        return frozen == null && withinWindow.getAsBoolean();
     }
 
     private final class Call implements Measurement {
@@ -48,7 +77,7 @@ public final class HttpMeasurements implements ActionObserver {
         @Override
         public void attempt() {
             synchronized (lock) {
-                if (!attempted && !finished) {
+                if (!attempted && !finished && accepting()) {
                     attempted = true;
                     row.attempts++;
                 }
@@ -62,6 +91,9 @@ public final class HttpMeasurements implements ActionObserver {
                     throw new IllegalStateException("HTTP action was already finalized");
                 }
                 finished = true;
+                if (!accepting()) {
+                    return;
+                }
                 switch (status) {
                     case SUCCESS -> row.successes++;
                     case ERROR -> row.errors++;

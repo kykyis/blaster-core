@@ -4,6 +4,7 @@ import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
+import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
@@ -66,6 +67,7 @@ class DeferredCleanupTest {
             assertEquals(List.of(1L), partial.pendingUsers());
             assertFalse(handle.cleanup().toCompletableFuture().isDone());
             assertEquals(0, closed.get());
+            assertTrue(partial.httpMetrics().actions().isEmpty());
         } finally {
             release.countDown();
         }
@@ -124,6 +126,50 @@ class DeferredCleanupTest {
             var result = RunFixtures.result(handle);
             assertEquals(List.of(1L), result.pendingUsers());
             assertEquals(RunOutcome.Window.PARTIAL, result.window());
+        }
+    }
+
+    @Test
+    void freezesHttpCountsBeforeLateWriteAndFinalizationWithTwoUsers() throws Exception {
+        try (var clock = new ManualDeadlineTimer()) {
+            var control = new RunControl(UUID.randomUUID(), 2, clock.clock, clock, 0, 10);
+            var handle = new RunHandle(control::stop);
+            control.attach(handle::publish);
+            assertTrue(control.openWindow());
+
+            var completed = new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), null);
+            var first = control.slots().launch("orders", user -> new VirtualUser<>(user, () -> completed));
+            var second = control.slots().launch("orders", user -> new VirtualUser<>(user, () -> completed));
+            assertTrue(first.user().join(Duration.ofSeconds(5)));
+            assertTrue(second.user().join(Duration.ofSeconds(5)));
+            var firstCall = control.actionObserver().start("http", "create");
+            var secondCall = control.actionObserver().start("http", "create");
+            firstCall.attempt();
+            firstCall.finish(Status.SUCCESS, null, 5);
+            control.confirmExit(first.id(), first.user(), completed);
+
+            handle.stop();
+            clock.advance(10);
+            secondCall.attempt();
+            while (clock.runNextReady()) {
+                // Deliver the stop deadlines after the late write.
+            }
+            var snapshot = RunFixtures.result(handle);
+            var row = snapshot.httpMetrics().actions().get("create");
+            assertEquals(RunOutcome.Window.PARTIAL, snapshot.window());
+            assertEquals(List.of(second.id()), snapshot.pendingUsers());
+            assertEquals(2, row.started());
+            assertEquals(1, row.attempts());
+            assertEquals(1, row.completed());
+            assertEquals(1, row.unfinished());
+            assertThrows(UnsupportedOperationException.class, () -> snapshot.httpMetrics().actions().clear());
+
+            secondCall.finish(Status.CANCELLED, "RUN_STOP", 10);
+            control.confirmExit(second.id(), second.user(), completed);
+            control.finish(List.of());
+            assertSame(snapshot, RunFixtures.result(handle));
+            assertSame(row, snapshot.httpMetrics().actions().get("create"));
+            assertEquals(0, row.cancelled());
         }
     }
 

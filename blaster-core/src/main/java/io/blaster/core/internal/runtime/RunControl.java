@@ -31,7 +31,7 @@ public final class RunControl {
     private final long interruptWaitNanos;
     private final HistorySettings history;
     private final NamedClients clients;
-    private final HttpMeasurements httpMeasurements = new HttpMeasurements(this);
+    private final HttpMeasurements httpMeasurements = new HttpMeasurements(this, this::acceptingHttpEvents);
     private final ResultCounter actionCounts = new ResultCounter();
     private final ResultCounter iterationCounts = new ResultCounter();
 
@@ -145,6 +145,7 @@ public final class RunControl {
             }
         }
         if (slots.activeIds().isEmpty()) {
+            httpMeasurements.freeze();
             window = RunOutcome.Window.COMPLETE;
             stage = RunOutcome.PendingStage.CLEANUP;
         }
@@ -173,6 +174,7 @@ public final class RunControl {
             workFailure = failure;
         }
         if (window == RunOutcome.Window.PARTIAL) {
+            httpMeasurements.freeze();
             window = RunOutcome.Window.COMPLETE;
         }
         stage = RunOutcome.PendingStage.CLEANUP;
@@ -247,12 +249,17 @@ public final class RunControl {
         }
     }
 
+    private boolean acceptingHttpEvents() {
+        return window == RunOutcome.Window.PARTIAL
+                && (resultAt == null || NanoClock.elapsed(resultAt, clock.now()) < 0);
+    }
+
     private synchronized void freezeIfDue() {
         if (snapshot == null && !finished && resultAt != null && NanoClock.elapsed(resultAt, clock.now()) >= 0) {
             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
             publish(new RunOutcome(runId, status, window, fatal == null ? workFailure : fatal,
                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
-                    actionCounts.snapshot(), iterationCounts.snapshot()));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpMeasurements.freeze()));
         }
     }
 
@@ -318,7 +325,7 @@ public final class RunControl {
                     : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
             publish(new RunOutcome(runId, status, window, primary,
                     cleanupFailures, confirmed, actions, List.of(), null,
-                    actionCounts.snapshot(), iterationCounts.snapshot()));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpMeasurements.freeze()));
         }
         return List.copyOf(cleanupFailures);
     }

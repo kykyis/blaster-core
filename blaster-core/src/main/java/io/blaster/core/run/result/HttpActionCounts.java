@@ -12,4 +12,8 @@ public record HttpActionCounts(long started, long attempts, long successes, long
     public long completed() {
         return successes + errors + cancelled;
     }
+
+    public long unfinished() {
+        return started - completed();
+    }
 }
