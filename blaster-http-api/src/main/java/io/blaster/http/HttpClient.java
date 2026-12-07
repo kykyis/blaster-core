@@ -1,12 +1,16 @@
 package io.blaster.http;
 
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 
 import io.blaster.api.Action;
 import io.blaster.api.ActionOutcome;
+import io.blaster.api.Check;
+import io.blaster.api.CheckResult;
 import io.blaster.api.Failure;
 import io.blaster.api.UserContext;
 import io.blaster.http.transport.AttemptCounter;
@@ -89,10 +93,31 @@ public final class HttpClient {
     public final class SentRequest {
         private final HttpRequestSpec request;
         private final String actionName;
+        private final List<Action.NamedCheck<RawResponse>> checks;
 
         private SentRequest(HttpRequestSpec request, String name) {
+            this(request, name == null ? request.method().name() : name, List.of());
+        }
+
+        private SentRequest(HttpRequestSpec request, String name, List<Action.NamedCheck<RawResponse>> checks) {
             this.request = request;
-            this.actionName = name == null ? request.method().name() : name;
+            this.actionName = name;
+            this.checks = checks;
+        }
+
+        public SentRequest check(String name, Check<? super RawResponse> check) {
+            var named = new Action.NamedCheck<RawResponse>(name, check);
+            if (checks.stream().anyMatch(existing -> existing.name().equals(name))) {
+                throw new IllegalArgumentException("Duplicate HTTP check name: " + name);
+            }
+            var updated = new ArrayList<>(checks);
+            updated.add(named);
+            return new SentRequest(request, actionName, List.copyOf(updated));
+        }
+
+        public SentRequest checkStatus(String name, int expected) {
+            return check(name, raw -> raw.status() == expected
+                    ? CheckResult.pass() : CheckResult.fail(new StatusMismatch(expected, raw.status())));
         }
 
         public Action<Response<String>> asText() {
@@ -109,15 +134,18 @@ public final class HttpClient {
         }
 
         private <T> Action<T> action(Function<RawResponse, T> read) {
-            return Action.protocolAction(actionName, user -> exchange(request, user, read));
+            return Action.protocolAction(actionName, user -> exchange(request, user, checks, read));
         }
     }
 
-    private <T> ActionOutcome<T> exchange(HttpRequestSpec request, UserContext user, Function<RawResponse, T> read)
-            throws InterruptedException, ExecutionException {
+    public record StatusMismatch(int expected, int actual) {}
+
+    private <T> ActionOutcome<T> exchange(HttpRequestSpec request, UserContext user,
+                                          List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read)
+            throws Exception {
         var exchange = transport.exchange(request, new ExchangeContext(user.remainingBudget(), System::nanoTime, new AttemptCounter()));
         return switch (await(exchange)) {
-            case ExchangeResult.Success success -> decode(success.response(), read);
+            case ExchangeResult.Success success -> decode(success.response(), checks, read);
             case ExchangeResult.Failed failed -> {
                 var failure = failed.failure();
                 yield ActionOutcome.failed(new Failure(failure.reason().name(), failurePhase(failure.phase()),
@@ -154,8 +182,24 @@ public final class HttpClient {
         }
     }
 
-    private static <T> ActionOutcome<T> decode(RawResponse raw, Function<RawResponse, T> read) {
+    private static <T> ActionOutcome<T> decode(RawResponse raw, List<Action.NamedCheck<RawResponse>> checks,
+                                               Function<RawResponse, T> read) throws InterruptedException {
         try {
+            for (var named : checks) {
+                try {
+                    var result = named.check().evaluate(raw);
+                    if (result == null || !result.passed()) {
+                        return checkFailure(raw, named.name(), result == null ? "INVALID_CHECK_RESULT" : "CHECK_FAILED",
+                                result == null ? null : result.detail(), null);
+                    }
+                } catch (ResponseException | InterruptedException failure) {
+                    throw failure;
+                } catch (Exception | AssertionError failure) {
+                    String name = failure.getClass().getSimpleName();
+                    return checkFailure(raw, named.name(), name.isEmpty() ? failure.getClass().getName() : name,
+                            null, failure);
+                }
+            }
             return ActionOutcome.success(read.apply(raw));
         } catch (ResponseException failure) {
             var phase = switch (failure.phase()) {
@@ -166,5 +210,11 @@ public final class HttpClient {
             };
             return ActionOutcome.failed(new Failure(failure.reason().name(), phase, failure).withDetail(raw));
         }
+    }
+
+    private static <T> ActionOutcome<T> checkFailure(RawResponse raw, String name, String reason, Object detail,
+                                                     Throwable cause) {
+        return ActionOutcome.failed(new Failure(reason, Failure.Phase.CHECK, cause)
+                .withCheck(new Failure.CheckDiagnostic(name, detail)).withDetail(raw));
     }
 }

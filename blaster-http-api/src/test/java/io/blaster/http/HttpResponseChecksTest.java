@@ -1,0 +1,33 @@
+package io.blaster.http;
+
+import io.blaster.api.Failure;
+import org.junit.jupiter.api.Test;
+
+import static io.blaster.http.HttpRepresentationTest.*;
+import static io.blaster.http.JsonDecoderTest.raw;
+import static io.blaster.http.JsonPointer.jsonPointer;
+import static org.junit.jupiter.api.Assertions.*;
+
+class HttpResponseChecksTest {
+    @Test
+    void checksStatusBeforeJsonAndSkipsLaterChecksAfterFailure() throws Exception {
+        var request = withResponse(raw("{")).get("http://localhost").send()
+                .checkStatus("created", 200)
+                .check("id", value -> fail("JSON check must be skipped"));
+        var result = request.asJson().evaluate(USER);
+        assertEquals("CHECK_FAILED", result.failure().reason());
+        assertEquals(Failure.Phase.CHECK, result.failure().phase());
+        assertEquals("created", result.failure().check().name());
+        assertEquals(new HttpClient.StatusMismatch(200, 201), result.failure().check().detail());
+    }
+
+    @Test
+    void preservesJsonErrorsAndMaterializesBodyAfterMetadataChecks() throws Exception {
+        var request = withResponse(raw("{")).get("http://localhost").send();
+        var jsonFirst = request.check("id", JsonChecks.exists(jsonPointer("/id"))).checkStatus("status", 200);
+        assertEquals("INVALID_JSON", jsonFirst.asJson().evaluate(USER).failure().reason());
+        assertEquals("INVALID_JSON", request.checkStatus("created", 201).asJson().evaluate(USER).failure().reason());
+        assertThrows(IllegalArgumentException.class,
+                () -> request.checkStatus("created", 201).checkStatus("created", 201));
+    }
+}
