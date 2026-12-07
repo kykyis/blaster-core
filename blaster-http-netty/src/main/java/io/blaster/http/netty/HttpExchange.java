@@ -7,6 +7,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.concurrent.Executor;
 
 import io.blaster.http.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
@@ -40,7 +41,8 @@ final class HttpExchange {
     private final SslContext tls;
     private final int responseLimit;
     private final CompletableFuture<ExchangeResult> result = new CompletableFuture<>();
-    private final Consumer<HttpExchange> onTerminal;
+    private final Executor publisher;
+    private final ExchangeHandle handle;
     private final AtomicBoolean settled = new AtomicBoolean();
 
     private TransportFailure.Phase phase = TransportFailure.Phase.ACQUIRE;
@@ -57,7 +59,7 @@ final class HttpExchange {
 
     HttpExchange(OriginPool pool, HttpRequestSpec request, ExchangeContext context,
                  AddressLookup lookup, ChannelConnector connector, NettyHttpSettings settings, SslContext tls,
-                 Consumer<HttpExchange> onTerminal) {
+                 Executor publisher, Consumer<HttpExchange> onTerminal) {
         this.pool = pool;
         this.loop = pool.loop();
         this.request = request;
@@ -65,7 +67,7 @@ final class HttpExchange {
         this.lookup = lookup;
         this.connector = connector;
         this.tls = tls;
-        this.onTerminal = onTerminal;
+        this.publisher = publisher;
         this.responseLimit = settings.maxResponseBodyBytes();
         this.connectTimeoutNanos = settings.connectTimeout().toNanos();
         this.tlsTimeoutNanos = settings.tlsHandshakeTimeout().toNanos();
@@ -73,10 +75,12 @@ final class HttpExchange {
         var remaining = context.remainingBudget().orElse(exchangeTimeout);
         var budget = remaining.compareTo(exchangeTimeout) < 0 ? remaining : exchangeTimeout;
         this.deadline = now() + budget.toNanos();
+        this.handle = new ExchangeHandle(result, () -> onLoop(() -> fail(CANCELLED, null)));
+        handle.result().whenComplete((outcome, error) -> onTerminal.accept(this));
     }
 
     ExchangeHandle handle() {
-        return new ExchangeHandle(result, () -> onLoop(() -> fail(CANCELLED, null)));
+        return handle;
     }
 
     void queueFull() {
@@ -310,9 +314,12 @@ final class HttpExchange {
 
     private void publish(ExchangeResult outcome) {
         if (settled.compareAndSet(false, true)) {
-            onTerminal.accept(this);
-            Thread.startVirtualThread(() -> result.complete(outcome));
+            publisher.execute(() -> result.complete(outcome));
         }
+    }
+
+    boolean isPublished() {
+        return result.isDone() && handle.result().toCompletableFuture().isDone();
     }
 
     boolean mayProceed() {

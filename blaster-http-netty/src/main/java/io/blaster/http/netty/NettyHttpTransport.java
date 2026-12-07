@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
 
 import io.blaster.http.HttpRequestSpec;
 import io.blaster.http.Origin;
@@ -27,6 +28,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
     private final ChannelConnector connector;
     private final NettyHttpSettings settings;
     private final SslContext tls;
+    private final Executor publisher;
     private final Set<HttpExchange> active = new HashSet<>();
     private final Map<Origin, OriginPool> pools = new HashMap<>();
     private final CompletableFuture<Void> closeOutcome = new CompletableFuture<>();
@@ -50,7 +52,13 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
 
     NettyHttpTransport(NioResources resources, AddressLookup lookup, ChannelConnector connector,
                        NettyHttpSettings settings) {
+        this(resources, lookup, connector, settings, Thread::startVirtualThread);
+    }
+
+    NettyHttpTransport(NioResources resources, AddressLookup lookup, ChannelConnector connector,
+                       NettyHttpSettings settings, Executor publisher) {
         this.resources = resources;
+        this.publisher = publisher;
         this.settings = Objects.requireNonNull(settings, "settings");
         try {
             this.tls = TlsContexts.create(settings.trustStore());
@@ -82,7 +90,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
                 pool = new OriginPool(nextLoop(), settings.maxConnectionsPerOrigin(), settings.maxPendingPerOrigin());
                 pools.put(origin, pool);
             }
-            operation = new HttpExchange(pool, request, context, lookup, connector, settings, tls, this::retire);
+            operation = new HttpExchange(pool, request, context, lookup, connector, settings, tls, publisher, this::retire);
             active.add(operation);
         }
         var handle = operation.handle();
@@ -128,6 +136,7 @@ public final class NettyHttpTransport implements HttpTransport, AutoCloseable {
                 failures.run(() -> failures.await(poolsClosing));
             } finally {
                 failures.run(resources::close);
+                failures.awaitPublications(snapshot);
                 failures.complete(closeOutcome);
             }
         }

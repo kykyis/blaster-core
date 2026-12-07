@@ -1,9 +1,12 @@
 package io.blaster.http.netty;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.LockSupport;
 
 final class CloseFailures {
     private RuntimeException failure;
@@ -31,11 +34,38 @@ final class CloseFailures {
         try {
             all.orTimeout(5, TimeUnit.SECONDS).join();
         } catch (CompletionException cause) {
-            if (cause.getCause() instanceof java.util.concurrent.TimeoutException) {
+            if (cause.getCause() instanceof TimeoutException) {
                 add(cause.getCause());
             }
         }
         operations.stream().filter(CompletableFuture::isDone).forEach(operation -> run(operation::join));
+    }
+
+    void awaitPublications(List<HttpExchange> exchanges) {
+        var pending = new ArrayList<>(exchanges);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        boolean interrupted = Thread.interrupted();
+        try {
+            // A stage becomes readable before its synchronous subscribers return.
+            // Waiting on a dependent stage could instead wait for a subscriber that calls close().
+            while (true) {
+                pending.removeIf(HttpExchange::isPublished);
+                if (pending.isEmpty()) {
+                    return;
+                }
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    add(new TimeoutException("Timed out publishing " + pending.size() + " HTTP exchange results"));
+                    return;
+                }
+                LockSupport.parkNanos(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(1)));
+                interrupted |= Thread.interrupted();
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     void complete(CompletableFuture<Void> outcome) {
