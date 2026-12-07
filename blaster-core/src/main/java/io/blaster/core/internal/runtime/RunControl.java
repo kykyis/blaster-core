@@ -11,6 +11,8 @@ import java.util.function.UnaryOperator;
 
 import io.blaster.api.Failure;
 import io.blaster.api.NamedClients;
+import io.blaster.core.internal.execution.ActionObserver;
+import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.result.IterationResult;
@@ -29,6 +31,7 @@ public final class RunControl {
     private final long interruptWaitNanos;
     private final HistorySettings history;
     private final NamedClients clients;
+    private final HttpMeasurements httpMeasurements = new HttpMeasurements(this);
     private final ResultCounter actionCounts = new ResultCounter();
     private final ResultCounter iterationCounts = new ResultCounter();
 
@@ -77,6 +80,10 @@ public final class RunControl {
 
     public NamedClients clients() {
         return clients;
+    }
+
+    public ActionObserver actionObserver() {
+        return httpMeasurements;
     }
 
     public HistorySettings history() {

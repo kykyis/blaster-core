@@ -1,0 +1,63 @@
+package io.blaster.core.internal.measurement;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import io.blaster.api.Action;
+import io.blaster.api.ActionOutcome;
+import io.blaster.api.Failure;
+import io.blaster.api.UserContext;
+import io.blaster.core.internal.execution.ActionExecutor;
+import io.blaster.core.internal.execution.ActionObserver.Status;
+import io.blaster.core.internal.execution.IterationExecutor;
+import io.blaster.core.internal.runtime.VuControl;
+import io.blaster.core.internal.time.NanoClock;
+import org.junit.jupiter.api.Test;
+
+import static io.blaster.api.Chain.chain;
+import static org.junit.jupiter.api.Assertions.*;
+
+class HttpMeasurementsTest {
+    @Test
+    void groupsByNameAndOnlyCountsExecutedActions() {
+        var lock = new Object();
+        var measurements = new HttpMeasurements(lock);
+        var executor = new IterationExecutor(new ActionExecutor(NanoClock.system(), new VuControl(lock),
+                result -> {}, measurements));
+        var user = new UserContext(UUID.randomUUID(), "orders", 1);
+
+        var ok = Action.measuredProtocolAction("http", "create", (context, invocation) -> ActionOutcome.success("id"));
+        var failed = Action.measuredProtocolAction("http", "create", (context, invocation) ->
+                ActionOutcome.failed(new Failure("INVALID_REQUEST", Failure.Phase.BODY, null)));
+        var skipped = Action.measuredProtocolAction("http", "confirm", (context, invocation) -> fail());
+        executor.execute(context -> ok, user);
+        executor.execute(context -> chain(failed).then(skipped), user);
+
+        var rows = measurements.counts();
+        assertEquals(List.of("create"), List.copyOf(rows.keySet()));
+        var row = rows.get("create");
+        assertEquals(2, row.started());
+        assertEquals(2, row.completed());
+        assertEquals(0, row.attempts());
+        assertEquals(1, row.successes());
+        assertEquals(1, row.errors());
+        assertEquals(Map.of("INVALID_REQUEST", 1L), row.reasons());
+    }
+
+    @Test
+    void groupsCancellationCodesAndRejectsDuplicateFinalization() {
+        var measurements = new HttpMeasurements(new Object());
+        for (String code : List.of("VU_DEADLINE", "RUN_STOP", "INTERRUPTED")) {
+            var call = measurements.start("http", "create");
+            call.finish(Status.CANCELLED, code, 1);
+            assertThrows(IllegalStateException.class, () -> call.finish(Status.SUCCESS, null, 2));
+        }
+        measurements.start("other", "ignored").finish(Status.SUCCESS, null, 0);
+        var row = measurements.counts().get("create");
+        assertEquals(3, row.completed());
+        assertEquals(3, row.cancelled());
+        assertEquals(Map.of("VU_DEADLINE", 1L, "RUN_STOP", 1L, "INTERRUPTED", 1L), row.reasons());
+        assertFalse(measurements.counts().containsKey("ignored"));
+    }
+}
