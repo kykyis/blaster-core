@@ -81,13 +81,13 @@ class BootstrapTest {
     void exposesTheSameClientDuringRunAndScenarioHooks() throws Exception {
         var provider = new Fake();
         var clients = new java.util.ArrayList<String>();
-        var hooks = new io.blaster.core.Lifecycle<io.blaster.core.ScopeContext, io.blaster.core.ScopeResult>(
+        var hooks = new io.blaster.core.lifecycle.Lifecycle<io.blaster.core.lifecycle.ScopeContext, io.blaster.core.lifecycle.ScopeResult>(
                 context -> clients.add(context.client("orders", String.class)),
                 (context, result) -> clients.add(context.client("orders", String.class)));
         var scenario = new ScenarioPlan("demo", user -> action("record", context -> {
             clients.add(context.client("orders", String.class));
             return true;
-        }), hooks, io.blaster.core.Lifecycle.none());
+        }), hooks, io.blaster.core.lifecycle.Lifecycle.none());
         var plan = new RunPlan(List.of(scenario), new RunSettings("demo", 1), hooks);
         var handle = bootstrap(provider).start(plan, List.of(spec("orders", 1)));
         assertEquals(1, handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS).actionCounts().succeeded());

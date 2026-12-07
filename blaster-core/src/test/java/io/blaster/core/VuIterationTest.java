@@ -10,6 +10,7 @@ import io.blaster.api.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.VuResult;

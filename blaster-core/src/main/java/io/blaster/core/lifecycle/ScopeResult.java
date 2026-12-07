@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.lifecycle;
 
 import io.blaster.api.Failure;
 

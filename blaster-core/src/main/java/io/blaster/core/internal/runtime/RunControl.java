@@ -15,7 +15,7 @@ import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.RunOutcome;
-import io.blaster.core.ScopeResult;
+import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.result.VuResult;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;

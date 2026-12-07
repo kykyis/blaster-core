@@ -4,9 +4,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
-import io.blaster.core.Lifecycle;
-import io.blaster.core.ScopeContext;
-import io.blaster.core.ScopeResult;
+import io.blaster.core.lifecycle.Lifecycle;
+import io.blaster.core.lifecycle.ScopeContext;
+import io.blaster.core.lifecycle.ScopeResult;
 
 public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
                       Lifecycle<ScopeContext, ScopeResult> lifecycle) {

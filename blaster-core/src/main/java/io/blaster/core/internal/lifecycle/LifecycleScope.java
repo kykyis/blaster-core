@@ -1,6 +1,9 @@
-package io.blaster.core;
+package io.blaster.core.internal.lifecycle;
 
 import java.util.function.Consumer;
+
+import io.blaster.core.lifecycle.Lifecycle;
+import io.blaster.core.lifecycle.ResourceScope;
 
 import static io.blaster.api.Failure.Phase.TEARDOWN;
 
@@ -39,6 +42,6 @@ public final class LifecycleScope<C, R> {
                 failures.captureInterrupt();
             }
         }
-        resources.close(failures, onFatal);
+        resources.drain(resource -> failures.closeResource(resource, onFatal));
     }
 }

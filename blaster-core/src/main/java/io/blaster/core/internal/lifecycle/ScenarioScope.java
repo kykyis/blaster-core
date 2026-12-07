@@ -1,9 +1,12 @@
-package io.blaster.core;
+package io.blaster.core.internal.lifecycle;
 
 import java.util.UUID;
 import java.util.function.Consumer;
 
 import io.blaster.api.NamedClients;
+import io.blaster.core.lifecycle.ResourceScope;
+import io.blaster.core.lifecycle.ScopeContext;
+import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.plan.ScenarioPlan;
 
 public final class ScenarioScope {

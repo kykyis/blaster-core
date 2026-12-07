@@ -7,8 +7,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.blaster.api.UserContext;
-import io.blaster.core.Lifecycle;
-import io.blaster.core.ResourceScope;
+import io.blaster.core.lifecycle.Lifecycle;
+import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.runtime.VuAdmission;

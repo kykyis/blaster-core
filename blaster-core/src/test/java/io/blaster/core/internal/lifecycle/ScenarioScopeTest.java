@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.lifecycle;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -6,10 +6,13 @@ import java.util.List;
 import java.util.UUID;
 
 import io.blaster.api.UserContext;
+import io.blaster.core.VuWork;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.lifecycle.Lifecycle;
+import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.VuResult;
 import org.junit.jupiter.api.Test;

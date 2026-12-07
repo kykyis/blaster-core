@@ -1,6 +1,6 @@
 package io.blaster.core.run;
 
-import io.blaster.core.Lifecycle;
+import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.IterationPolicy;

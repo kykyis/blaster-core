@@ -1,9 +1,9 @@
 package io.blaster.core.run;
 
-import io.blaster.core.Lifecycle;
-import io.blaster.core.ResourceScope;
-import io.blaster.core.ScopeContext;
-import io.blaster.core.ScopeResult;
+import io.blaster.core.lifecycle.Lifecycle;
+import io.blaster.core.lifecycle.ResourceScope;
+import io.blaster.core.lifecycle.ScopeContext;
+import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.time.ManualDeadlineTimer;

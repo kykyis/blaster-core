@@ -1,10 +1,11 @@
-package io.blaster.core;
+package io.blaster.core.lifecycle;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 import io.blaster.api.Failure;
+import io.blaster.core.internal.lifecycle.CleanupFailures;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Failure.Phase.BODY;
@@ -29,8 +30,8 @@ class ResourceScopeTest {
         });
         var primary = new Failure("BROKEN", BODY, null);
 
-        scope.close(cleanup, error -> fail(error));
-        scope.close(cleanup, error -> fail(error));
+        scope.drain(resource -> cleanup.closeResource(resource, error -> fail(error)));
+        scope.drain(resource -> cleanup.closeResource(resource, error -> fail(error)));
         assertEquals(List.of(2, 1), order);
         assertSame(primary, cleanup.primary(primary));
         assertEquals(List.of(second, first), cleanup.all().stream().map(Failure::cause).toList());

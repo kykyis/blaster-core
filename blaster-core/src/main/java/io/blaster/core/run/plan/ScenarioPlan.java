@@ -4,9 +4,9 @@ import java.util.Objects;
 
 import io.blaster.api.Scenario;
 import io.blaster.api.UserContext;
-import io.blaster.core.Lifecycle;
-import io.blaster.core.ScopeContext;
-import io.blaster.core.ScopeResult;
+import io.blaster.core.lifecycle.Lifecycle;
+import io.blaster.core.lifecycle.ScopeContext;
+import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.result.VuResult;
 
 public record ScenarioPlan(String id, Scenario scenario, Lifecycle<ScopeContext, ScopeResult> lifecycle,

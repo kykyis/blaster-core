@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.lifecycle;
 
 import java.util.Objects;
 

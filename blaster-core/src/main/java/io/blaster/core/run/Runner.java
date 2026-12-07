@@ -12,12 +12,12 @@ import java.util.function.Function;
 
 import io.blaster.api.Failure;
 import io.blaster.api.NamedClients;
-import io.blaster.core.CleanupFailures;
-import io.blaster.core.LifecycleScope;
-import io.blaster.core.ResourceScope;
-import io.blaster.core.ScenarioScope;
-import io.blaster.core.ScopeContext;
-import io.blaster.core.ScopeResult;
+import io.blaster.core.internal.lifecycle.CleanupFailures;
+import io.blaster.core.internal.lifecycle.LifecycleScope;
+import io.blaster.core.lifecycle.ResourceScope;
+import io.blaster.core.internal.lifecycle.ScenarioScope;
+import io.blaster.core.lifecycle.ScopeContext;
+import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.VuWork;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
@@ -74,7 +74,7 @@ public final class Runner {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
         var bindings = new NamedClients(clients);
-        externalResources.transferToRun();
+        var ownership = externalResources.transferToRun();
         DeadlineTimer openedTimer = null;
         try {
             var runId = UUID.randomUUID();
@@ -85,11 +85,11 @@ public final class Runner {
                     settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings);
             var handle = new RunHandle(control::stop);
             control.attach(handle::publish);
-            coordinators.newThread(() -> coordinate(runId, plan, externalResources, handle, control, timer)).start();
+            coordinators.newThread(() -> coordinate(runId, plan, ownership, handle, control, timer)).start();
             return handle;
         } catch (RuntimeException | Error failure) {
             var cleanup = new CleanupFailures();
-            externalResources.close(cleanup, error -> {});
+            ownership.drain(resource -> cleanup.closeResource(resource, error -> {}));
             for (var item : cleanup.all()) {
                 if (item.cause() != failure) {
                     failure.addSuppressed(item.cause());
@@ -111,7 +111,7 @@ public final class Runner {
         }
     }
 
-    private void coordinate(UUID runId, RunPlan plan, ResourceScope externalResources, RunHandle handle,
+    private void coordinate(UUID runId, RunPlan plan, ResourceScope.Ownership ownership, RunHandle handle,
                             RunControl control, DeadlineTimer timer) {
         var resources = new ResourceScope();
         var scope = new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()), plan.lifecycle(), resources);
@@ -157,7 +157,7 @@ public final class Runner {
                 scenario.close(scenarioResult, cleanup, onFatal);
             }
             scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
-            externalResources.close(cleanup, onFatal);
+            ownership.drain(resource -> cleanup.closeResource(resource, onFatal));
         }
         var failures = control.finish(cleanup.all());
         timer.close();
