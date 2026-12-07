@@ -149,7 +149,10 @@ A client defaults to 64 distinct origins, four connections per origin, and 64 qu
 limits in `NettyHttpSettings` for the expected hosts and concurrency of the scenario. An origin is the scheme, host,
 and effective port. Connection limits include in-progress opens, active exchanges, and idle keep-alive sockets.
 The origin cap bounds the total number of connections per client by the product of the origin and connection limits.
-Pools remain available for reuse until the client closes.
+Pools remain available for reuse until the client closes. A workload that rotates hosts counts every origin seen
+since the client opened, even after its connections close. Empty pools would be the first eviction candidates for
+such a workload. Eviction would need to coordinate with the pool event loop so a newly queued or in-flight exchange
+can keep its pool when another thread starts an exchange for the same origin.
 
 A new origin beyond the cap yields `ORIGIN_LIMIT_REACHED`. A full per-origin queue yields `POOL_QUEUE_FULL`.
 Queue time counts toward the exchange deadline, so an exchange can also fail with `TIMEOUT` in phase `ACQUIRE`.
