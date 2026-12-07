@@ -1,7 +1,7 @@
 package io.blaster.core.internal.runtime;
 
-import io.blaster.core.IterationResult;
-import io.blaster.core.ResultCounts;
+import io.blaster.core.run.result.IterationResult;
+import io.blaster.core.run.result.ResultCounts;
 
 public final class ResultCounter {
     private long succeeded;

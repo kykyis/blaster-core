@@ -1,6 +1,6 @@
 package io.blaster.core.internal.runtime;
 
-import io.blaster.core.VuResult;
+import io.blaster.core.run.result.VuResult;
 
 import java.time.Duration;
 import java.util.List;

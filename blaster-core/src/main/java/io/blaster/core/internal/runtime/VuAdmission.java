@@ -9,7 +9,7 @@ import java.util.function.Function;
 import java.util.function.BiFunction;
 
 import io.blaster.api.UserContext;
-import io.blaster.core.VuResult;
+import io.blaster.core.run.result.VuResult;
 import io.blaster.core.internal.time.NanoClock;
 
 public final class VuAdmission {

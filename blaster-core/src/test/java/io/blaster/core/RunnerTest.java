@@ -12,6 +12,8 @@ import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.RunOutcome;
+import io.blaster.core.run.result.VuResult;
 
 import org.junit.jupiter.api.Test;
 

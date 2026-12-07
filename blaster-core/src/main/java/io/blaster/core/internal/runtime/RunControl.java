@@ -11,12 +11,12 @@ import java.util.function.UnaryOperator;
 
 import io.blaster.api.Failure;
 import io.blaster.api.NamedClients;
-import io.blaster.core.ActionResult;
+import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.plan.HistorySettings;
-import io.blaster.core.IterationResult;
-import io.blaster.core.RunOutcome;
+import io.blaster.core.run.result.IterationResult;
+import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.ScopeResult;
-import io.blaster.core.VuResult;
+import io.blaster.core.run.result.VuResult;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 

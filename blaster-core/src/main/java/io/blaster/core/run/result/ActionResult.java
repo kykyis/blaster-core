@@ -1,14 +1,14 @@
-package io.blaster.core;
+package io.blaster.core.run.result;
 
 import io.blaster.api.ActionOutcome;
 import io.blaster.api.Failure;
 
 public record ActionResult<T>(String name, ActionOutcome<T> outcome, long durationNanos, boolean cancelled,
                               String scenarioId) {
-    ActionResult<T> inScenario(String scenarioId) {
+    public ActionResult<T> inScenario(String scenarioId) {
         return new ActionResult<>(name, outcome, durationNanos, cancelled, scenarioId);
     }
-    ActionResult<T> summary() {
+    public ActionResult<T> summary() {
         var failure = outcome.failure();
         ActionOutcome<T> reduced = failure == null ? ActionOutcome.successWithoutValue()
                 : ActionOutcome.failed(ActionResult.summarize(failure));

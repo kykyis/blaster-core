@@ -10,6 +10,7 @@ import io.blaster.api.Failure;
 import io.blaster.api.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

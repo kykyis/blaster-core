@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run.result;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;

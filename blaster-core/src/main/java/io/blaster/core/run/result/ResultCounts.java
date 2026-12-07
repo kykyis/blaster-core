@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run.result;
 
 import io.blaster.core.internal.runtime.ResultCounter;
 

@@ -83,10 +83,10 @@ class HttpFallbackTest {
 
     private static List<io.blaster.api.ActionOutcome<?>> run(Action<?> step) throws Exception {
         return outcome(new ScenarioPlan("orders", user -> step)).actions().stream()
-                .<io.blaster.api.ActionOutcome<?>>map(io.blaster.core.ActionResult::outcome).toList();
+                .<io.blaster.api.ActionOutcome<?>>map(io.blaster.core.run.result.ActionResult::outcome).toList();
     }
 
-    private static io.blaster.core.RunOutcome outcome(ScenarioPlan scenario) throws Exception {
+    private static io.blaster.core.run.result.RunOutcome outcome(ScenarioPlan scenario) throws Exception {
         var settings = new RunSettings("orders", 1).withHistory(HistorySettings.debug(4, 1));
         return new Runner().start(new RunPlan(List.of(scenario), settings))
                 .outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);

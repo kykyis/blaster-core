@@ -13,6 +13,8 @@ import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.IterationPolicy;
+import io.blaster.core.run.result.IterationResult;
+import io.blaster.core.run.result.VuResult;
 
 import static io.blaster.api.Failure.Phase.SETUP;
 
@@ -107,7 +109,11 @@ final class VuWork {
                 }
             }
         }
-        return result.afterCleanup(cleanup);
+        var cleanupFailures = cleanup.all();
+        var status = result.status() == VuResult.Status.COMPLETED && !cleanupFailures.isEmpty()
+                ? VuResult.Status.FAILED : result.status();
+        return new VuResult(status, cleanup.primary(result.failure()), result.iterations(), cleanupFailures,
+                result.detail(), result.iterationCounts());
     }
 
     private VuResult executeIterations(List<IterationResult> iterations, ResultCounter counts) {

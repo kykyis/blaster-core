@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.RunOutcome;
 
 import org.junit.jupiter.api.Test;
 

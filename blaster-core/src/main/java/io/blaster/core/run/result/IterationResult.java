@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run.result;
 
 import io.blaster.api.Failure;
 
@@ -7,11 +7,11 @@ public record IterationResult(Status status, Failure failure, boolean buildFaile
         SUCCESS, FAILED, CANCELLED
     }
 
-    IterationResult numbered(long number) {
+    public IterationResult numbered(long number) {
         return new IterationResult(status, failure, buildFailed, number);
     }
 
-    IterationResult summary() {
+    public IterationResult summary() {
         return failure == null ? this : new IterationResult(status, ActionResult.summarize(failure), buildFailed, number);
     }
 

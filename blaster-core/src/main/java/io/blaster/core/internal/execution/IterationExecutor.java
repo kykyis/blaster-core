@@ -9,8 +9,8 @@ import io.blaster.api.Failure;
 import io.blaster.api.Iteration;
 import io.blaster.api.Scenario;
 import io.blaster.api.UserContext;
-import io.blaster.core.IterationResult.Status;
-import io.blaster.core.IterationResult;
+import io.blaster.core.run.result.IterationResult.Status;
+import io.blaster.core.run.result.IterationResult;
 
 import static io.blaster.api.Failure.Phase.BUILD_ITERATION;
 import static io.blaster.api.Failure.Phase.BUILD_NEXT_ACTION;

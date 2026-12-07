@@ -7,7 +7,7 @@ import io.blaster.api.UserContext;
 import io.blaster.core.Lifecycle;
 import io.blaster.core.ScopeContext;
 import io.blaster.core.ScopeResult;
-import io.blaster.core.VuResult;
+import io.blaster.core.run.result.VuResult;
 
 public record ScenarioPlan(String id, Scenario scenario, Lifecycle<ScopeContext, ScopeResult> lifecycle,
                            Lifecycle<UserContext, VuResult> users) {

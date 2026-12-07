@@ -14,6 +14,7 @@ import io.blaster.api.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;

@@ -12,7 +12,7 @@ import io.blaster.api.Failure.CheckDiagnostic;
 import io.blaster.api.Failure;
 import io.blaster.api.FailureDraft;
 import io.blaster.api.UserContext;
-import io.blaster.core.ActionResult;
+import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 
