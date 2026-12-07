@@ -3,8 +3,9 @@ package io.blaster.http.netty.internal.transport;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import io.blaster.http.request.HttpRequestSpec;
+import io.blaster.http.netty.Loopback;
 import io.blaster.http.netty.NettyHttpTransport;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import org.junit.jupiter.api.Test;

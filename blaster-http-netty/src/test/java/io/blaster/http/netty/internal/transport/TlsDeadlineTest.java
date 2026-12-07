@@ -5,9 +5,10 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import io.blaster.http.request.HttpRequestSpec;
+import io.blaster.http.netty.Loopback;
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.netty.NettyHttpTransport;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;

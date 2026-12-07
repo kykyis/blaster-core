@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.wire;
 
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletionException;

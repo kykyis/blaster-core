@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.wire;
 
 import io.blaster.http.request.HttpRequestSpec;
 import io.netty.buffer.Unpooled;
@@ -9,11 +9,11 @@ import io.netty.handler.codec.http.HttpHeaderValues;
 import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpVersion;
 
-final class RequestWriter {
+public final class RequestWriter {
     private RequestWriter() {
     }
 
-    static FullHttpRequest encode(HttpRequestSpec request) {
+    public static FullHttpRequest encode(HttpRequestSpec request) {
         byte[] body = request.bodyBytes();
         var outgoing = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.valueOf(request.method().name()),
                 request.requestTarget(), Unpooled.wrappedBuffer(body));

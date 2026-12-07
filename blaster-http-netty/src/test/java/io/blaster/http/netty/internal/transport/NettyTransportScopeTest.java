@@ -7,8 +7,9 @@ import java.util.concurrent.TimeUnit;
 
 import io.blaster.api.UserContext;
 import io.blaster.http.client.HttpClientSettings;
-import io.blaster.http.request.HttpRequestSpec;
+import io.blaster.http.netty.Loopback;
 import io.blaster.http.netty.NettyHttpSettings;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;

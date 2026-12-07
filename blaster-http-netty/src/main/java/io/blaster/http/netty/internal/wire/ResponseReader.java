@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.wire;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
 
 import io.blaster.http.response.RawResponse;
 import io.blaster.http.netty.NettyHttpSettings;
@@ -30,7 +31,7 @@ import static io.blaster.http.transport.TransportFailure.Reason.RESPONSE_INCOMPL
 import static io.blaster.http.transport.TransportFailure.Reason.RESPONSE_TOO_LARGE;
 import static io.blaster.http.transport.TransportFailure.Reason.UNSUPPORTED_PROTOCOL_SWITCH;
 
-final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
+public final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
     private final int bodyLimit;
     final CompletableFuture<RawResponse> result = new CompletableFuture<>();
     private final ResponseBytes body = new ResponseBytes();
@@ -47,7 +48,7 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
         this(new NettyHttpSettings().maxResponseBodyBytes());
     }
 
-    ResponseReader(int bodyLimit) {
+    public ResponseReader(int bodyLimit) {
         this.bodyLimit = bodyLimit;
     }
 
@@ -57,7 +58,7 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
         }
     }
 
-    static HttpClientCodec codec() {
+    public static HttpClientCodec codec() {
         var config = new HttpDecoderConfig().setMaxInitialLineLength(4096)
                 .setMaxHeaderSize(8192).setMaxChunkSize(8192).setValidateHeaders(true);
         return new HttpClientCodec(config, false, false);
@@ -152,7 +153,11 @@ final class ResponseReader extends SimpleChannelInboundHandler<HttpObject> {
         }
     }
 
-    boolean keepAlive() {
+    public void whenComplete(BiConsumer<? super RawResponse, ? super Throwable> callback) {
+        result.whenComplete(callback);
+    }
+
+    public boolean keepAlive() {
         return keepAlive;
     }
 

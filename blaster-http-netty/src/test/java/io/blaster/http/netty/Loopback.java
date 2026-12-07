@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty;
 
 import java.io.EOFException;
 import java.io.IOException;
@@ -11,15 +11,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-final class Loopback {
+public final class Loopback {
     private Loopback() {
     }
 
-    static ServerSocket listen() throws IOException {
+    public static ServerSocket listen() throws IOException {
         return new ServerSocket(0, 32, InetAddress.getLoopbackAddress());
     }
 
-    static URI uri(ServerSocket server, String path) {
+    public static URI uri(ServerSocket server, String path) {
         String host = server.getInetAddress().getHostAddress();
         if (host.contains(":")) {
             host = "[" + host + "]";
@@ -27,12 +27,12 @@ final class Loopback {
         return URI.create("http://" + host + ":" + server.getLocalPort() + path);
     }
 
-    static void send(Socket socket, String wire) throws IOException {
+    public static void send(Socket socket, String wire) throws IOException {
         socket.getOutputStream().write(wire.getBytes(StandardCharsets.ISO_8859_1));
         socket.getOutputStream().flush();
     }
 
-    static List<String> request(Socket socket) throws IOException {
+    public static List<String> request(Socket socket) throws IOException {
         InputStream input = socket.getInputStream();
         var lines = new ArrayList<String>();
         while (true) {

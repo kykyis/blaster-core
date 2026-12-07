@@ -4,13 +4,14 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.client.HttpClient;
-import io.blaster.http.response.Response;
+import io.blaster.http.netty.Loopback;
 import io.blaster.http.netty.NettyHttpTransport;
+import io.blaster.http.response.Response;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

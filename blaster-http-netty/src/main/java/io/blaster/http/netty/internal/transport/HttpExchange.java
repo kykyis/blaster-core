@@ -9,8 +9,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.concurrent.Executor;
 
-import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.netty.NettyHttpSettings;
+import io.blaster.http.netty.internal.wire.ReadFailure;
+import io.blaster.http.netty.internal.wire.RequestWriter;
+import io.blaster.http.netty.internal.wire.ResponseReader;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
@@ -265,7 +268,7 @@ final class HttpExchange {
             }
         }));
 
-        activeReader.result.whenComplete((response, error) -> onLoop(() -> {
+        activeReader.whenComplete((response, error) -> onLoop(() -> {
             if (error == null) {
                 finish(new ExchangeResult.Success(response));
             } else if (error instanceof ReadFailure failure) {

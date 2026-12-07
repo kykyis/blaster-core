@@ -1,12 +1,12 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.wire;
 
 import io.blaster.http.netty.NettyHttpSettings;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.netty.internal.transport.ResponseReaderTest.failure;
-import static io.blaster.http.netty.internal.transport.ResponseReaderTest.input;
+import static io.blaster.http.netty.internal.wire.ResponseReaderTest.failure;
+import static io.blaster.http.netty.internal.wire.ResponseReaderTest.input;
 import static io.blaster.http.transport.TransportFailure.Reason.*;
 import static org.junit.jupiter.api.Assertions.*;
 

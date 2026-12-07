@@ -1,8 +1,8 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.wire;
 
 import io.blaster.http.transport.TransportFailure;
 
-final class ReadFailure extends RuntimeException {
+public final class ReadFailure extends RuntimeException {
     private final TransportFailure.Reason reason;
     private final TransportFailure.BodyLimit bodyLimit;
 
@@ -16,11 +16,11 @@ final class ReadFailure extends RuntimeException {
         this.bodyLimit = bodyLimit;
     }
 
-    TransportFailure.Reason reason() {
+    public TransportFailure.Reason reason() {
         return reason;
     }
 
-    TransportFailure.BodyLimit bodyLimit() {
+    public TransportFailure.BodyLimit bodyLimit() {
         return bodyLimit;
     }
 }

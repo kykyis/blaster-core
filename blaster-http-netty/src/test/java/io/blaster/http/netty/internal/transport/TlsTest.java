@@ -18,9 +18,10 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
 import javax.net.ssl.SSLSocket;
 
-import io.blaster.http.request.HttpRequestSpec;
+import io.blaster.http.netty.Loopback;
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.netty.TlsTrustStore;
+import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
