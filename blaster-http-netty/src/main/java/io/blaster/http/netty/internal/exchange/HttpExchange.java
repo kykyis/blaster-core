@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.exchange;
 
 import java.net.InetSocketAddress;
 import java.util.concurrent.CompletableFuture;
@@ -325,7 +325,7 @@ public final class HttpExchange {
         }
     }
 
-    boolean isPublished() {
+    public boolean isPublished() {
         return result.isDone() && handle.result().toCompletableFuture().isDone();
     }
 

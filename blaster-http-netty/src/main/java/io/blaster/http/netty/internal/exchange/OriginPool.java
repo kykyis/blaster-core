@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.exchange;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.function.LongSupplier;
 import java.util.concurrent.CompletableFuture;
 
+import io.blaster.http.netty.internal.transport.CloseFailures;
 import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.TransportFailure.Reason;
 import io.netty.channel.Channel;

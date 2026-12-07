@@ -8,6 +8,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.locks.LockSupport;
 
+import io.blaster.http.netty.internal.exchange.HttpExchange;
+
 public final class CloseFailures {
     private RuntimeException failure;
 

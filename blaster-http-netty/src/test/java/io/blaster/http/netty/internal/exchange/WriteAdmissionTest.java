@@ -1,4 +1,4 @@
-package io.blaster.http.netty.internal.transport;
+package io.blaster.http.netty.internal.exchange;
 
 import io.blaster.http.netty.internal.connection.NioResources;
 import io.blaster.http.transport.AttemptCounter;
