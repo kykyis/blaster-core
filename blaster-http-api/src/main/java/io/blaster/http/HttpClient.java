@@ -133,6 +133,32 @@ public final class HttpClient {
             return action(raw -> raw.as(type));
         }
 
+        public Extract extract() {
+            return new Extract();
+        }
+
+        public final class Extract {
+            public <T> Extraction<T> jsonPointer(String expression, Class<T> type) {
+                return new Extraction<>(JsonPointer.jsonPointer(expression).extract(type));
+            }
+        }
+
+        public final class Extraction<T> {
+            private final JsonExtraction<T> extraction;
+
+            private Extraction(JsonExtraction<T> extraction) {
+                this.extraction = extraction;
+            }
+
+            public Extraction<T> orElse(T value) {
+                return new Extraction<>(extraction.orElse(value));
+            }
+
+            public Action<T> action() {
+                return SentRequest.this.action(extraction::read);
+            }
+        }
+
         private <T> Action<T> action(Function<RawResponse, T> read) {
             return Action.protocolAction(actionName, user -> exchange(request, user, checks, read));
         }
@@ -206,7 +232,7 @@ public final class HttpClient {
                 case DECODE_TEXT -> Failure.Phase.DECODE_TEXT;
                 case DECODE_JSON -> Failure.Phase.DECODE_JSON;
                 case MAP_DTO -> Failure.Phase.MAP_DTO;
-                case EXTRACT -> throw new IllegalStateException("Unexpected extraction failure", failure);
+                case EXTRACT -> Failure.Phase.EXTRACT;
             };
             return ActionOutcome.failed(new Failure(failure.reason().name(), phase, failure).withDetail(raw));
         }
