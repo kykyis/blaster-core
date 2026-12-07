@@ -1,6 +1,7 @@
 package io.blaster.core;
 
 import io.blaster.api.ActionOutcome;
+import io.blaster.api.Failure;
 
 public record ActionResult<T>(String name, ActionOutcome<T> outcome, long durationNanos, boolean cancelled,
                               String scenarioId) {
@@ -10,7 +11,13 @@ public record ActionResult<T>(String name, ActionOutcome<T> outcome, long durati
     ActionResult<T> summary() {
         var failure = outcome.failure();
         ActionOutcome<T> reduced = failure == null ? ActionOutcome.successWithoutValue()
-                : ActionOutcome.failed(HistorySettings.summarize(failure));
+                : ActionOutcome.failed(ActionResult.summarize(failure));
         return new ActionResult<>(name, reduced, durationNanos, cancelled, scenarioId);
+    }
+
+    static Failure summarize(Failure failure) {
+        var check = failure.check();
+        var summary = new Failure(failure.reason(), failure.phase(), null);
+        return check == null ? summary : summary.withCheck(new Failure.CheckDiagnostic(check.name(), null));
     }
 }

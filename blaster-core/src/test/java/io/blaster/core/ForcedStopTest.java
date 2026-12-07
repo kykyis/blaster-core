@@ -2,6 +2,10 @@ package io.blaster.core;
 
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.plan.IterationPolicy;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
+import io.blaster.core.run.plan.ScenarioPlan;
 
 import java.time.Duration;
 import java.util.List;

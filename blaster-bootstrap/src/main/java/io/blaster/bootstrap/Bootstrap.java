@@ -7,7 +7,7 @@ import java.util.Objects;
 
 import io.blaster.core.ResourceScope;
 import io.blaster.core.RunHandle;
-import io.blaster.core.RunPlan;
+import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.Runner;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;

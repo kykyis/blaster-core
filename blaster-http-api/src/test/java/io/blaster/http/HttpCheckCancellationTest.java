@@ -7,10 +7,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.api.CheckResult;
 import io.blaster.api.Failure;
-import io.blaster.core.RunPlan;
-import io.blaster.core.RunSettings;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.Runner;
-import io.blaster.core.ScenarioPlan;
+import io.blaster.core.run.plan.ScenarioPlan;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.http.HttpRepresentationTest.withResponse;
@@ -56,7 +56,7 @@ class HttpCheckCancellationTest {
             return CheckResult.pass();
         });
         var step = request.asJson((failure, draft) -> callbacks.incrementAndGet());
-        var settings = new RunSettings("cancel", 1, 1, io.blaster.core.IterationPolicy.ONCE, Duration.ofSeconds(1));
+        var settings = new RunSettings("cancel", 1, 1, io.blaster.core.run.plan.IterationPolicy.ONCE, Duration.ofSeconds(1));
         var result = new Runner().start(new RunPlan(List.of(new ScenarioPlan("cancel", user -> step)), settings))
                 .outcome().toCompletableFuture().get(8, TimeUnit.SECONDS);
 

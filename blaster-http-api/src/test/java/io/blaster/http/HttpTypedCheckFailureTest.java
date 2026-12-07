@@ -5,10 +5,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.blaster.api.CheckResult;
-import io.blaster.core.RunPlan;
-import io.blaster.core.RunSettings;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.Runner;
-import io.blaster.core.ScenarioPlan;
+import io.blaster.core.run.plan.ScenarioPlan;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.http.HttpRepresentationTest.withResponse;

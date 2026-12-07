@@ -15,6 +15,7 @@ import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.plan.IterationPolicy;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;

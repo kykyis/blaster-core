@@ -5,6 +5,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
+import io.blaster.core.run.plan.ScenarioPlan;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

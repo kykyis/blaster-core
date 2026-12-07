@@ -12,7 +12,7 @@ import java.util.function.UnaryOperator;
 import io.blaster.api.Failure;
 import io.blaster.api.NamedClients;
 import io.blaster.core.ActionResult;
-import io.blaster.core.HistorySettings;
+import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.IterationResult;
 import io.blaster.core.RunOutcome;
 import io.blaster.core.ScopeResult;

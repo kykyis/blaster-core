@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run.plan;
 
 import io.blaster.core.internal.time.NanoClock;
 
@@ -14,10 +14,5 @@ public record IterationPolicy(long maxIterations, Duration window) {
         if (window != null) {
             NanoClock.toNanos(window);
         }
-    }
-
-    boolean admits(long started, NanoClock clock, long windowStart) {
-        return started < maxIterations
-                && (window == null || NanoClock.elapsed(windowStart, clock.now()) < window.toNanos());
     }
 }

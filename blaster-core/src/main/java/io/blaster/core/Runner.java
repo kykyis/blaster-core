@@ -20,6 +20,7 @@ import io.blaster.core.internal.runtime.VuAdmission;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.plan.RunPlan;
 
 import static io.blaster.api.Failure.Phase.BODY;
 import static io.blaster.api.Failure.Phase.SETUP;

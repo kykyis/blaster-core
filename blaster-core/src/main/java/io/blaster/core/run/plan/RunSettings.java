@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run.plan;
 
 import io.blaster.core.internal.time.NanoClock;
 

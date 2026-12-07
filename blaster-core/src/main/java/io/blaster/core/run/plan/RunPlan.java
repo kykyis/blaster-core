@@ -1,8 +1,12 @@
-package io.blaster.core;
+package io.blaster.core.run.plan;
 
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+
+import io.blaster.core.Lifecycle;
+import io.blaster.core.ScopeContext;
+import io.blaster.core.ScopeResult;
 
 public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
                       Lifecycle<ScopeContext, ScopeResult> lifecycle) {
@@ -25,7 +29,7 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
         this(scenarios, settings, Lifecycle.none());
     }
 
-    ScenarioPlan selectedScenario() {
+    public ScenarioPlan selectedScenario() {
         return scenarios.stream().filter(scenario -> scenario.id().equals(settings.scenarioId()))
                 .findFirst().orElseThrow();
     }

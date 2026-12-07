@@ -4,10 +4,10 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.blaster.core.RunPlan;
-import io.blaster.core.RunSettings;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.Runner;
-import io.blaster.core.ScenarioPlan;
+import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.HttpClient;
 import io.blaster.http.Response;
 import io.blaster.http.netty.NettyHttpTransport;
@@ -29,7 +29,7 @@ class HttpActionTest {
             var action = client.get(Loopback.uri(server, "/redirect")).send().asText();
             assertEquals(0, calls.get());
             var scenario = new ScenarioPlan("http", user -> action);
-            var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("http", 1).withHistory(io.blaster.core.HistorySettings.debug(1, 0))));
+            var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("http", 1).withHistory(io.blaster.core.run.plan.HistorySettings.debug(1, 0))));
 
             try (var socket = server.accept()) {
                 socket.setSoTimeout(5000);

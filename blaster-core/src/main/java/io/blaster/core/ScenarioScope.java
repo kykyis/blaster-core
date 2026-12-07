@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 import io.blaster.api.NamedClients;
+import io.blaster.core.run.plan.ScenarioPlan;
 
 final class ScenarioScope {
     private final ScenarioPlan plan;

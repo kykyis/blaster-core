@@ -12,6 +12,7 @@ import io.blaster.core.internal.runtime.ResultCounter;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.plan.IterationPolicy;
 
 import static io.blaster.api.Failure.Phase.SETUP;
 
@@ -112,7 +113,8 @@ final class VuWork {
     private VuResult executeIterations(List<IterationResult> iterations, ResultCounter counts) {
         var history = run.history();
         while (run.admit(() -> control.currentCancellation() == null
-                && policy.admits(counts.total(), clock, windowStart))) {
+                && counts.total() < policy.maxIterations()
+                && (policy.window() == null || NanoClock.elapsed(windowStart, clock.now()) < policy.window().toNanos()))) {
             var iteration = executor.execute(scenario, user).numbered(counts.total() + 1);
             counts.record(iteration);
             run.recordIteration(iteration);

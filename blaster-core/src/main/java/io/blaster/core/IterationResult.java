@@ -12,7 +12,7 @@ public record IterationResult(Status status, Failure failure, boolean buildFaile
     }
 
     IterationResult summary() {
-        return failure == null ? this : new IterationResult(status, HistorySettings.summarize(failure), buildFailed, number);
+        return failure == null ? this : new IterationResult(status, ActionResult.summarize(failure), buildFailed, number);
     }
 
     public boolean succeeded() {

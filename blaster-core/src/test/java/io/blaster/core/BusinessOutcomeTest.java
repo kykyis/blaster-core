@@ -3,6 +3,9 @@ package io.blaster.core;
 import java.util.List;
 
 import io.blaster.api.CheckResult;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
+import io.blaster.core.run.plan.ScenarioPlan;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;

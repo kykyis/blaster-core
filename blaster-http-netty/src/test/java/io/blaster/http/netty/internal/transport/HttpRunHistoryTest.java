@@ -3,11 +3,11 @@ package io.blaster.http.netty.internal.transport;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import io.blaster.core.IterationPolicy;
-import io.blaster.core.RunPlan;
-import io.blaster.core.RunSettings;
+import io.blaster.core.run.plan.IterationPolicy;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.Runner;
-import io.blaster.core.ScenarioPlan;
+import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.HttpClient;
 import io.blaster.http.netty.NettyHttpTransport;
 import org.junit.jupiter.api.Test;

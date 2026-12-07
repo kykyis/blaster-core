@@ -32,10 +32,10 @@ Save this example as `RunnerExample.java` in the repository root. It runs one it
 import java.util.List;
 
 import io.blaster.api.CheckResult;
-import io.blaster.core.RunPlan;
-import io.blaster.core.RunSettings;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.Runner;
-import io.blaster.core.ScenarioPlan;
+import io.blaster.core.run.plan.ScenarioPlan;
 
 import static io.blaster.api.Action.action;
 import static io.blaster.api.Chain.chain;
