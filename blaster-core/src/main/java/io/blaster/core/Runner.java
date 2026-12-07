@@ -12,6 +12,8 @@ import java.util.function.Function;
 
 import io.blaster.api.Failure;
 import io.blaster.api.NamedClients;
+import io.blaster.core.internal.execution.ActionExecutor;
+import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.runtime.VuAdmission;

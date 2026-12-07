@@ -9,6 +9,7 @@ import java.util.UUID;
 import io.blaster.api.Check;
 import io.blaster.api.CheckResult;
 import io.blaster.api.UserContext;
+import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 import org.junit.jupiter.api.Test;

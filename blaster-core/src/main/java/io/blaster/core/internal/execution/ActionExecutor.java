@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.execution;
 
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -12,6 +12,7 @@ import io.blaster.api.Failure.CheckDiagnostic;
 import io.blaster.api.Failure;
 import io.blaster.api.FailureDraft;
 import io.blaster.api.UserContext;
+import io.blaster.core.ActionResult;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 
@@ -19,17 +20,17 @@ import static io.blaster.api.Failure.Phase.BODY;
 import static io.blaster.api.Failure.Phase.CHECK;
 import static io.blaster.api.Failure.Phase.ON_FAILURE;
 
-final class ActionExecutor {
+public final class ActionExecutor {
     private final NanoClock clock;
     private final Object lock;
     private final Supplier<String> cancellationReason;
     private final Consumer<ActionResult<?>> results;
 
-    ActionExecutor(NanoClock clock, Supplier<String> cancellationReason, Consumer<ActionResult<?>> results) {
+    public ActionExecutor(NanoClock clock, Supplier<String> cancellationReason, Consumer<ActionResult<?>> results) {
         this(clock, new Object(), cancellationReason, results);
     }
 
-    ActionExecutor(NanoClock clock, VuControl control, Consumer<ActionResult<?>> results) {
+    public ActionExecutor(NanoClock clock, VuControl control, Consumer<ActionResult<?>> results) {
         this(clock, control.lock(), control::currentCancellation, results);
     }
 
@@ -41,7 +42,7 @@ final class ActionExecutor {
         this.results = Objects.requireNonNull(results, "results");
     }
 
-    <T> ActionOutcome<T> execute(Action<T> action, UserContext user) {
+    public <T> ActionOutcome<T> execute(Action<T> action, UserContext user) {
         long start;
         synchronized (lock) {
             Failure cancellation = cancellation(BODY, null, null);
@@ -177,7 +178,7 @@ final class ActionExecutor {
         return null;
     }
 
-    static String exceptionReason(Throwable exception) {
+    public static String exceptionReason(Throwable exception) {
         String name = exception.getClass().getSimpleName();
         return name.isEmpty() ? exception.getClass().getName() : name;
     }
@@ -188,7 +189,7 @@ final class ActionExecutor {
 
     private <T> ActionOutcome<T> record(String name, long duration, Failure cancellation, ActionOutcome<T> outcome) {
         var chosen = cancellation == null ? outcome : ActionOutcome.<T>failed(cancellation);
-        results.accept(new ActionResult<>(name, chosen, duration, cancellation != null));
+        results.accept(new ActionResult<>(name, chosen, duration, cancellation != null, null));
         return chosen;
     }
 

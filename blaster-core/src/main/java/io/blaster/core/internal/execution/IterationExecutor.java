@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.execution;
 
 import java.util.Objects;
 
@@ -9,37 +9,39 @@ import io.blaster.api.Failure;
 import io.blaster.api.Iteration;
 import io.blaster.api.Scenario;
 import io.blaster.api.UserContext;
+import io.blaster.core.IterationResult.Status;
+import io.blaster.core.IterationResult;
 
 import static io.blaster.api.Failure.Phase.BUILD_ITERATION;
 import static io.blaster.api.Failure.Phase.BUILD_NEXT_ACTION;
 
-final class IterationExecutor {
+public final class IterationExecutor {
     private final ActionExecutor actions;
 
-    IterationExecutor(ActionExecutor actions) {
+    public IterationExecutor(ActionExecutor actions) {
         this.actions = actions;
     }
 
-    IterationResult execute(Scenario scenario, UserContext user) {
+    public IterationResult execute(Scenario scenario, UserContext user) {
         Failure cancellation = actions.currentCancellation(BUILD_ITERATION, null);
         if (cancellation != null) {
-            return IterationResult.cancelled(cancellation);
+            return cancelled(cancellation);
         }
         Iteration iteration;
         try {
             iteration = scenario.iteration(user);
         } catch (InterruptedException exception) {
-            return IterationResult.cancelled(actions.interrupted(BUILD_ITERATION, exception));
+            return cancelled(actions.interrupted(BUILD_ITERATION, exception));
         } catch (Exception | AssertionError exception) {
             return buildFailure(BUILD_ITERATION, exception);
         }
 
         cancellation = actions.currentCancellation(BUILD_ITERATION, null);
         if (cancellation != null) {
-            return IterationResult.cancelled(cancellation);
+            return cancelled(cancellation);
         }
         if (iteration == null) {
-            return IterationResult.buildFailure(new Failure("INVALID_ITERATION", BUILD_ITERATION, null));
+            return buildFailure(new Failure("INVALID_ITERATION", BUILD_ITERATION, null));
         }
         return switch (iteration) {
             case Action<?> action -> iterationResult(actions.execute(action, user));
@@ -52,17 +54,17 @@ final class IterationExecutor {
         for (var step : chain.steps()) {
             var cancellation = actions.currentCancellation(BUILD_NEXT_ACTION, null);
             if (cancellation != null) {
-                return IterationResult.cancelled(cancellation);
+                return cancelled(cancellation);
             }
             if (step.requiresInput() && !outcome.hasValue()) {
-                return new IterationResult(new Failure("REQUIRED_INPUT_MISSING", BUILD_NEXT_ACTION, null));
+                return new IterationResult(Status.FAILED, new Failure("REQUIRED_INPUT_MISSING", BUILD_NEXT_ACTION, null), false, 0);
             }
 
             Action<?> action;
             try {
                 action = Objects.requireNonNull(step.build(outcome), "Next action factory returned null");
             } catch (InterruptedException exception) {
-                return IterationResult.cancelled(actions.interrupted(BUILD_NEXT_ACTION, exception));
+                return cancelled(actions.interrupted(BUILD_NEXT_ACTION, exception));
             } catch (Exception | AssertionError exception) {
                 return buildFailure(BUILD_NEXT_ACTION, exception);
             }
@@ -71,23 +73,31 @@ final class IterationExecutor {
                 return iterationResult(outcome);
             }
         }
-        return new IterationResult(null);
+        return new IterationResult(Status.SUCCESS, null, false, 0);
     }
 
     private IterationResult iterationResult(ActionOutcome<?> outcome) {
         var failure = outcome.failure();
         var cancellation = actions.currentCancellation(failure == null ? Failure.Phase.BODY : failure.phase(), failure);
         if (cancellation != null) {
-            return IterationResult.cancelled(failure != null && failure.reason().equals(cancellation.reason())
+            return cancelled(failure != null && failure.reason().equals(cancellation.reason())
                     ? failure : cancellation);
         }
-        return new IterationResult(failure);
+        return new IterationResult(failure == null ? Status.SUCCESS : Status.FAILED, failure, false, 0);
     }
 
     private IterationResult buildFailure(Failure.Phase phase, Throwable exception) {
         var cancellation = actions.currentCancellation(phase, null);
         return cancellation == null
-                ? IterationResult.buildFailure(new Failure(ActionExecutor.exceptionReason(exception), phase, exception))
-                : IterationResult.cancelled(cancellation);
+                ? buildFailure(new Failure(ActionExecutor.exceptionReason(exception), phase, exception))
+                : cancelled(cancellation);
+    }
+
+    private static IterationResult cancelled(Failure failure) {
+        return new IterationResult(Status.CANCELLED, failure, false, 0);
+    }
+
+    private static IterationResult buildFailure(Failure failure) {
+        return new IterationResult(Status.FAILED, failure, true, 0);
     }
 }

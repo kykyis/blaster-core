@@ -4,10 +4,6 @@ import io.blaster.api.ActionOutcome;
 
 public record ActionResult<T>(String name, ActionOutcome<T> outcome, long durationNanos, boolean cancelled,
                               String scenarioId) {
-    ActionResult(String name, ActionOutcome<T> outcome, long durationNanos, boolean cancelled) {
-        this(name, outcome, durationNanos, cancelled, null);
-    }
-
     ActionResult<T> inScenario(String scenarioId) {
         return new ActionResult<>(name, outcome, durationNanos, cancelled, scenarioId);
     }

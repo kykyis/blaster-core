@@ -7,18 +7,6 @@ public record IterationResult(Status status, Failure failure, boolean buildFaile
         SUCCESS, FAILED, CANCELLED
     }
 
-    IterationResult(Failure failure) {
-        this(failure == null ? Status.SUCCESS : Status.FAILED, failure, false, 0);
-    }
-
-    static IterationResult buildFailure(Failure failure) {
-        return new IterationResult(Status.FAILED, failure, true, 0);
-    }
-
-    static IterationResult cancelled(Failure failure) {
-        return new IterationResult(Status.CANCELLED, failure, false, 0);
-    }
-
     IterationResult numbered(long number) {
         return new IterationResult(status, failure, buildFailed, number);
     }

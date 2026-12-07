@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.UUID;
 
 import io.blaster.api.UserContext;
+import io.blaster.core.internal.execution.ActionExecutor;
+import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.time.NanoClock;
 import org.junit.jupiter.api.Test;

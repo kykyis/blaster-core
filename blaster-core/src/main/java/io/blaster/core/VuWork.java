@@ -6,6 +6,8 @@ import java.util.List;
 import io.blaster.api.Failure;
 import io.blaster.api.Scenario;
 import io.blaster.api.UserContext;
+import io.blaster.core.internal.execution.ActionExecutor;
+import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.ResultCounter;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VuControl;

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import io.blaster.api.Failure;
+import io.blaster.core.internal.execution.ActionExecutor;
 
 final class CleanupFailures {
     private boolean interrupted;

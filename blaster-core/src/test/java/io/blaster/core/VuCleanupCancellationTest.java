@@ -8,6 +8,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.blaster.api.UserContext;
+import io.blaster.core.internal.execution.ActionExecutor;
+import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VirtualUser;
 import io.blaster.core.internal.runtime.VuControl;
