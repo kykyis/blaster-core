@@ -34,7 +34,7 @@ class HttpMeasurementsTest {
         executor.execute(context -> ok, user);
         executor.execute(context -> chain(failed).then(skipped), user);
 
-        var rows = measurements.counts();
+        var rows = measurements.freeze().actions();
         assertEquals(List.of("create"), List.copyOf(rows.keySet()));
         var row = rows.get("create");
         assertEquals(2, row.started());
@@ -58,7 +58,7 @@ class HttpMeasurementsTest {
         }).onFailure((failure, draft) -> draft.recover("fallback"));
 
         assertEquals("fallback", executor.execute(action, user).value());
-        var row = measurements.counts().get("create");
+        var row = measurements.freeze().actions().get("create");
         assertEquals(1, row.attempts());
         assertEquals(1, row.completed());
         assertEquals(1, row.successes());
@@ -89,10 +89,10 @@ class HttpMeasurementsTest {
             assertThrows(IllegalStateException.class, () -> call.finish(Status.SUCCESS, null, 2));
         }
         measurements.start("other", "ignored").finish(Status.SUCCESS, null, 0);
-        var row = measurements.counts().get("create");
+        var row = measurements.freeze().actions().get("create");
         assertEquals(3, row.completed());
         assertEquals(3, row.cancelled());
         assertEquals(Map.of("VU_DEADLINE", 1L, "RUN_STOP", 1L, "INTERRUPTED", 1L), row.reasons());
-        assertFalse(measurements.counts().containsKey("ignored"));
+        assertFalse(measurements.freeze().actions().containsKey("ignored"));
     }
 }

@@ -28,7 +28,7 @@ public record RunOutcome(UUID runId, Status status, Window window, Failure failu
                       Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
                       PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts) {
         this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
-                actionCounts, iterationCounts, new HttpMetricsSnapshot(Map.of()));
+                actionCounts, iterationCounts, HttpMetricsSnapshot.empty());
     }
 
     public RunOutcome {

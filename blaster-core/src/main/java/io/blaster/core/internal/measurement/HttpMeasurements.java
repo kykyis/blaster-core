@@ -40,21 +40,16 @@ public final class HttpMeasurements implements ActionObserver {
         }
     }
 
-    public Map<String, HttpActionCounts> counts() {
-        synchronized (lock) {
-            if (frozen != null) {
-                return frozen.actions();
-            }
-            Map<String, HttpActionCounts> counts = new TreeMap<>();
-            rows.forEach((name, row) -> counts.put(name, row.counts()));
-            return Map.copyOf(counts);
-        }
-    }
-
     public HttpMetricsSnapshot freeze() {
         synchronized (lock) {
             if (frozen == null) {
-                frozen = new HttpMetricsSnapshot(counts());
+                Map<String, HttpActionCounts> actions = new TreeMap<>();
+                var total = new Row();
+                rows.forEach((name, row) -> {
+                    actions.put(name, row.counts());
+                    total.add(row);
+                });
+                frozen = new HttpMetricsSnapshot(actions, total.counts());
                 rows.clear();
             }
             return frozen;
@@ -117,6 +112,16 @@ public final class HttpMeasurements implements ActionObserver {
         private long cancelled;
         private final Map<String, Long> reasons = new HashMap<>();
         private final LatencyAccumulator latency = new LatencyAccumulator();
+
+        void add(Row row) {
+            started += row.started;
+            attempts += row.attempts;
+            successes += row.successes;
+            errors += row.errors;
+            cancelled += row.cancelled;
+            row.reasons.forEach((reason, count) -> reasons.merge(reason, count, Long::sum));
+            latency.add(row.latency);
+        }
 
         HttpActionCounts counts() {
             return new HttpActionCounts(started, attempts, successes, errors, cancelled, reasons, latency.snapshot());
