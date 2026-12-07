@@ -11,7 +11,7 @@ import static io.blaster.api.Failure.Phase.RESOURCE_CLOSE;
  * Owns resources registered during one lifecycle. Registration is serialized with
  * handoff and close. A scope passed to a runner accepts registrations until handoff.
  */
-public final class ResourceScope {
+public final class ResourceScope implements AutoCloseable {
     private enum State {
         OPEN, TRANSFERRED, CLOSED
     }
@@ -34,16 +34,46 @@ public final class ResourceScope {
         state = State.TRANSFERRED;
     }
 
-    void close(CleanupFailures failures, Consumer<Error> onFatal) {
-        Deque<AutoCloseable> closing;
-        synchronized (this) {
-            if (state == State.CLOSED) {
-                return;
+    @Override
+    public void close() throws Exception {
+        var failures = new CleanupFailures();
+        close(detach(false), failures, error -> {});
+        var issues = failures.all();
+        if (!issues.isEmpty()) {
+            Throwable first = issues.getFirst().cause();
+            for (var item : issues.subList(1, issues.size())) {
+                if (item.cause() != first) {
+                    first.addSuppressed(item.cause());
+                }
             }
-            state = State.CLOSED;
-            closing = resources;
-            resources = null;
+            if (failures.interrupted()) {
+                Thread.currentThread().interrupt();
+            }
+            if (first instanceof Error error) {
+                throw error;
+            }
+            throw (Exception) first;
         }
+    }
+
+    void close(CleanupFailures failures, Consumer<Error> onFatal) {
+        close(detach(true), failures, onFatal);
+    }
+
+    private synchronized Deque<AutoCloseable> detach(boolean owner) {
+        if (state == State.CLOSED) {
+            return new ArrayDeque<>();
+        }
+        if (state == State.TRANSFERRED && !owner) {
+            throw new IllegalStateException("The run owns this resource scope");
+        }
+        state = State.CLOSED;
+        var closing = resources;
+        resources = null;
+        return closing;
+    }
+
+    private void close(Deque<AutoCloseable> closing, CleanupFailures failures, Consumer<Error> onFatal) {
         while (!closing.isEmpty()) {
             try {
                 closing.pop().close();

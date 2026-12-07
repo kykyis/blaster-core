@@ -17,6 +17,7 @@ final class RunControl {
     private final long graceNanos;
     private final long interruptWaitNanos;
     private final HistorySettings history;
+    private final Map<String, ?> clients;
     private final ResultCounts.Counter actionCounts = new ResultCounts.Counter();
     private final ResultCounts.Counter iterationCounts = new ResultCounts.Counter();
 
@@ -48,13 +49,23 @@ final class RunControl {
 
     RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
                HistorySettings history) {
+        this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, history, Map.of());
+    }
+
+    RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
+               HistorySettings history, Map<String, ?> clients) {
         this.runId = runId;
         this.history = history;
+        this.clients = clients;
         slots = new VuAdmission(this, runId, maxUsers, clock);
         this.clock = clock;
         this.timer = timer;
         this.graceNanos = graceNanos;
         this.interruptWaitNanos = interruptWaitNanos;
+    }
+
+    Map<String, ?> clients() {
+        return clients;
     }
 
     HistorySettings history() {

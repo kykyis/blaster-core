@@ -1,0 +1,98 @@
+package io.blaster.bootstrap;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import io.blaster.core.ResourceScope;
+import io.blaster.core.RunHandle;
+import io.blaster.core.RunPlan;
+import io.blaster.core.Runner;
+import io.blaster.spi.ProtocolProvider;
+import io.blaster.spi.ProviderCatalog;
+import io.blaster.spi.TransportScope;
+
+public final class Bootstrap {
+    private final Runner runner;
+    private final ProviderCatalog catalog;
+
+    public Bootstrap() {
+        this(new Runner(), ProviderCatalog.discover(Thread.currentThread().getContextClassLoader()));
+    }
+
+    public Bootstrap(Runner runner, ProviderCatalog catalog) {
+        this.runner = Objects.requireNonNull(runner, "runner");
+        this.catalog = Objects.requireNonNull(catalog, "catalog");
+    }
+
+    public RunHandle start(RunPlan plan, List<? extends ClientSpec<?, ?>> clients) throws Exception {
+        Objects.requireNonNull(plan, "plan");
+        var validated = validate(List.copyOf(clients));
+        var resources = new ResourceScope();
+        var bindings = new LinkedHashMap<String, Object>();
+        try {
+            var opened = new LinkedHashMap<String, Opened<?, ?>>();
+            for (var selection : validated.values()) {
+                var id = selection.spec().providerId();
+                if (!opened.containsKey(id)) {
+                    opened.put(id, open(selection.provider(), resources));
+                }
+            }
+            for (var selection : validated.values()) {
+                var spec = selection.spec();
+                bindings.put(spec.name(), opened.get(spec.providerId()).open(spec, resources));
+            }
+        } catch (Exception | Error failure) {
+            try {
+                resources.close();
+            } catch (Exception | Error cleanup) {
+                if (cleanup != failure) {
+                    failure.addSuppressed(cleanup);
+                }
+            }
+            throw failure;
+        }
+        return runner.start(plan, resources, bindings);
+    }
+
+    private Map<String, Selection> validate(List<? extends ClientSpec<?, ?>> clients) {
+        var selections = new LinkedHashMap<String, Selection>();
+        for (var spec : clients) {
+            if (selections.containsKey(spec.name())) {
+                throw new IllegalArgumentException("Duplicate client name: " + spec.name());
+            }
+            var provider = catalog.require(spec.providerId());
+            validate(provider, spec);
+            selections.put(spec.name(), new Selection(spec, provider));
+        }
+        return selections;
+    }
+
+    private static <S> void validate(ProtocolProvider<?, S> provider, ClientSpec<?, ?> spec) {
+        Class<?> clientType = Objects.requireNonNull(provider.clientType(), "Provider client type");
+        Class<S> settingsType = Objects.requireNonNull(provider.settingsType(), "Provider settings type");
+        if (!spec.clientType().isAssignableFrom(clientType)) {
+            throw new IllegalArgumentException("Client '" + spec.name() + "' requires type " + spec.clientType().getName()
+                    + ", provider declares " + clientType.getName());
+        }
+        if (!settingsType.isInstance(spec.settings())) {
+            throw new IllegalArgumentException("Client '" + spec.name() + "' requires settings " + settingsType.getName()
+                    + ", got " + spec.settings().getClass().getName());
+        }
+        provider.validate(settingsType.cast(spec.settings()));
+    }
+
+    private static <C, S> Opened<C, S> open(ProtocolProvider<C, S> provider, ResourceScope resources) throws Exception {
+        return new Opened<>(provider, resources.register(provider.openTransport()));
+    }
+
+    private record Selection(ClientSpec<?, ?> spec, ProtocolProvider<?, ?> provider) {}
+
+    private record Opened<C, S>(ProtocolProvider<C, S> provider, TransportScope<C, S> transport) {
+        Object open(ClientSpec<?, ?> spec, ResourceScope resources) throws Exception {
+            var handle = resources.register(transport.openClient(spec.name(), provider.settingsType().cast(spec.settings())));
+            return provider.clientType().cast(handle.client());
+        }
+    }
+}

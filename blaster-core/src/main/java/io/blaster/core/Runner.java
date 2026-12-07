@@ -48,8 +48,13 @@ public final class Runner {
      * Each scope can be transferred once, and registration into it ends at handoff.
      */
     public RunHandle start(RunPlan plan, ResourceScope externalResources) {
+        return start(plan, externalResources, Map.of());
+    }
+
+    public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients) {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
+        var bindings = Map.copyOf(clients);
         externalResources.transferToRun();
         DeadlineTimer openedTimer = null;
         try {
@@ -58,7 +63,7 @@ public final class Runner {
             openedTimer = timer;
             var settings = plan.settings();
             var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
-                    settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history());
+                    settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings);
             var handle = new RunHandle(control::stop);
             control.attach(handle);
             coordinators.newThread(() -> coordinate(runId, plan, externalResources, handle, control, timer)).start();
