@@ -62,6 +62,21 @@ class BootstrapTest {
                 "close transport"), provider.events);
     }
 
+    @Test
+    void preservesTheOpeningFailureAndInterruptWhenRollbackSucceeds() {
+        var provider = new Fake();
+        try {
+            var problem = assertThrows(IOException.class, () -> bootstrap(provider).start(
+                    plan(user -> fail()), List.of(spec("a", 1), spec("interrupted", 2))));
+            assertSame(provider.failure, problem);
+            assertEquals(List.of("open transport", "open a", "open interrupted", "close a", "close transport"),
+                    provider.events);
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     private static ClientSpec<String, Integer> spec(String name, int settings) {
         return new ClientSpec<>(name, "fake", String.class, settings);
     }
@@ -89,6 +104,10 @@ class BootstrapTest {
             return new TransportScope<>() {
                 public ClientHandle<String> openClient(String name, Integer settings) throws IOException {
                     events.add("open " + name);
+                    if (name.equals("interrupted")) {
+                        Thread.currentThread().interrupt();
+                        throw failure;
+                    }
                     if (name.equals("broken")) {
                         events.add("close partial broken");
                         throw failure;

@@ -37,7 +37,15 @@ public final class ResourceScope implements AutoCloseable {
     @Override
     public void close() throws Exception {
         var failures = new CleanupFailures();
-        close(detach(false), failures, error -> {});
+        var closing = detach(false);
+        failures.captureInterrupt();
+        try {
+            close(closing, failures, error -> {});
+        } finally {
+            if (failures.interrupted()) {
+                Thread.currentThread().interrupt();
+            }
+        }
         var issues = failures.all();
         if (!issues.isEmpty()) {
             Throwable first = issues.getFirst().cause();
@@ -45,9 +53,6 @@ public final class ResourceScope implements AutoCloseable {
                 if (item.cause() != first) {
                     first.addSuppressed(item.cause());
                 }
-            }
-            if (failures.interrupted()) {
-                Thread.currentThread().interrupt();
             }
             if (first instanceof Error error) {
                 throw error;
