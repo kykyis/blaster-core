@@ -1,5 +1,6 @@
 package io.blaster.core.internal.measurement;
 
+import java.util.Optional;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,7 +35,7 @@ class HttpMeasurementsTest {
         executor.execute(context -> ok, user);
         executor.execute(context -> chain(failed).then(skipped), user);
 
-        var rows = measurements.freeze().actions();
+        var rows = measurements.freeze(Optional.empty()).actions();
         assertEquals(List.of("create"), List.copyOf(rows.keySet()));
         var row = rows.get("create");
         assertEquals(2, row.started());
@@ -58,7 +59,7 @@ class HttpMeasurementsTest {
         }).onFailure((failure, draft) -> draft.recover("fallback"));
 
         assertEquals("fallback", executor.execute(action, user).value());
-        var row = measurements.freeze().actions().get("create");
+        var row = measurements.freeze(Optional.empty()).actions().get("create");
         assertEquals(1, row.attempts());
         assertEquals(1, row.completed());
         assertEquals(1, row.successes());
@@ -74,7 +75,7 @@ class HttpMeasurementsTest {
         measurements.start("http", "create").finish(Status.ERROR, "TIMEOUT", 60_000_001_000L);
         measurements.start("http", "create").finish(Status.CANCELLED, "RUN_STOP", 60_000_001_000L);
 
-        var row = measurements.freeze().actions().get("create");
+        var row = measurements.freeze(Optional.empty()).actions().get("create");
         assertEquals(3, row.latency().count());
         assertEquals(1, row.latency().overflow());
         assertEquals(row.successes() + row.errors(), row.latency().count() + row.latency().overflow());
@@ -89,10 +90,10 @@ class HttpMeasurementsTest {
             assertThrows(IllegalStateException.class, () -> call.finish(Status.SUCCESS, null, 2));
         }
         measurements.start("other", "ignored").finish(Status.SUCCESS, null, 0);
-        var row = measurements.freeze().actions().get("create");
+        var row = measurements.freeze(Optional.empty()).actions().get("create");
         assertEquals(3, row.completed());
         assertEquals(3, row.cancelled());
         assertEquals(Map.of("VU_DEADLINE", 1L, "RUN_STOP", 1L, "INTERRUPTED", 1L), row.reasons());
-        assertFalse(measurements.freeze().actions().containsKey("ignored"));
+        assertFalse(measurements.freeze(Optional.empty()).actions().containsKey("ignored"));
     }
 }

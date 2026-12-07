@@ -1,7 +1,9 @@
 package io.blaster.core.internal.measurement;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 
@@ -40,7 +42,7 @@ public final class HttpMeasurements implements ActionObserver {
         }
     }
 
-    public HttpMetricsSnapshot freeze() {
+    public HttpMetricsSnapshot freeze(Optional<Duration> duration) {
         synchronized (lock) {
             if (frozen == null) {
                 Map<String, HttpActionCounts> actions = new TreeMap<>();
@@ -49,7 +51,7 @@ public final class HttpMeasurements implements ActionObserver {
                     actions.put(name, row.counts());
                     total.add(row);
                 });
-                frozen = new HttpMetricsSnapshot(actions, total.counts());
+                frozen = new HttpMetricsSnapshot(actions, total.counts(), duration);
                 rows.clear();
             }
             return frozen;

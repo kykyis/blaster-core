@@ -1,13 +1,17 @@
 package io.blaster.core.run.result;
 
+import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
+import java.util.OptionalDouble;
 
 /** Immutable HTTP measurements from one run window, keyed by action name. */
-public record HttpMetricsSnapshot(Map<String, HttpActionCounts> actions, HttpActionCounts total) {
+public record HttpMetricsSnapshot(Map<String, HttpActionCounts> actions, HttpActionCounts total,
+                                  Optional<Duration> windowDuration) {
     private static final LatencySummary NO_LATENCY = new LatencySummary(0, 0,
             LatencySummary.Limit.EMPTY, LatencySummary.Limit.EMPTY, LatencySummary.Limit.EMPTY);
     private static final HttpMetricsSnapshot EMPTY = new HttpMetricsSnapshot(Map.of(),
-            new HttpActionCounts(0, 0, 0, 0, 0, Map.of(), NO_LATENCY));
+            new HttpActionCounts(0, 0, 0, 0, 0, Map.of(), NO_LATENCY), Optional.empty());
 
     public static HttpMetricsSnapshot empty() {
         return EMPTY;
@@ -15,5 +19,19 @@ public record HttpMetricsSnapshot(Map<String, HttpActionCounts> actions, HttpAct
 
     public HttpMetricsSnapshot {
         actions = Map.copyOf(actions);
+    }
+
+    /** Finalized HTTP actions per second within this snapshot's working window. */
+    public OptionalDouble throughput() {
+        return throughput(total);
+    }
+
+    /** Finalized actions per second for a row in this snapshot. */
+    public OptionalDouble throughput(HttpActionCounts row) {
+        if (windowDuration.isEmpty() || windowDuration.get().isZero()) {
+            return OptionalDouble.empty();
+        }
+        double seconds = windowDuration.get().toNanos() / 1_000_000_000.0;
+        return OptionalDouble.of(row.completed() / seconds);
     }
 }

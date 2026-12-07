@@ -17,6 +17,7 @@ import io.blaster.core.run.result.VuResult;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -149,7 +150,7 @@ class DeferredCleanupTest {
             control.confirmExit(first.id(), first.user(), completed);
 
             handle.stop();
-            clock.advance(10);
+            clock.advance(15);
             secondCall.attempt();
             while (clock.runNextReady()) {
                 // Deliver the stop deadlines after the late write.
@@ -162,6 +163,7 @@ class DeferredCleanupTest {
             assertEquals(1, row.attempts());
             assertEquals(1, row.completed());
             assertEquals(1, row.unfinished());
+            assertEquals(Optional.of(Duration.ofNanos(10)), snapshot.httpMetrics().windowDuration());
             assertThrows(UnsupportedOperationException.class, () -> snapshot.httpMetrics().actions().clear());
 
             secondCall.finish(Status.CANCELLED, "RUN_STOP", 10);

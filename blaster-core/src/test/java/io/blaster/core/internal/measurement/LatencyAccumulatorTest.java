@@ -1,5 +1,6 @@
 package io.blaster.core.internal.measurement;
 
+import java.util.Optional;
 import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.run.result.LatencySummary.Limit;
 import io.blaster.core.run.result.LatencySummary.Value;
@@ -35,7 +36,7 @@ class LatencyAccumulatorTest {
         }
         measurements.start("http", "slow").finish(Status.ERROR, "TIMEOUT", 20_000_000);
         measurements.start("http", "slow").finish(Status.ERROR, "TIMEOUT", 60_000_001_000L);
-        var snapshot = measurements.freeze();
+        var snapshot = measurements.freeze(Optional.empty());
         var summary = snapshot.total().latency();
 
         assertEquals(19, summary.count());

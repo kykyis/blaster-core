@@ -1,9 +1,11 @@
 package io.blaster.core.internal.runtime;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -15,6 +17,7 @@ import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.plan.HistorySettings;
+import io.blaster.core.run.result.HttpMetricsSnapshot;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.lifecycle.ScopeResult;
@@ -145,7 +148,7 @@ public final class RunControl {
             }
         }
         if (slots.activeIds().isEmpty()) {
-            httpMeasurements.freeze();
+            httpSnapshot(clock.now());
             window = RunOutcome.Window.COMPLETE;
             stage = RunOutcome.PendingStage.CLEANUP;
         }
@@ -174,7 +177,7 @@ public final class RunControl {
             workFailure = failure;
         }
         if (window == RunOutcome.Window.PARTIAL) {
-            httpMeasurements.freeze();
+            httpSnapshot(clock.now());
             window = RunOutcome.Window.COMPLETE;
         }
         stage = RunOutcome.PendingStage.CLEANUP;
@@ -249,6 +252,12 @@ public final class RunControl {
         }
     }
 
+    private HttpMetricsSnapshot httpSnapshot(long windowEnd) {
+        var duration = window == RunOutcome.Window.NOT_STARTED ? Optional.<Duration>empty()
+                : Optional.of(Duration.ofNanos(NanoClock.elapsed(windowStart, windowEnd)));
+        return httpMeasurements.freeze(duration);
+    }
+
     private boolean acceptingHttpEvents() {
         return window == RunOutcome.Window.PARTIAL
                 && (resultAt == null || NanoClock.elapsed(resultAt, clock.now()) < 0);
@@ -259,7 +268,7 @@ public final class RunControl {
             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
             publish(new RunOutcome(runId, status, window, fatal == null ? workFailure : fatal,
                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpMeasurements.freeze()));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt)));
         }
     }
 
@@ -325,7 +334,7 @@ public final class RunControl {
                     : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
             publish(new RunOutcome(runId, status, window, primary,
                     cleanupFailures, confirmed, actions, List.of(), null,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpMeasurements.freeze()));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(clock.now())));
         }
         return List.copyOf(cleanupFailures);
     }
