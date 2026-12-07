@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import io.blaster.api.Action;
 import io.blaster.api.ActionFailureException;
 import io.blaster.api.ActionOutcome;
+import io.blaster.api.ActionInvocation;
 import io.blaster.api.Failure;
 import io.blaster.api.Failure.CheckDiagnostic;
 import io.blaster.api.FailureDraft;
@@ -48,9 +49,14 @@ final class ActionExecutor {
             start = clock.now();
         }
 
+        var invocation = new ActionInvocation((phase, interruption) -> {
+            synchronized (lock) {
+                return cancellation(phase, interruption, null);
+            }
+        });
         ActionOutcome<T> outcome;
         try {
-            outcome = action.evaluate(user);
+            outcome = action.evaluate(user, invocation);
         } catch (InterruptedException exception) {
             outcome = ActionOutcome.failed(interrupted(BODY, exception));
         } catch (ActionFailureException exception) {
@@ -62,9 +68,11 @@ final class ActionExecutor {
             throw error;
         }
 
-        Checked<T> checked = new Checked<>(outcome, outcome.failure() == null ? BODY : outcome.failure().phase(), null);
+        var preliminaryFailure = outcome.failure();
+        Checked<T> checked = new Checked<>(outcome, preliminaryFailure == null ? BODY : preliminaryFailure.phase(),
+                preliminaryFailure == null ? null : preliminaryFailure.check());
         if (outcome.hasValue() && !action.checks().isEmpty()) {
-            checked = evaluateChecks(action, outcome, start);
+            checked = evaluateChecks(action, outcome, start, invocation);
             outcome = checked.outcome();
         }
         long duration = NanoClock.elapsed(start, clock.now());
@@ -86,14 +94,13 @@ final class ActionExecutor {
         }
     }
 
-    private <T> Checked<T> evaluateChecks(Action<T> action, ActionOutcome<T> outcome, long start) {
+    private <T> Checked<T> evaluateChecks(Action<T> action, ActionOutcome<T> outcome, long start,
+                                          ActionInvocation invocation) {
         var checked = new Checked<>(outcome, BODY, null);
         for (var named : action.checks()) {
-            synchronized (lock) {
-                var cancellation = cancellation(checked.phase(), null, null);
-                if (cancellation != null) {
-                    return new Checked<>(ActionOutcome.failed(cancellation), checked.phase(), checked.diagnostic());
-                }
+            var cancellation = invocation.cancellation(checked.phase(), checked.diagnostic(), null);
+            if (cancellation != null) {
+                return new Checked<>(ActionOutcome.failed(cancellation), checked.phase(), checked.diagnostic());
             }
 
             var diagnostic = new CheckDiagnostic(named.name(), null);

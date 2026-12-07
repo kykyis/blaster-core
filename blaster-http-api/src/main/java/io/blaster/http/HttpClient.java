@@ -9,6 +9,7 @@ import java.util.function.Function;
 
 import io.blaster.api.Action;
 import io.blaster.api.ActionOutcome;
+import io.blaster.api.ActionInvocation;
 import io.blaster.api.Check;
 import io.blaster.api.CheckResult;
 import io.blaster.api.Failure;
@@ -121,35 +122,35 @@ public final class HttpClient {
         }
 
         public Action<Response<String>> asText() {
-            return action(RawResponse::asText);
+            return action(RawResponse::asText, Failure.Phase.DECODE_TEXT);
         }
 
         public Action<Response<String>> asText(HttpFailureHandler<Response<String>> handler) {
-            return responseAction(String.class, RawResponse::asText, handler);
+            return responseAction(String.class, RawResponse::asText, Failure.Phase.DECODE_TEXT, handler);
         }
 
         public Action<Response<JsonNode>> asJson() {
-            return action(RawResponse::asJson);
+            return action(RawResponse::asJson, Failure.Phase.DECODE_JSON);
         }
 
         public Action<Response<JsonNode>> asJson(HttpFailureHandler<Response<JsonNode>> handler) {
-            return responseAction(JsonNode.class, RawResponse::asJson, handler);
+            return responseAction(JsonNode.class, RawResponse::asJson, Failure.Phase.DECODE_JSON, handler);
         }
 
         public <T> Action<Response<T>> as(Class<T> type) {
             Objects.requireNonNull(type, "type");
-            return action(raw -> raw.as(type));
+            return action(raw -> raw.as(type), Failure.Phase.DECODE_JSON);
         }
 
         public <T> Action<Response<T>> as(Class<T> type, HttpFailureHandler<Response<T>> handler) {
             Objects.requireNonNull(type, "type");
-            return responseAction(type, raw -> raw.as(type), handler);
+            return responseAction(type, raw -> raw.as(type), Failure.Phase.DECODE_JSON, handler);
         }
 
         private <T> Action<Response<T>> responseAction(Class<T> type, Function<RawResponse, Response<T>> read,
-                                                       HttpFailureHandler<Response<T>> handler) {
+                                                       Failure.Phase phase, HttpFailureHandler<Response<T>> handler) {
             Objects.requireNonNull(handler, "handler");
-            return action(read).onFailure((failure, draft) -> {
+            return action(read, phase).onFailure((failure, draft) -> {
                 var response = new HttpFailureDraft<>(draft);
                 handler.handle(new HttpFailure(failure), response);
                 try {
@@ -188,7 +189,7 @@ public final class HttpClient {
             }
 
             public Action<T> action() {
-                return SentRequest.this.action(extraction::read);
+                return SentRequest.this.action(extraction::read, Failure.Phase.EXTRACT);
             }
 
             public Action<T> onFailure(HttpFailureHandler<T> handler) {
@@ -214,8 +215,9 @@ public final class HttpClient {
             }
         }
 
-        private <T> Action<T> action(Function<RawResponse, T> read) {
-            return Action.protocolAction(actionName, user -> exchange(request, user, checks, read));
+        private <T> Action<T> action(Function<RawResponse, T> read, Failure.Phase phase) {
+            return Action.protocolAction(actionName,
+                    (user, invocation) -> exchange(request, user, checks, read, phase, invocation));
         }
     }
 
@@ -238,11 +240,12 @@ public final class HttpClient {
     public record StatusMismatch(int expected, int actual) {}
 
     private <T> ActionOutcome<T> exchange(HttpRequestSpec request, UserContext user,
-                                          List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read)
+                                          List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read,
+                                          Failure.Phase phase, ActionInvocation invocation)
             throws Exception {
         var exchange = transport.exchange(request, new ExchangeContext(user.remainingBudget(), System::nanoTime, new AttemptCounter()));
         return switch (await(exchange)) {
-            case ExchangeResult.Success success -> decode(success.response(), checks, read);
+            case ExchangeResult.Success success -> decode(success.response(), checks, read, phase, invocation);
             case ExchangeResult.Failed failed -> {
                 var failure = failed.failure();
                 yield ActionOutcome.failed(new Failure(failure.reason().name(), failurePhase(failure.phase()),
@@ -280,16 +283,32 @@ public final class HttpClient {
     }
 
     private static <T> ActionOutcome<T> decode(RawResponse raw, List<Action.NamedCheck<RawResponse>> checks,
-                                               Function<RawResponse, T> read) throws InterruptedException {
+                                               Function<RawResponse, T> read, Failure.Phase phase,
+                                               ActionInvocation invocation) {
         try {
             for (var named : checks) {
+                var diagnostic = new Failure.CheckDiagnostic(named.name(), null);
+                var cancelled = invocation.cancellation(Failure.Phase.CHECK, diagnostic, null);
+                if (cancelled != null) {
+                    return ActionOutcome.failed(cancelled);
+                }
                 try {
                     var result = named.check().evaluate(raw);
+                    cancelled = invocation.cancellation(Failure.Phase.CHECK, diagnostic, null);
+                    if (cancelled != null) {
+                        return ActionOutcome.failed(cancelled);
+                    }
                     if (result == null || !result.passed()) {
                         return checkFailure(raw, named.name(), result == null ? "INVALID_CHECK_RESULT" : "CHECK_FAILED",
                                 result == null ? null : result.detail(), null);
                     }
-                } catch (ResponseException | InterruptedException failure) {
+                } catch (InterruptedException failure) {
+                    return ActionOutcome.failed(invocation.cancellation(Failure.Phase.CHECK, diagnostic, failure));
+                } catch (ResponseException failure) {
+                    var cancellation = invocation.cancellation(Failure.Phase.CHECK, diagnostic, null);
+                    if (cancellation != null) {
+                        return ActionOutcome.failed(cancellation);
+                    }
                     throw failure;
                 } catch (Exception | AssertionError failure) {
                     String name = failure.getClass().getSimpleName();
@@ -297,15 +316,17 @@ public final class HttpClient {
                             null, failure);
                 }
             }
-            return ActionOutcome.success(read.apply(raw));
+            var cancelled = invocation.cancellation(phase, null, null);
+            return cancelled == null ? ActionOutcome.success(read.apply(raw)) : ActionOutcome.failed(cancelled);
         } catch (ResponseException failure) {
-            var phase = switch (failure.phase()) {
+            var failurePhase = switch (failure.phase()) {
                 case DECODE_TEXT -> Failure.Phase.DECODE_TEXT;
                 case DECODE_JSON -> Failure.Phase.DECODE_JSON;
                 case MAP_DTO -> Failure.Phase.MAP_DTO;
                 case EXTRACT -> Failure.Phase.EXTRACT;
             };
-            return ActionOutcome.failed(new Failure(failure.reason().name(), phase, failure).withDetail(new HttpFailure.ResponseDetail(raw)));
+            return ActionOutcome.failed(new Failure(failure.reason().name(), failurePhase, failure)
+                    .withDetail(new HttpFailure.ResponseDetail(raw)));
         }
     }
 

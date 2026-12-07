@@ -14,13 +14,18 @@ public final class Action<T> implements Iteration {
         }
     }
 
+    @FunctionalInterface
+    public interface InvocationBody<T> {
+        ActionOutcome<T> run(UserContext user, ActionInvocation invocation) throws Exception;
+    }
+
     private final String name;
     private final ActionBody<T> body;
-    private final ProtocolActionBody<T> protocolBody;
+    private final InvocationBody<T> protocolBody;
     private final FailureHandler<T> failureHandler;
     private final List<NamedCheck<T>> checks;
 
-    private Action(String name, ActionBody<T> body, ProtocolActionBody<T> protocolBody,
+    private Action(String name, ActionBody<T> body, InvocationBody<T> protocolBody,
                    FailureHandler<T> failureHandler, List<NamedCheck<T>> checks) {
         if (Objects.requireNonNull(name, "name").isBlank()) {
             throw new IllegalArgumentException("Action name must not be blank");
@@ -37,12 +42,21 @@ public final class Action<T> implements Iteration {
     }
 
     public static <T> Action<T> protocolAction(String name, ProtocolActionBody<T> body) {
+        Objects.requireNonNull(body, "body");
+        return protocolAction(name, (user, invocation) -> body.run(user));
+    }
+
+    public static <T> Action<T> protocolAction(String name, InvocationBody<T> body) {
         return new Action<>(name, null, Objects.requireNonNull(body, "body"), null, List.of());
     }
 
     public ActionOutcome<T> evaluate(UserContext user) throws Exception {
+        return evaluate(user, ActionInvocation.standalone());
+    }
+
+    public ActionOutcome<T> evaluate(UserContext user, ActionInvocation invocation) throws Exception {
         return protocolBody == null ? ActionOutcome.success(body.run(user))
-                : Objects.requireNonNull(protocolBody.run(user), "Protocol action outcome");
+                : Objects.requireNonNull(protocolBody.run(user, invocation), "Protocol action outcome");
     }
 
     public Action<T> onFailure(FailureHandler<T> handler) {
