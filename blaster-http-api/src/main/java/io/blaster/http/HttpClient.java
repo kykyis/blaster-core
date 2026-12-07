@@ -310,7 +310,7 @@ public final class HttpClient {
                     if (cancellation != null) {
                         return ActionOutcome.failed(cancellation);
                     }
-                    throw failure;
+                    return responseFailure(raw, failure, diagnostic);
                 } catch (Exception | AssertionError failure) {
                     String name = failure.getClass().getSimpleName();
                     return checkFailure(raw, named.name(), name.isEmpty() ? failure.getClass().getName() : name,
@@ -320,15 +320,20 @@ public final class HttpClient {
             var cancelled = invocation.cancellation(phase, null, null);
             return cancelled == null ? ActionOutcome.success(read.apply(raw)) : ActionOutcome.failed(cancelled);
         } catch (ResponseException failure) {
-            var failurePhase = switch (failure.phase()) {
-                case DECODE_TEXT -> Failure.Phase.DECODE_TEXT;
-                case DECODE_JSON -> Failure.Phase.DECODE_JSON;
-                case MAP_DTO -> Failure.Phase.MAP_DTO;
-                case EXTRACT -> Failure.Phase.EXTRACT;
-            };
-            return ActionOutcome.failed(new Failure(failure.reason().name(), failurePhase, failure)
-                    .withDetail(new HttpFailure.ResponseDetail(raw)));
+            return responseFailure(raw, failure, null);
         }
+    }
+
+    private static <T> ActionOutcome<T> responseFailure(RawResponse raw, ResponseException failure,
+                                                       Failure.CheckDiagnostic check) {
+        var phase = switch (failure.phase()) {
+            case DECODE_TEXT -> Failure.Phase.DECODE_TEXT;
+            case DECODE_JSON -> Failure.Phase.DECODE_JSON;
+            case MAP_DTO -> Failure.Phase.MAP_DTO;
+            case EXTRACT -> Failure.Phase.EXTRACT;
+        };
+        return ActionOutcome.failed(new Failure(failure.reason().name(), phase, failure)
+                .withCheck(check).withDetail(new HttpFailure.ResponseDetail(raw)));
     }
 
     private static <T> ActionOutcome<T> checkFailure(RawResponse raw, String name, String reason, Object detail,

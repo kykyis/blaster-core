@@ -25,7 +25,11 @@ class HttpResponseChecksTest {
     void preservesJsonErrorsAndMaterializesBodyAfterMetadataChecks() throws Exception {
         var request = withResponse(raw("{")).get("http://localhost").send();
         var jsonFirst = request.check("id", JsonChecks.exists(jsonPointer("/id"))).checkStatus("status", 200);
-        assertEquals("INVALID_JSON", jsonFirst.asJson().evaluate(USER).failure().reason());
+        var failure = jsonFirst.asJson().evaluate(USER).failure();
+        assertEquals("INVALID_JSON", failure.reason());
+        assertEquals(Failure.Phase.DECODE_JSON, failure.phase());
+        assertEquals("id", failure.check().name());
+        assertNotNull(new HttpFailure(failure).rawResponse());
         assertEquals("INVALID_JSON", request.checkStatus("created", 201).asJson().evaluate(USER).failure().reason());
         assertThrows(IllegalArgumentException.class,
                 () -> request.checkStatus("created", 201).checkStatus("created", 201));
