@@ -103,7 +103,8 @@ Use `checkStatus` and `check` before materialization. A failure handler can insp
 available, and propose a replacement response or an explicit extracted value.
 
 The [HTTP starter](examples/http/src/main/java/io/blaster/example/http/HttpStarter.java) demonstrates this wiring.
-Run `./gradlew :examples:http:test` to verify discovery from the packaged adapter and a loopback request.
+Run `./gradlew :blaster-http-netty:jar :blaster-bootstrap:test :examples:http:test` to verify provider discovery
+from the packaged adapter, Bootstrap validation, and a loopback request through the starter.
 
 ## HTTP client capacity
 
