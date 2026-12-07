@@ -6,14 +6,13 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
-import io.blaster.http.internal.request.HttpUri;
-
 import io.blaster.api.Action;
 import io.blaster.api.Check;
 import io.blaster.api.CheckResult;
 import io.blaster.api.Failure;
 import io.blaster.api.FailureHandler;
 import io.blaster.http.internal.execution.HttpActionExecution;
+import io.blaster.http.internal.request.HttpUri;
 import io.blaster.http.transport.HttpTransport;
 import tools.jackson.databind.JsonNode;
 

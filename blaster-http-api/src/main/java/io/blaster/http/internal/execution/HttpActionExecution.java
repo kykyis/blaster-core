@@ -33,10 +33,11 @@ public final class HttpActionExecution {
     }
 
     private static <T> ActionOutcome<T> exchange(HttpTransport transport, HttpRequestSpec request, UserContext user,
-                                          List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read,
-                                          Failure.Phase phase, ActionInvocation invocation)
-            throws Exception {
-        var exchange = transport.exchange(request, new ExchangeContext(user.remainingBudget(), System::nanoTime, new AttemptCounter()));
+                                                 List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read,
+                                                 Failure.Phase phase, ActionInvocation invocation)
+            throws InterruptedException, ExecutionException {
+        var context = new ExchangeContext(user.remainingBudget(), System::nanoTime, new AttemptCounter());
+        var exchange = transport.exchange(request, context);
         return switch (await(exchange)) {
             case ExchangeResult.Success success -> decode(success.response(), checks, read, phase, invocation);
             case ExchangeResult.Failed failed -> {
