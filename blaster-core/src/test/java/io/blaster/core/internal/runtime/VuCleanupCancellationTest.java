@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.runtime;
 
 import java.time.Duration;
 import java.util.List;
@@ -10,9 +10,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import io.blaster.api.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
-import io.blaster.core.internal.runtime.RunControl;
-import io.blaster.core.internal.runtime.VirtualUser;
-import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.lifecycle.Lifecycle;

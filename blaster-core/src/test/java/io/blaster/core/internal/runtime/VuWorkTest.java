@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.runtime;
 
 import java.io.IOException;
 import java.util.ArrayList;

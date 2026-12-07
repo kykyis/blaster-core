@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.runtime;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -7,7 +7,6 @@ import java.util.UUID;
 import io.blaster.api.ActionFailureException;
 import io.blaster.api.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
-import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;

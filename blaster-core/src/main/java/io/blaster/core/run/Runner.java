@@ -18,7 +18,7 @@ import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
-import io.blaster.core.VuWork;
+import io.blaster.core.internal.runtime.VuWork;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.RunControl;
