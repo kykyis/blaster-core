@@ -52,13 +52,13 @@ class DeferredCleanupTest {
 
         RunOutcome partial;
         try {
-            RunnerStopTest.await(entered);
+            RunFixtures.await(entered);
             handle.stop();
             assertTrue(clock.runNextReady());
-            RunnerStopTest.await(interrupted);
+            RunFixtures.await(interrupted);
             clock.advance(10);
             assertTrue(clock.runNextReady());
-            partial = RunnerStopTest.result(handle);
+            partial = RunFixtures.result(handle);
 
             assertEquals(RunOutcome.Status.STOP_INCOMPLETE, partial.status());
             assertEquals(RunOutcome.Window.PARTIAL, partial.window());
@@ -71,7 +71,7 @@ class DeferredCleanupTest {
         }
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(1, closed.get());
-        assertSame(partial, RunnerStopTest.result(handle));
+        assertSame(partial, RunFixtures.result(handle));
         assertTrue(partial.users().isEmpty());
     }
 
@@ -88,13 +88,13 @@ class DeferredCleanupTest {
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(new RunPlan(List.of(scenario), settings(), hooks));
         try {
-            RunnerStopTest.await(cleaning);
+            RunFixtures.await(cleaning);
             handle.stop();
             clock.advance(10);
             while (clock.runNextReady()) {
                 // Deliver both stop deadlines.
             }
-            var result = RunnerStopTest.result(handle);
+            var result = RunFixtures.result(handle);
             assertEquals(RunOutcome.Status.STOP_INCOMPLETE, result.status());
             assertEquals(RunOutcome.Window.COMPLETE, result.window());
             assertEquals(RunOutcome.PendingStage.CLEANUP, result.pendingStage());
@@ -121,7 +121,7 @@ class DeferredCleanupTest {
             handle.stop();
             clock.advance(10);
             control.confirmExit(launch.id(), launch.user(), completed);
-            var result = RunnerStopTest.result(handle);
+            var result = RunFixtures.result(handle);
             assertEquals(List.of(1L), result.pendingUsers());
             assertEquals(RunOutcome.Window.PARTIAL, result.window());
         }

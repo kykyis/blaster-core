@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.run;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -9,8 +9,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
-import io.blaster.core.run.Runner;
-import io.blaster.core.run.RunnerStopTest;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
@@ -28,7 +26,7 @@ class RuntimeIntegrationTest {
         var interruption = new InterruptedException("Check interrupted");
         var scenario = new ScenarioPlan("orders", context -> action("read", user -> 1)
                 .check("quantity", value -> { throw interruption; }));
-        var result = RunnerStopTest.result(new Runner().start(new RunPlan(List.of(scenario),
+        var result = RunFixtures.result(new Runner().start(new RunPlan(List.of(scenario),
                 new RunSettings("orders", 1))));
         var user = result.users().get(1L);
 
@@ -48,7 +46,7 @@ class RuntimeIntegrationTest {
         var second = new ScenarioPlan("second", user -> fail(), new Lifecycle<>(context -> { throw cause; },
                 (context, result) -> fail()), Lifecycle.none());
         var hooks = new Lifecycle<ScopeContext, ScopeResult>(context -> {}, (context, result) -> run.set(result));
-        var result = RunnerStopTest.result(new Runner().start(
+        var result = RunFixtures.result(new Runner().start(
                 new RunPlan(List.of(first, second), new RunSettings("first", 1), hooks)));
 
         assertEquals(RunOutcome.Status.FAILED, result.status());
@@ -67,7 +65,7 @@ class RuntimeIntegrationTest {
                     });
                 }, (context, result) -> Thread.currentThread().interrupt()));
         var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("orders", 1)));
-        assertEquals(RunOutcome.Status.COMPLETED, RunnerStopTest.result(handle).status());
+        assertEquals(RunOutcome.Status.COMPLETED, RunFixtures.result(handle).status());
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(List.of("resource"), closed);
     }

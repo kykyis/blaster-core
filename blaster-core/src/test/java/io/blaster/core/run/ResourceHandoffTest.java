@@ -41,7 +41,7 @@ class ResourceHandoffTest {
         } finally {
             release.countDown();
         }
-        assertEquals(RunOutcome.Status.COMPLETED, RunnerStopTest.result(handle).status());
+        assertEquals(RunOutcome.Status.COMPLETED, RunFixtures.result(handle).status());
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(1, closed.get());
     }

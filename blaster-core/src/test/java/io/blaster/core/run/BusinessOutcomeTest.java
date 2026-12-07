@@ -1,10 +1,8 @@
-package io.blaster.core;
+package io.blaster.core.run;
 
 import java.util.List;
 
-import io.blaster.core.run.RunnerStopTest;
 import io.blaster.api.CheckResult;
-import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
@@ -21,7 +19,7 @@ class BusinessOutcomeTest {
         var scenario = new ScenarioPlan("orders", context -> action("createOrder", user -> "missing")
                 .check("orderId", value -> CheckResult.fail("Missing order ID")));
         var plan = new RunPlan(List.of(scenario), new RunSettings("orders", 2));
-        var result = RunnerStopTest.result(new Runner().start(plan));
+        var result = RunFixtures.result(new Runner().start(plan));
 
         assertEquals(RunOutcome.Status.COMPLETED, result.status());
         assertEquals(new ResultCounts(0, 2, 0), result.iterationCounts());

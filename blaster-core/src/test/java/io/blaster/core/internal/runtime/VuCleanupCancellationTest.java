@@ -13,7 +13,7 @@ import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.lifecycle.Lifecycle;
-import io.blaster.core.run.RunnerStopTest;
+import io.blaster.core.run.RunFixtures;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.result.VuResult;
 import org.junit.jupiter.api.Test;
@@ -54,7 +54,7 @@ class VuCleanupCancellationTest {
         try (var timer = new ManualDeadlineTimer()) {
             state.arm(vu.thread(), timer);
             vu.start();
-            RunnerStopTest.await(started);
+            RunFixtures.await(started);
             var delayedSignal = state.reserveSignal("RUN_STOP");
             assertNotNull(delayedSignal);
             try {

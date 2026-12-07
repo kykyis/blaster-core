@@ -22,9 +22,11 @@ import io.blaster.core.run.result.VuResult;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.Action.action;
+import static io.blaster.core.run.RunFixtures.await;
+import static io.blaster.core.run.RunFixtures.result;
 import static org.junit.jupiter.api.Assertions.*;
 
-public class RunnerStopTest {
+class RunnerStopTest {
     @Test
     void stopsBeforeEnteringPreparation() throws Exception {
         var release = new CountDownLatch(1);
@@ -115,18 +117,5 @@ public class RunnerStopTest {
         assertTrue(caller.join(java.time.Duration.ofSeconds(5)));
         assertEquals(VuAdmission.Status.ADMISSION_CLOSED, launch.get().status());
         assertTrue(control.slots().activeIds().isEmpty());
-    }
-
-    public static void await(CountDownLatch latch) {
-        try {
-            assertTrue(latch.await(5, TimeUnit.SECONDS));
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new AssertionError(exception);
-        }
-    }
-
-    public static RunOutcome result(RunHandle handle) throws Exception {
-        return handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
     }
 }

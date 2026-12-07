@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.execution;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -7,9 +7,8 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import io.blaster.core.run.RunnerStopTest;
+import io.blaster.core.run.RunFixtures;
 import io.blaster.api.UserContext;
-import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
@@ -52,7 +51,7 @@ class ActionCancellationTest {
         });
         var thread = Thread.ofVirtual().start(() -> actions.execute(action, user));
         try {
-            RunnerStopTest.await(entered);
+            RunFixtures.await(entered);
             control.cancel("RUN_STOP");
         } finally {
             release.countDown();

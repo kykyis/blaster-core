@@ -1,4 +1,4 @@
-package io.blaster.core;
+package io.blaster.core.internal.execution;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -11,8 +11,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import io.blaster.api.ActionFailureException;
 import io.blaster.api.FailureDraft;
 import io.blaster.api.UserContext;
-import io.blaster.core.internal.execution.ActionExecutor;
-import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;

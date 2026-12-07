@@ -45,7 +45,7 @@ class RunnerAbortTest {
             return null;
         }), Lifecycle.none(), hooks);
         var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("orders", 2)));
-        var result = RunnerStopTest.result(handle);
+        var result = RunFixtures.result(handle);
 
         assertEquals(RunOutcome.Status.ABORTED, result.status());
         assertSame(fatal, result.failure().cause());

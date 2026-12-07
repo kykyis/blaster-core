@@ -41,7 +41,7 @@ class ForcedStopTest {
                 Duration.ofNanos(10), Duration.ofNanos(20));
         var handle = runner.start(new RunPlan(List.of(scenario), settings));
 
-        RunnerStopTest.await(entered);
+        RunFixtures.await(entered);
         handle.stop();
         now.set(9);
         timer.advance(9);
@@ -51,8 +51,8 @@ class ForcedStopTest {
         now.set(10);
         timer.advance(1);
         assertTrue(timer.runNextReady());
-        RunnerStopTest.await(interrupted);
-        var result = RunnerStopTest.result(handle);
+        RunFixtures.await(interrupted);
+        var result = RunFixtures.result(handle);
         assertEquals(RunOutcome.Status.STOPPED, result.status());
         assertEquals("RUN_STOP", result.users().get(1L).failure().reason());
     }
@@ -68,9 +68,9 @@ class ForcedStopTest {
             new CountDownLatch(1).await();
         }, (context, result) -> fail()));
         var handle = new Runner().start(plan);
-        RunnerStopTest.await(entering);
+        RunFixtures.await(entering);
         handle.stop();
-        var result = RunnerStopTest.result(handle);
+        var result = RunFixtures.result(handle);
         assertEquals(RunOutcome.Status.STOPPED, result.status());
         assertEquals(RunOutcome.Window.NOT_STARTED, result.window());
         assertEquals("RUN_STOP", result.failure().reason());
