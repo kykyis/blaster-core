@@ -2,6 +2,7 @@ package io.blaster.http.netty;
 
 import io.blaster.http.HttpClient;
 import io.blaster.http.HttpClientSettings;
+import io.blaster.http.netty.internal.transport.NettyTransportScope;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.TransportScope;
 
@@ -23,6 +24,6 @@ public final class NettyHttpProvider implements ProtocolProvider<HttpClient, Htt
 
     @Override
     public TransportScope<HttpClient, HttpClientSettings> openTransport() {
-        return new NettyTransportScope(new NioResources(1));
+        return new NettyTransportScope();
     }
 }
