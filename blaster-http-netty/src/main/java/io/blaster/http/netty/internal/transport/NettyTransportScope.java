@@ -6,8 +6,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
-import io.blaster.http.HttpClient;
-import io.blaster.http.HttpClientSettings;
+import io.blaster.http.client.HttpClient;
+import io.blaster.http.client.HttpClientSettings;
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.netty.TlsTrustStore;
 import io.blaster.spi.ClientHandle;

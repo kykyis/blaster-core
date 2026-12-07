@@ -3,7 +3,7 @@ package io.blaster.http.failure;
 import java.util.concurrent.CompletableFuture;
 
 import io.blaster.api.Failure;
-import io.blaster.http.HttpClient;
+import io.blaster.http.client.HttpClient;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;

@@ -7,7 +7,7 @@ import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
-import io.blaster.http.HttpClient;
+import io.blaster.http.client.HttpClient;
 import io.blaster.http.netty.NettyHttpTransport;
 import org.junit.jupiter.api.Test;
 

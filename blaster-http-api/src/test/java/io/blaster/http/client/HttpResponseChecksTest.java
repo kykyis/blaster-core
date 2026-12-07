@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.client;
 
 import io.blaster.api.Failure;
 import io.blaster.http.failure.HttpFailure;

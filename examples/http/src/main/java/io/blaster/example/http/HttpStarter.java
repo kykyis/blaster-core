@@ -9,8 +9,8 @@ import io.blaster.core.run.RunHandle;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
-import io.blaster.http.HttpClient;
-import io.blaster.http.HttpClientSettings;
+import io.blaster.http.client.HttpClient;
+import io.blaster.http.client.HttpClientSettings;
 
 public final class HttpStarter {
     private HttpStarter() {

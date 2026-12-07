@@ -6,7 +6,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import io.blaster.api.UserContext;
-import io.blaster.http.HttpClientSettings;
+import io.blaster.http.client.HttpClientSettings;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.transport.ExchangeContext;

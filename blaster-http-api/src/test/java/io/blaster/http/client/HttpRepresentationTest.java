@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.client;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;

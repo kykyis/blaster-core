@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import io.blaster.api.UserContext;
+import io.blaster.http.client.HttpClient;
 import io.blaster.http.response.RawResponse;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;

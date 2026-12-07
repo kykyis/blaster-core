@@ -1,7 +1,7 @@
 package io.blaster.http.netty;
 
-import io.blaster.http.HttpClient;
-import io.blaster.http.HttpClientSettings;
+import io.blaster.http.client.HttpClient;
+import io.blaster.http.client.HttpClientSettings;
 import io.blaster.http.netty.internal.transport.NettyTransportScope;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.TransportScope;

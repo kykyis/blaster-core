@@ -13,8 +13,8 @@ import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 import io.blaster.core.run.result.RunOutcome;
-import io.blaster.http.HttpClient;
-import io.blaster.http.HttpClientSettings;
+import io.blaster.http.client.HttpClient;
+import io.blaster.http.client.HttpClientSettings;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;

@@ -108,7 +108,7 @@ when the create request times out. A complete response without `orderId` fails e
 
 ```java
 import io.blaster.api.Scenario;
-import io.blaster.http.HttpClient;
+import io.blaster.http.client.HttpClient;
 
 import static io.blaster.api.Chain.chain;
 

@@ -2,7 +2,7 @@ package io.blaster.http.internal.request;
 
 import java.net.URI;
 
-import io.blaster.http.HttpClient;
+import io.blaster.http.client.HttpClient;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.request.Origin;
 import org.junit.jupiter.api.Test;
