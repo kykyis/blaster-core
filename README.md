@@ -103,6 +103,42 @@ Select `asText()`, `asJson()`, `as(Dto.class)`, or `extract().jsonPointer(path, 
 Use `checkStatus` and `check` before materialization. A failure handler can inspect the complete response, when
 available, and propose a replacement response or an explicit extracted value.
 
+For an order chain, check the status before extracting the ID. This scenario uses an explicit fallback ID only
+when the create request times out. A complete response without `orderId` fails extraction and stops the chain.
+
+```java
+import io.blaster.api.Scenario;
+import io.blaster.http.HttpClient;
+
+import static io.blaster.api.Chain.chain;
+
+class OrderScenario {
+    static Scenario orders() {
+        return user -> {
+            var client = user.client("orders", HttpClient.class);
+            var create = client.post("orders").named("createOrder").send()
+                    .checkStatus("created", 201)
+                    .extract().jsonPointer("/orderId", String.class)
+                    .onFailure((failure, draft) -> {
+                        if (failure.reason().equals("TIMEOUT") && failure.rawResponse() == null) {
+                            draft.setValue("fallback-order");
+                        }
+                    });
+
+            return chain(create).thenWithResult(id ->
+                    client.post("orders/" + id + "/confirm").named("confirmOrder").send()
+                            .checkStatus("confirmed", 200).asText());
+        };
+    }
+}
+```
+
+This example assumes order IDs are URL-safe path segments. A check on `send()` receives the raw snapshot.
+A check on the Action returned by `asJson(handler)` receives the decoded `Response<JsonNode>`.
+For either check, the HTTP failure handler can read the original complete response through `failure.rawResponse()`.
+If the exchange fails before the response is complete, `failure.rawResponse()` is null and
+`failure.transportFailure()` carries the transport diagnostic.
+
 The [HTTP starter](examples/http/src/main/java/io/blaster/example/http/HttpStarter.java) demonstrates this wiring.
 Run `./gradlew :blaster-http-netty:jar :blaster-bootstrap:test :examples:http:test` to verify provider discovery
 from the packaged adapter, Bootstrap validation, and a loopback request through the starter.
