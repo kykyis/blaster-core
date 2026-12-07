@@ -43,18 +43,26 @@ public final class Runner {
         return start(plan, new ResourceScope());
     }
 
+    /**
+     * Takes ownership of the supplied resources before preparing the run.
+     * Each scope can be transferred once, and registration into it ends at handoff.
+     */
     public RunHandle start(RunPlan plan, ResourceScope externalResources) {
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
-        var runId = UUID.randomUUID();
-        var timer = timers.apply(clock);
-        var settings = plan.settings();
-        var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
-                settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history());
-        var handle = new RunHandle(control::stop);
-        control.attach(handle);
+        externalResources.transferToRun();
+        DeadlineTimer openedTimer = null;
         try {
+            var runId = UUID.randomUUID();
+            var timer = timers.apply(clock);
+            openedTimer = timer;
+            var settings = plan.settings();
+            var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
+                    settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history());
+            var handle = new RunHandle(control::stop);
+            control.attach(handle);
             coordinators.newThread(() -> coordinate(runId, plan, externalResources, handle, control, timer)).start();
+            return handle;
         } catch (RuntimeException | Error failure) {
             var cleanup = new CleanupFailures();
             externalResources.close(cleanup, error -> {});
@@ -63,10 +71,20 @@ public final class Runner {
                     failure.addSuppressed(item.cause());
                 }
             }
-            timer.close();
+            if (openedTimer != null) {
+                try {
+                    openedTimer.close();
+                } catch (RuntimeException | Error timerFailure) {
+                    if (timerFailure != failure) {
+                        failure.addSuppressed(timerFailure);
+                    }
+                }
+            }
+            if (cleanup.interrupted()) {
+                Thread.currentThread().interrupt();
+            }
             throw failure;
         }
-        return handle;
     }
 
     private void coordinate(UUID runId, RunPlan plan, ResourceScope externalResources, RunHandle handle,

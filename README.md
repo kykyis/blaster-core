@@ -82,6 +82,11 @@ checks up to the preliminary outcome. Time spent in `onFailure` belongs to itera
 
 `RunHandle.stop()` closes admission and returns the same completion stage as `outcome()`. If work outlives the stop deadline, the runner can publish a partial result while resources remain open. Wait on `cleanup()` to observe resource closure.
 
+The runner prepares every scenario definition in the plan in declaration order. The scenario ID in `RunSettings`
+selects the definition that receives users. Pass only the required definitions for a debug run with fewer setup
+dependencies. When passing an external `ResourceScope` to `Runner.start`, finish registering resources beforehand.
+The scope transfers to that run and closes after the run's teardown.
+
 The coordinator confirms user exits in completion-notification order before releasing their slots. For ordinary user
 failures, the first failure observed in that order becomes the primary run failure. Fatal errors and earlier
 preparation failures retain their separate lifecycle semantics.

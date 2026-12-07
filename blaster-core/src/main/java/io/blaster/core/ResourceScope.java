@@ -7,27 +7,46 @@ import java.util.function.Consumer;
 
 import static io.blaster.api.Failure.Phase.RESOURCE_CLOSE;
 
-/** Owns resources registered during one lifecycle. */
+/**
+ * Owns resources registered during one lifecycle. Registration is serialized with
+ * handoff and close. A scope passed to a runner accepts registrations until handoff.
+ */
 public final class ResourceScope {
-    private final Deque<AutoCloseable> resources = new ArrayDeque<>();
-    private boolean closed;
+    private enum State {
+        OPEN, TRANSFERRED, CLOSED
+    }
 
-    public <T extends AutoCloseable> T register(T resource) {
-        if (closed) {
-            throw new IllegalStateException("Resource scope is closed");
+    private Deque<AutoCloseable> resources = new ArrayDeque<>();
+    private State state = State.OPEN;
+
+    public synchronized <T extends AutoCloseable> T register(T resource) {
+        if (state != State.OPEN) {
+            throw new IllegalStateException("Resource scope no longer accepts registrations");
         }
         resources.push(Objects.requireNonNull(resource, "resource"));
         return resource;
     }
 
-    void close(CleanupFailures failures, Consumer<Error> onFatal) {
-        if (closed) {
-            return;
+    synchronized void transferToRun() {
+        if (state != State.OPEN) {
+            throw new IllegalStateException("Resource scope has already been transferred or closed");
         }
-        closed = true;
-        while (!resources.isEmpty()) {
+        state = State.TRANSFERRED;
+    }
+
+    void close(CleanupFailures failures, Consumer<Error> onFatal) {
+        Deque<AutoCloseable> closing;
+        synchronized (this) {
+            if (state == State.CLOSED) {
+                return;
+            }
+            state = State.CLOSED;
+            closing = resources;
+            resources = null;
+        }
+        while (!closing.isEmpty()) {
             try {
-                resources.pop().close();
+                closing.pop().close();
             } catch (Throwable failure) {
                 failures.add(RESOURCE_CLOSE, failure);
                 if (failure instanceof Error error && !(error instanceof AssertionError)) {
