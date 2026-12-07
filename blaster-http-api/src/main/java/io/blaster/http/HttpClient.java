@@ -7,6 +7,8 @@ import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Function;
 
+import io.blaster.http.internal.request.HttpUri;
+
 import io.blaster.api.Action;
 import io.blaster.api.ActionOutcome;
 import io.blaster.api.ActionInvocation;

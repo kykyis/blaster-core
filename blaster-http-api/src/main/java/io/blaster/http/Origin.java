@@ -5,6 +5,8 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.Objects;
 
+import io.blaster.http.internal.request.HttpUri;
+
 /** Normalized HTTP origin used for connections and Host headers. */
 public record Origin(String scheme, String host, int port) {
     public Origin {

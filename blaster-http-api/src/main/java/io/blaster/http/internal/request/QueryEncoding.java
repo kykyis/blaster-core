@@ -1,4 +1,4 @@
-package io.blaster.http;
+package io.blaster.http.internal.request;
 
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;

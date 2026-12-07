@@ -7,6 +7,8 @@ import java.util.Objects;
 import java.util.Locale;
 import java.util.Set;
 
+import io.blaster.http.internal.request.HttpUri;
+
 /** Immutable outgoing HTTP request. */
 public final class HttpRequestSpec {
     private static final Set<String> MANAGED_HEADERS = Set.of("host", "content-length", "transfer-encoding", "expect");
@@ -113,7 +115,7 @@ public final class HttpRequestSpec {
         }
 
         public Builder query(String name, String value) {
-            query.add(QueryEncoding.encode(name) + "=" + QueryEncoding.encode(value));
+            query.add(HttpUri.queryPair(name, value));
             return this;
         }
 

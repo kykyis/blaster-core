@@ -5,6 +5,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
 
+import io.blaster.http.internal.request.HttpUri;
+
 public record HttpClientSettings(URI baseUrl, Duration requestTimeout, Duration connectTimeout,
                                  Duration tlsHandshakeTimeout, int maxConnectionsPerOrigin,
                                  int maxPendingAcquiresPerOrigin, int maxResponseBodyBytes,

@@ -1,14 +1,14 @@
-package io.blaster.http;
+package io.blaster.http.internal.request;
 
 import java.net.IDN;
 import java.net.URI;
 import java.util.Objects;
 
-final class HttpUri {
+public final class HttpUri {
     private HttpUri() {
     }
 
-    static URI absolute(URI uri) {
+    public static URI absolute(URI uri) {
         Objects.requireNonNull(uri, "uri");
         String scheme = uri.getScheme();
         String authority = uri.getRawAuthority();
@@ -38,7 +38,7 @@ final class HttpUri {
                 + port + uri.getRawPath() + (query == null ? "" : "?" + query));
     }
 
-    static URI base(URI uri) {
+    public static URI base(URI uri) {
         URI base = absolute(uri);
         if (base.getRawQuery() != null) {
             throw new IllegalArgumentException("An HTTP base URL must not contain a query");
@@ -46,7 +46,7 @@ final class HttpUri {
         return base.getRawPath().endsWith("/") ? base : URI.create(base + "/");
     }
 
-    static URI resolve(URI base, URI reference) {
+    public static URI resolve(URI base, URI reference) {
         Objects.requireNonNull(reference, "reference");
         if (reference.isAbsolute()) {
             return absolute(reference);
@@ -56,6 +56,10 @@ final class HttpUri {
             throw invalid();
         }
         return absolute(base.resolve(reference));
+    }
+
+    public static String queryPair(String name, String value) {
+        return QueryEncoding.encode(name) + "=" + QueryEncoding.encode(value);
     }
 
     private static IllegalArgumentException invalid() {
