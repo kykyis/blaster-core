@@ -3,5 +3,7 @@ plugins {
 }
 
 dependencies {
+    api project(':blaster-core')
+
     implementation 'org.yaml:snakeyaml:2.4'
 }
