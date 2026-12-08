@@ -1,0 +1,122 @@
+package io.blaster.cli;
+
+import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.AclEntry;
+import java.nio.file.attribute.AclEntryFlag;
+import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryType;
+import java.nio.file.attribute.AclFileAttributeView;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
+
+final class StateDirectory {
+    private static final Set<String> POSIX_LOCAL = Set.of("apfs", "hfs", "hfsplus", "ext2", "ext3", "ext4",
+            "xfs", "btrfs", "zfs", "tmpfs", "ramfs", "overlay", "ufs");
+    private static final Set<String> WINDOWS_LOCAL = Set.of("ntfs", "refs");
+    private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
+
+    private StateDirectory() {}
+
+    static Path open(Path requested, boolean create) throws IOException {
+        var path = requested.toAbsolutePath().normalize();
+        if (path.getParent() == null) {
+            throw new IOException("Use a private state subdirectory");
+        }
+        try {
+            var parent = path.getParent().toRealPath();
+            path = parent.resolve(path.getFileName());
+            var store = Files.getFileStore(parent);
+            var fsType = store.type().toLowerCase(Locale.ROOT);
+            if (!(WINDOWS ? WINDOWS_LOCAL : POSIX_LOCAL).contains(fsType)) {
+                throw new IOException("Unsupported state filesystem: " + fsType);
+            }
+            if (WINDOWS) {
+                requireLocalDrive(parent);
+            }
+            var owner = path.getFileSystem().getUserPrincipalLookupService()
+                    .lookupPrincipalByName(System.getProperty("user.name"));
+            var permissions = PosixFilePermissions.fromString("rwx------");
+            var acl = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
+                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
+                    .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT).build();
+            if (create) {
+                boolean created = false;
+                try {
+                    Files.createDirectory(path, WINDOWS ? initialAcl(acl) : PosixFilePermissions.asFileAttribute(permissions));
+                    created = true;
+                } catch (FileAlreadyExistsException existing) {
+                    // Existing state directories must already have private permissions.
+                }
+                if (created && WINDOWS && !owner.equals(Files.getOwner(path, NOFOLLOW_LINKS))) {
+                    Files.setOwner(path, owner);
+                }
+            }
+            if (!Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS).isDirectory()
+                    || !Files.getFileStore(path).equals(store)) {
+                throw new IOException("State path must be a directory on the same local filesystem as its parent");
+            }
+            var view = WINDOWS ? Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS)
+                    : Files.getFileAttributeView(path, PosixFileAttributeView.class, NOFOLLOW_LINKS);
+            if (view == null || !owner.equals(view.getOwner())) {
+                throw new IOException("State directory must be owned by the current user");
+            }
+            boolean privateAccess = view instanceof AclFileAttributeView aclView
+                    ? aclView.getAcl().stream().noneMatch(entry -> entry.type() == AclEntryType.ALLOW
+                        && !entry.principal().equals(owner) && !entry.permissions().isEmpty())
+                    : ((PosixFileAttributeView) view).readAttributes().permissions().equals(permissions);
+            if (!privateAccess) {
+                throw new IOException("State directory must be private to the current user");
+            }
+            return path;
+        } catch (UnsupportedOperationException | SecurityException unsupported) {
+            throw new IOException("Cannot verify state directory ownership and access", unsupported);
+        }
+    }
+
+    private static FileAttribute<List<AclEntry>> initialAcl(AclEntry acl) {
+        return new FileAttribute<>() {
+            public String name() { return "acl:acl"; }
+            public List<AclEntry> value() { return List.of(acl); }
+        };
+    }
+
+    private static void requireLocalDrive(Path directory) throws IOException {
+        var root = directory.getRoot().toString();
+        if (root.length() != 3 || !root.substring(0, 1).matches("[A-Za-z]") || root.charAt(1) != ':') {
+            throw new IOException("State directory must be on a local Windows drive");
+        }
+        var systemRoot = System.getenv("SystemRoot");
+        if (systemRoot == null) {
+            throw new IOException("Cannot verify the Windows state drive");
+        }
+        var powershell = Path.of(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        var command = "$drive = [System.IO.DriveInfo]::new('" + root.substring(0, 1)
+                + "'); if ($drive.DriveType -in @('Fixed', 'Removable', 'Ram')) { exit 0 }; exit 1";
+        var check = new ProcessBuilder(powershell.toString(), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+        try {
+            if (!check.waitFor(5, TimeUnit.SECONDS) || check.exitValue() != 0) {
+                throw new IOException("State directory must be on a verified local Windows drive");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while checking the Windows state drive", interrupted);
+        } finally {
+            if (check.isAlive()) {
+                check.destroyForcibly();
+            }
+        }
+    }
+}
