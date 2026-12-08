@@ -6,3 +6,12 @@ dependencies {
     api project(':blaster-core')
     api project(':blaster-spi')
 }
+
+def packagedDataProvider = project(':blaster-data-local').layout.buildDirectory.file('libs/blaster-data-local.jar')
+tasks.named('test', Test) {
+    dependsOn ':blaster-data-local:jar'
+    inputs.file(packagedDataProvider)
+    jvmArgumentProviders.add({
+        ["-Dblaster.data.provider.jar=${packagedDataProvider.get().asFile.absolutePath}"]
+    } as CommandLineArgumentProvider)
+}

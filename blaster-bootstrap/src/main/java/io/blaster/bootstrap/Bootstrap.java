@@ -13,18 +13,29 @@ import io.blaster.core.run.Runner;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;
+import io.blaster.spi.data.DataProviderCatalog;
 
 public final class Bootstrap {
     private final Runner runner;
     private final ProviderCatalog catalog;
+    private final DataProviderCatalog dataProviders;
 
     public Bootstrap() {
-        this(new Runner(), ProviderCatalog.discover(Thread.currentThread().getContextClassLoader()));
+        this(Thread.currentThread().getContextClassLoader());
+    }
+
+    private Bootstrap(ClassLoader loader) {
+        this(new Runner(), ProviderCatalog.discover(loader), DataProviderCatalog.discover(loader));
     }
 
     public Bootstrap(Runner runner, ProviderCatalog catalog) {
+        this(runner, catalog, DataProviderCatalog.discover(Thread.currentThread().getContextClassLoader()));
+    }
+
+    public Bootstrap(Runner runner, ProviderCatalog catalog, DataProviderCatalog dataProviders) {
         this.runner = Objects.requireNonNull(runner, "runner");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
+        this.dataProviders = Objects.requireNonNull(dataProviders, "dataProviders");
     }
 
     public RunHandle start(RunPlan plan, List<? extends ClientSpec<?, ?>> clients) throws Exception {
