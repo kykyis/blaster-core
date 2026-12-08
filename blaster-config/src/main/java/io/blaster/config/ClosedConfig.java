@@ -2,27 +2,37 @@ package io.blaster.config;
 
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.OpenProfile;
 
 /** Unbound configuration for a scheduled run. */
-public record ClosedConfig(Path source, int maxActiveUsers, java.util.List<Entry> entries,
+public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries, List<Group> groups,
                            Map<String, Position> positions, Map<String, Client> clients) {
     public ClosedConfig {
-        entries = java.util.List.copyOf(entries);
+        entries = List.copyOf(entries);
+        groups = List.copyOf(groups);
         positions = Map.copyOf(positions);
-        clients = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(clients));
+        clients = Collections.unmodifiableMap(new LinkedHashMap<>(clients));
     }
 
     public ClosedConfig(Path source, String name, String scenario, int users, int maxActiveUsers, Duration duration,
                         Map<String, Position> positions, Map<String, Client> clients, ClosedProfile closed, OpenProfile open) {
-        this(source, maxActiveUsers, java.util.List.of(new Entry(name, scenario, new Model(users, duration, closed, open))),
+        this(source, maxActiveUsers, List.of(new Entry(name, scenario, new Model(users, duration, closed, open))), List.of(),
                 positions, clients);
     }
 
     public record Entry(String name, String scenario, Model model) {}
+
+    public record Group(String name, Model model, Map<String, Integer> weights) {
+        public Group {
+            weights = Collections.unmodifiableMap(new LinkedHashMap<>(weights));
+        }
+    }
 
     public record Model(int users, Duration duration, ClosedProfile closed, OpenProfile open) {
         public ClosedProfile closedCurve() {

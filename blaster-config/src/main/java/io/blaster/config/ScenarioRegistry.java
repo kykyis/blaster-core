@@ -46,7 +46,7 @@ public final class ScenarioRegistry {
     }
 
     public ScheduledRun resolve(ClosedConfig config) {
-        if (config.entries().size() != 1) {
+        if (config.entries().size() != 1 || !config.groups().isEmpty()) {
             throw new IllegalArgumentException("Expected one scenario");
         }
         var entry = config.entries().getFirst();
@@ -59,19 +59,33 @@ public final class ScenarioRegistry {
     }
 
     public RunPlan resolvePlan(ClosedConfig config) {
-        if (config.entries().size() == 1) {
+        if (config.entries().size() == 1 && config.groups().isEmpty()) {
             return resolve(config).plan();
         }
         var catalog = new ArrayList<ScenarioPlan>();
-        var schedules = new ArrayList<ScenarioSchedule>();
+        var schedules = new LinkedHashMap<String, ScenarioSchedule>();
         for (int i = 0; i < config.entries().size(); i++) {
             var entry = config.entries().get(i);
             catalog.add(bind(config, entry, i));
             var model = entry.model();
-            schedules.add(model.open() == null ? ScenarioSchedule.closed(entry.name(), model.closedCurve())
-                    : ScenarioSchedule.open(entry.name(), model.open()));
+            if (model != null) {
+                schedules.put(entry.name(), model.open() == null ? ScenarioSchedule.closed(entry.name(), model.closedCurve())
+                        : ScenarioSchedule.open(entry.name(), model.open()));
+            }
         }
-        return RunPlan.scheduled(catalog, schedules, config.maxActiveUsers());
+        for (int i = 0; i < config.groups().size(); i++) {
+            var group = config.groups().get(i);
+            var model = group.model();
+            try {
+                var members = model.open() == null ? ScenarioSchedule.closedGroup(group.weights(), model.closedCurve())
+                        : ScenarioSchedule.openGroup(group.weights(), model.open());
+                members.forEach(member -> schedules.put(member.scenarioId(), member));
+            } catch (IllegalArgumentException invalid) {
+                throw config.error(ConfigException.Kind.SEMANTIC, "/groups/" + i + "/members", invalid.getMessage());
+            }
+        }
+        return RunPlan.scheduled(catalog, catalog.stream().map(scenario -> schedules.get(scenario.id())).toList(),
+                config.maxActiveUsers());
     }
 
     private ScenarioPlan bind(ClosedConfig config, ClosedConfig.Entry entry, int index) {

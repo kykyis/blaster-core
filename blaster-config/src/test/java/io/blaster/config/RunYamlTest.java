@@ -22,6 +22,34 @@ class RunYamlTest {
     @TempDir Path temp;
 
     @Test
+    void compilesWeightedClosedAndOpenGroups() throws Exception {
+        var yaml = """
+                schemaVersion: 1
+                maxActiveUsers: 4
+                scenarios:
+                  - {name: first, scenario: work}
+                  - {name: second, scenario: work}
+                  - {name: zero, scenario: work}
+                groups:
+                  - name: orders
+                    model: {type: closed, vus: 3, duration: 1s}
+                    members: {second: 1, first: 2, zero: 0}
+                """;
+        var registry = new ScenarioRegistry(java.util.List.of(new io.blaster.core.run.plan.ScenarioPlan("work", user -> fail())));
+        var closed = registry.resolvePlan(RunYaml.read(write(yaml))).schedules();
+        assertEquals(java.util.List.of(2, 1, 0), closed.stream().map(item -> item.targetAt(0)).toList());
+        var open = registry.resolvePlan(RunYaml.read(write(yaml.replace("closed, vus: 3", "open, usersPerSecond: 6")))).schedules();
+        assertEquals(java.util.List.of(4L, 2L, 0L), open.stream().map(item -> item.arrivals().total()).toList());
+        var duplicate = assertThrows(ConfigException.class, () -> RunYaml.read(write(yaml + """
+                  - name: repeated
+                    model: {type: closed, vus: 1, duration: 1s}
+                    members: {first: 1}
+                """)));
+        assertEquals("/groups/1/members/first", duplicate.pointer());
+        reject(yaml.replace("second: 1", "second: -1"), "/groups/0/members/second");
+    }
+
+    @Test
     void bindsDistinctInstancesOfOneRegistrationAndLocatesErrors() throws Exception {
         var yaml = VALID + """
                   - name: browsing
