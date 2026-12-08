@@ -149,8 +149,16 @@ public final class RunYaml {
             if (modelNode != null) {
                 validate(modelNode, schemaDefinition("model"), modelPath);
             }
+            BigDecimal tph = scenario.containsKey("tph") ? decimal(scenario.get("tph"), path + "/tph") : null;
+            boolean percent = modelNode != null && mapping(modelNode, modelPath).containsKey("startPercent");
+            if (percent && (tph == null || grouped.contains(name))) {
+                throw error(Kind.SEMANTIC, path + "/tph", "A percentage model requires an independent scenario with a positive tph");
+            }
+            if (!percent && tph != null) {
+                throw error(Kind.SEMANTIC, path + "/tph", "tph requires an open percentage model");
+            }
             entries.add(new ClosedConfig.Entry(name, registration,
-                    modelNode == null ? null : model(modelNode, modelPath, cap), i));
+                    modelNode == null ? null : model(modelNode, modelPath, cap, tph), i));
         }
         for (var override : overrides.keySet()) {
             if (!names.contains(override)) {
@@ -359,7 +367,7 @@ public final class RunYaml {
                 if (weights.values().stream().noneMatch(weight -> weight > 0)) {
                     throw error(Kind.SEMANTIC, memberPath, "At least one weight must be positive");
                 }
-                groups.add(new ClosedConfig.Group(name, model(group.get("model"), path + "/model", cap), weights, i));
+                groups.add(new ClosedConfig.Group(name, model(group.get("model"), path + "/model", cap, null), weights, i));
             }
         }
         for (int i = 0; i < entries.size(); i++) {
@@ -371,7 +379,7 @@ public final class RunYaml {
         return groups;
     }
 
-    private ClosedConfig.Model model(Node node, String path, int cap) {
+    private ClosedConfig.Model model(Node node, String path, int cap, BigDecimal tph) {
         var model = mapping(node, path);
         boolean open = "open".equals(string(model.get("type"), path + "/type"));
         var closedProfile = !open && model.containsKey("segments") ? closedProfile(model, path, cap) : null;
@@ -380,20 +388,28 @@ public final class RunYaml {
         if (users > cap) {
             throw error(Kind.SEMANTIC, path + "/vus", "Closed target exceeds maxActiveUsers");
         }
-        var openProfile = open ? openProfile(model, path) : null;
+        var openProfile = open ? openProfile(model, path, tph) : null;
         var span = open ? openProfile.duration() : closedProfile == null
                 ? duration(model.get("duration"), path + "/duration") : closedProfile.duration();
         return new ClosedConfig.Model(users, span, closedProfile, openProfile);
     }
 
-    private OpenProfile openProfile(Map<String, Node> model, String path) {
+    private OpenProfile openProfile(Map<String, Node> model, String path, BigDecimal tph) {
         try {
             if (!model.containsKey("segments")) {
                 var rate = decimal(model.get("usersPerSecond"), path + "/usersPerSecond");
                 return new OpenProfile(rate, duration(model.get("duration"), path + "/duration"));
             }
-            var start = decimal(model.get("startUsersPerSecond"), path + "/startUsersPerSecond");
-            var profile = new OpenProfile(start, parts(model, path, "toUsersPerSecond", 0));
+            boolean percent = model.containsKey("startPercent");
+            if (percent && tph == null) {
+                throw error(Kind.SEMANTIC, path + "/startPercent", "Percentage rates require an external scenario tph");
+            }
+            var startField = percent ? "startPercent" : "startUsersPerSecond";
+            var targetField = percent ? "toPercent" : "toUsersPerSecond";
+            var factor = percent ? tph.movePointLeft(2) : BigDecimal.ONE;
+            var start = decimal(model.get(startField), path + "/" + startField).multiply(factor);
+            var unit = percent ? Duration.ofHours(1) : Duration.ofSeconds(1);
+            var profile = new OpenProfile(start, unit, parts(model, path, targetField, 0, factor));
             if (!model.containsKey("repeat")) {
                 return profile;
             }
@@ -410,7 +426,7 @@ public final class RunYaml {
     private ClosedProfile closedProfile(Map<String, Node> model, String path, int cap) {
         int start = closedTarget(model.get("startVus"), path + "/startVus", cap);
         try {
-            var profile = new ClosedProfile(start, parts(model, path, "toVus", cap));
+            var profile = new ClosedProfile(start, parts(model, path, "toVus", cap, BigDecimal.ONE));
             if (!model.containsKey("repeat")) {
                 return profile;
             }
@@ -424,7 +440,7 @@ public final class RunYaml {
         }
     }
 
-    private List<ProfilePart> parts(Map<String, Node> model, String modelPath, String targetField, int closedCap) {
+    private List<ProfilePart> parts(Map<String, Node> model, String modelPath, String targetField, int closedCap, BigDecimal factor) {
         var entries = ((SequenceNode) model.get("segments")).getValue();
         var parts = new ArrayList<ProfilePart>(entries.size());
         for (int i = 0; i < entries.size(); i++) {
@@ -436,7 +452,7 @@ public final class RunYaml {
                 continue;
             }
             var targetPath = path + "/" + targetField;
-            var target = closedCap == 0 ? decimal(fields.get(targetField), targetPath)
+            var target = closedCap == 0 ? decimal(fields.get(targetField), targetPath).multiply(factor)
                     : BigDecimal.valueOf(closedTarget(fields.get(targetField), targetPath, closedCap));
             if (kind.equals("step")) {
                 if (i == entries.size() - 1 || !parts.isEmpty() && parts.getLast() instanceof ProfilePart.Step) {
@@ -619,13 +635,15 @@ public final class RunYaml {
         var discriminator = path.endsWith("/model") ? "type" : "kind";
         var key = string(fields.get(discriminator), path + "/" + discriminator);
         boolean structured = fields.containsKey("segments") || fields.containsKey("startVus")
-                || fields.containsKey("startUsersPerSecond");
+                || fields.containsKey("startUsersPerSecond") || fields.containsKey("startPercent");
+        boolean percent = fields.containsKey("startPercent");
         for (var option : alternatives) {
             var candidate = (Map<?, ?>) option;
             var properties = (Map<?, ?>) candidate.get("properties");
             var expected = (Map<?, ?>) properties.get(discriminator);
             if (key.equals(expected.get("const"))
-                    && (!discriminator.equals("type") || structured == properties.containsKey("segments"))) {
+                    && (!discriminator.equals("type") || structured == properties.containsKey("segments")
+                        && percent == properties.containsKey("startPercent"))) {
                 return candidate;
             }
         }

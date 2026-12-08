@@ -35,7 +35,8 @@ public final class OpenProfile implements ArrivalSlots {
         this(usersPerSecond, Duration.ofSeconds(1), parts);
     }
 
-    private OpenProfile(BigDecimal start, Duration unit, List<ProfilePart> parts) {
+    /** Builds a segmented arrival curve in the supplied rate unit. */
+    public OpenProfile(BigDecimal start, Duration unit, List<ProfilePart> parts) {
         long unitNanos = NanoClock.toNanos(unit);
         if (unitNanos == 0) {
             throw new IllegalArgumentException("Rate unit must be positive");

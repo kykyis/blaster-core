@@ -25,6 +25,37 @@ class RunYamlTest {
     private static final class DisabledExample {}
 
     @Test
+    void compilesPercentageProfilesFromEachScenariosExactHourlyRate() throws Exception {
+        var path = temp.resolve("profile.json");
+        var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");
+        var json = """
+                {"schemaVersion":1,"scenarios":[{"name":"first","path":"example.Work","tph":83},
+                 {"name":"second","path":"example.Work","tph":34}],
+                 "model":{"type":"open","startPercent":100,"segments":[{"kind":"hold","duration":"1h"}]}}
+                """;
+        Files.writeString(path, json);
+        var config = RunYaml.read(file);
+        assertEquals(83, config.entries().get(0).model().open().total());
+        assertEquals(34, config.entries().get(1).model().open().total());
+        var descending = "{\"kind\":\"ramp\",\"toPercent\":250,\"duration\":\"2h\"},"
+                + "{\"kind\":\"ramp\",\"toPercent\":150,\"duration\":\"1h\"},"
+                + "{\"kind\":\"ramp\",\"toPercent\":100,\"duration\":\"1h\"}";
+        Files.writeString(path, json.replace("{\"kind\":\"hold\",\"duration\":\"1h\"}", descending));
+        assertEquals(4, RunYaml.read(file).entries().getFirst().model().open().duration().toHours());
+        var steps = java.util.stream.IntStream.rangeClosed(1, 5)
+                .mapToObj(index -> "{\"kind\":\"step\",\"toPercent\":" + (index * 100)
+                        + "},{\"kind\":\"hold\",\"duration\":\"1h\"}")
+                .collect(java.util.stream.Collectors.joining(","));
+        Files.writeString(path, json.replace("{\"kind\":\"hold\",\"duration\":\"1h\"}", steps));
+        var profile = RunYaml.read(file).entries().getFirst().model().open();
+        assertEquals(5, profile.duration().toHours());
+        assertEquals(83 * 15, profile.total());
+        Files.writeString(path, json.replace("\"type\":\"open\",\"startPercent\":100,\"segments\":[{\"kind\":\"hold\",\"duration\":\"1h\"}]",
+                "\"type\":\"closed\",\"vus\":2,\"duration\":\"1h\""));
+        assertEquals("/scenarios/0/tph", assertThrows(ConfigException.class, () -> RunYaml.read(file)).pointer());
+    }
+
+    @Test
     void appliesTypedJavaDefaultsBeforeFilesAndExplicitOverridesAfterFiles() throws Exception {
         var registry = ScenarioRegistry.registered(new ScenarioRegistry.Registration(
                 new io.blaster.core.run.plan.ScenarioPlan("create-and-confirm", user -> fail()),
