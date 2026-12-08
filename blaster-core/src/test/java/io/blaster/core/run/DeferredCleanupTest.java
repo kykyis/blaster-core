@@ -114,7 +114,7 @@ class DeferredCleanupTest {
     void freezesBeforeConfirmingAnExitAtTheSameTime() throws Exception {
         try (var clock = new ManualDeadlineTimer()) {
             var control = new RunControl(UUID.randomUUID(), 1, clock.clock, clock, 0, 10);
-            var handle = new RunHandle(control::stop);
+            var handle = new RunHandle(UUID.randomUUID(), control::stop);
             control.attach(handle::publish);
             assertTrue(control.openWindow());
             var completed = new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), null);
@@ -134,7 +134,7 @@ class DeferredCleanupTest {
     void freezesHttpCountsBeforeLateWriteAndFinalizationWithTwoUsers() throws Exception {
         try (var clock = new ManualDeadlineTimer()) {
             var control = new RunControl(UUID.randomUUID(), 2, clock.clock, clock, 0, 10);
-            var handle = new RunHandle(control::stop);
+            var handle = new RunHandle(UUID.randomUUID(), control::stop);
             control.attach(handle::publish);
             assertTrue(control.openWindow());
 

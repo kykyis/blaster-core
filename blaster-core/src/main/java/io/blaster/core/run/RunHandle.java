@@ -1,6 +1,7 @@
 package io.blaster.core.run;
 
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
@@ -13,10 +14,16 @@ public final class RunHandle {
     private final CompletableFuture<Void> cleanup = new CompletableFuture<>();
     private final CompletionStage<Void> publicCleanup = cleanup.minimalCompletionStage();
 
+    private final UUID runId;
     private final Runnable requestStop;
 
-    RunHandle(Runnable requestStop) {
+    RunHandle(UUID runId, Runnable requestStop) {
+        this.runId = runId;
         this.requestStop = requestStop;
+    }
+
+    public UUID runId() {
+        return runId;
     }
 
     public CompletionStage<RunOutcome> stop() {

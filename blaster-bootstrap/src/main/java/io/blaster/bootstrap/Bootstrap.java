@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.run.RunHandle;
@@ -55,11 +56,15 @@ public final class Bootstrap {
         }
 
         public RunHandle start() throws Exception {
-            return openRun(plan, selections);
+            return start(handle -> {});
+        }
+
+        public RunHandle start(Consumer<RunHandle> onHandoff) throws Exception {
+            return openRun(plan, selections, Objects.requireNonNull(onHandoff, "onHandoff"));
         }
     }
 
-    private RunHandle openRun(RunPlan plan, List<Selection> selections) throws Exception {
+    private RunHandle openRun(RunPlan plan, List<Selection> selections, Consumer<RunHandle> onHandoff) throws Exception {
         var resources = new ResourceScope();
         var bindings = new LinkedHashMap<String, Object>();
         try {
@@ -84,7 +89,7 @@ public final class Bootstrap {
             }
             throw failure;
         }
-        return runner.start(plan, resources, bindings);
+        return runner.start(plan, resources, bindings, onHandoff);
     }
 
     private Map<String, Selection> validate(List<? extends ClientSpec<?, ?>> clients) {

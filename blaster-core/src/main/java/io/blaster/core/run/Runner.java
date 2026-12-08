@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
+import java.util.function.Consumer;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
@@ -62,11 +63,19 @@ public final class Runner {
     }
 
     public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients) {
+        return start(plan, externalResources, clients, handle -> {});
+    }
+
+    /** Publishes the handle before the coordinator can start preparing the run. */
+    public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients,
+                           Consumer<RunHandle> onHandoff) {
+        Objects.requireNonNull(onHandoff, "onHandoff");
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
         var bindings = new NamedClients(clients);
         var ownership = externalResources.transferToRun();
         DeadlineTimer openedTimer = null;
+        RunHandle published = null;
         try {
             var runId = UUID.randomUUID();
             var timer = timers.apply(clock);
@@ -75,8 +84,10 @@ public final class Runner {
             var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
                     settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings,
                     settings.scheduledClosed() ? 32 : Integer.MAX_VALUE);
-            var handle = new RunHandle(control::stop);
+            var handle = new RunHandle(runId, control::stop);
+            published = handle;
             control.attach(handle::publish);
+            onHandoff.accept(handle);
             coordinators.newThread(() -> runCoordinator(runId, plan, ownership, handle, control, timer)).start();
             return handle;
         } catch (RuntimeException | Error failure) {
@@ -98,6 +109,9 @@ public final class Runner {
             }
             if (cleanup.interrupted()) {
                 Thread.currentThread().interrupt();
+            }
+            if (published != null) {
+                published.failFinalization(failure);
             }
             throw failure;
         }
