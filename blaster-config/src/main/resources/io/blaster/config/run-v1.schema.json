@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "maxActiveUsers", "scenarios"],
+  "properties": {
+    "schemaVersion": {"type": "integer", "const": 1},
+    "maxActiveUsers": {"type": "integer", "minimum": 1},
+    "scenarios": {
+      "type": "array", "minItems": 1, "maxItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["name", "scenario", "model"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "scenario": {"type": "string", "minLength": 1},
+          "model": {
+            "type": "object", "additionalProperties": false,
+            "required": ["type", "vus", "duration"],
+            "properties": {
+              "type": {"type": "string", "const": "closed"},
+              "vus": {"type": "integer", "minimum": 1},
+              "duration": {"type": "string", "minLength": 1}
+            }
+          }
+        }
+      }
+    }
+  }
+}

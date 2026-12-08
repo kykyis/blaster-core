@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -24,6 +25,7 @@ import org.yaml.snakeyaml.nodes.SequenceNode;
 import org.yaml.snakeyaml.nodes.Tag;
 
 public final class RunYaml {
+    private static final Map<?, ?> SCHEMA = loadSchema();
     private static final int MAX_BYTES = 1_048_576;
     private static final Pattern DURATION = Pattern.compile("([0-9]+)(ns|us|ms|s|m|h)");
 
@@ -40,21 +42,12 @@ public final class RunYaml {
 
     private ClosedConfig read() {
         Node root = document();
+        validate(root, SCHEMA, "");
         var run = mapping(root, "");
-        int version = positive(run.get("schemaVersion"), "/schemaVersion");
-        if (version != 1) {
-            throw error(Kind.STRUCTURE, "/schemaVersion", "Expected schema version 1");
-        }
         int cap = positive(run.get("maxActiveUsers"), "/maxActiveUsers");
-        var scenarios = run.get("scenarios");
-        if (!(scenarios instanceof SequenceNode sequence) || sequence.getValue().size() != 1) {
-            throw error(Kind.STRUCTURE, "/scenarios", "Expected exactly one scenario");
-        }
-        var scenario = mapping(sequence.getValue().getFirst(), "/scenarios/0");
+        var scenarios = (SequenceNode) run.get("scenarios");
+        var scenario = mapping(scenarios.getValue().getFirst(), "/scenarios/0");
         var model = mapping(scenario.get("model"), "/scenarios/0/model");
-        if (!"closed".equals(string(model.get("type"), "/scenarios/0/model/type"))) {
-            throw error(Kind.STRUCTURE, "/scenarios/0/model/type", "Expected a constant closed model");
-        }
         int users = positive(model.get("vus"), "/scenarios/0/model/vus");
         if (users > cap) {
             throw error(Kind.SEMANTIC, "/scenarios/0/model/vus", "Closed target exceeds maxActiveUsers");
@@ -92,6 +85,65 @@ public final class RunYaml {
             throw error(Kind.STRUCTURE, "", "Invalid YAML structure");
         } catch (IOException failure) {
             throw error(Kind.STRUCTURE, "", "Cannot read YAML as UTF-8 (" + failure.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private static Map<?, ?> loadSchema() {
+        try (var input = RunYaml.class.getResourceAsStream("run-v1.schema.json")) {
+            if (input == null) {
+                throw new IllegalStateException("Missing the bundled run schema");
+            }
+            return new Yaml().load(input);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot load the bundled run schema", failure);
+        }
+    }
+
+    // Only the keywords used in the bundled schema are needed for this slice.
+    private void validate(Node node, Map<?, ?> schema, String path) {
+        mark(path, node);
+        Object value = switch ((String) schema.get("type")) {
+            case "object" -> {
+                var fields = mapping(node, path);
+                if (schema.get("required") instanceof List<?> required) {
+                    for (var key : required) {
+                        if (!fields.containsKey(key)) {
+                            throw error(Kind.STRUCTURE, path + "/" + escape((String) key), "Required field is missing");
+                        }
+                    }
+                }
+                Map<?, ?> properties = schema.get("properties") instanceof Map<?, ?> known ? known : Map.of();
+                fields.forEach((key, child) -> {
+                    var childPath = path + "/" + escape(key);
+                    if (properties.get(key) instanceof Map<?, ?> property) {
+                        validate(child, property, childPath);
+                    } else if (schema.get("additionalProperties") instanceof Map<?, ?> additional) {
+                        validate(child, additional, childPath);
+                    } else if (Boolean.FALSE.equals(schema.get("additionalProperties"))) {
+                        throw error(Kind.STRUCTURE, childPath, "Unknown field");
+                    }
+                });
+                yield fields;
+            }
+            case "array" -> {
+                if (!(node instanceof SequenceNode sequence) || !Tag.SEQ.equals(node.getTag())) {
+                    throw error(Kind.STRUCTURE, path, "Expected an array");
+                }
+                var entries = sequence.getValue();
+                if (entries.size() < (int) schema.get("minItems") || entries.size() > (int) schema.get("maxItems")) {
+                    throw error(Kind.STRUCTURE, path, "Expected exactly one scenario");
+                }
+                for (int i = 0; i < entries.size(); i++) {
+                    validate(entries.get(i), (Map<?, ?>) schema.get("items"), path + "/" + i);
+                }
+                yield entries;
+            }
+            case "integer" -> positive(node, path);
+            case "string" -> string(node, path);
+            default -> throw new IllegalStateException("Unsupported bundled schema type");
+        };
+        if (schema.containsKey("const") && !schema.get("const").equals(value)) {
+            throw error(Kind.STRUCTURE, path, "Expected " + schema.get("const"));
         }
     }
 
