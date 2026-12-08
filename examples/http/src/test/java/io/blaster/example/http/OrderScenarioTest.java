@@ -7,6 +7,13 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import io.blaster.bootstrap.Bootstrap;
+import io.blaster.core.run.Runner;
+import io.blaster.core.run.plan.HistorySettings;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
+import io.blaster.http.response.JsonExtraction;
+import io.blaster.http.response.ResponseException;
+import io.blaster.spi.ProviderCatalog;
 import io.blaster.core.run.RunHandle;
 import io.blaster.core.run.result.RunOutcome;
 import org.junit.jupiter.api.Test;
@@ -36,6 +43,28 @@ class OrderScenarioTest {
                 assertEquals(1, row.completed());
                 assertEquals(1, row.successes());
             }
+        }
+    }
+
+    @Test
+    void stopsOnMissingOrderIdBeforeBuildingTheConfirmation() throws Exception {
+        try (var server = new OrderServer(OrderServer.Mode.MISSING_FIELD)) {
+            var plan = new RunPlan(List.of(OrderScenario.plan(id -> fail("Confirmation factory was called"))),
+                    new RunSettings(OrderScenario.NAME, 1).withHistory(HistorySettings.debug(2, 1)));
+            var bootstrap = new Bootstrap(new Runner(), ProviderCatalog.discover(getClass().getClassLoader()));
+            var outcome = await(bootstrap.start(plan, List.of(OrderScenario.client(server.baseUrl(), Duration.ofSeconds(2)))));
+
+            assertEquals(RunOutcome.Status.COMPLETED, outcome.status());
+            assertEquals(List.of(new OrderServer.Request("POST", "/orders")), server.requests());
+            var metrics = outcome.httpMetrics();
+            assertEquals(1, metrics.total().attempts());
+            assertEquals(1, metrics.total().completed());
+            assertEquals(1, metrics.total().errors());
+            assertFalse(metrics.actions().containsKey("confirmOrder"));
+            var failure = outcome.actions().getFirst().outcome().failure();
+            assertEquals("CANNOT_EXTRACT_DATA", failure.reason());
+            var cause = assertInstanceOf(ResponseException.class, failure.cause());
+            assertEquals(JsonExtraction.DetailReason.MISSING, cause.extractionDetail().reason());
         }
     }
 
