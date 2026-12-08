@@ -15,7 +15,7 @@ public final class RunConfiguration {
 
     public static Bootstrap.PreparedRun prepare(Path file, ScenarioRegistry registry, Bootstrap bootstrap) {
         var config = RunYaml.read(file);
-        var plan = registry.resolve(config).plan();
+        var plan = registry.resolvePlan(config);
         var clients = new ArrayList<ClientSpec<?, ?>>();
         config.clients().forEach((name, client) -> {
             var path = "/clients/" + RunYaml.escape(name);

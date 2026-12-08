@@ -1,11 +1,14 @@
 package io.blaster.config;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.plan.ScheduledRun;
 
 /** Explicit application registrations for scenario keys in YAML. */
@@ -43,10 +46,38 @@ public final class ScenarioRegistry {
     }
 
     public ScheduledRun resolve(ClosedConfig config) {
-        Objects.requireNonNull(config, "config");
-        var registration = scenarios.get(config.scenario());
+        if (config.entries().size() != 1) {
+            throw new IllegalArgumentException("Expected one scenario");
+        }
+        var entry = config.entries().getFirst();
+        var scenario = bind(config, entry, 0);
+        if (entry.model().open() != null) {
+            return ScheduledRun.open(scenario, config.maxActiveUsers(), entry.model().open());
+        }
+        return new ScheduledRun(scenario, entry.model().users(), config.maxActiveUsers(),
+                entry.model().duration(), entry.model().closed());
+    }
+
+    public RunPlan resolvePlan(ClosedConfig config) {
+        if (config.entries().size() == 1) {
+            return resolve(config).plan();
+        }
+        var catalog = new ArrayList<ScenarioPlan>();
+        var schedules = new ArrayList<ScenarioSchedule>();
+        for (int i = 0; i < config.entries().size(); i++) {
+            var entry = config.entries().get(i);
+            catalog.add(bind(config, entry, i));
+            var model = entry.model();
+            schedules.add(model.open() == null ? ScenarioSchedule.closed(entry.name(), model.closedCurve())
+                    : ScenarioSchedule.open(entry.name(), model.open()));
+        }
+        return RunPlan.scheduled(catalog, schedules, config.maxActiveUsers());
+    }
+
+    private ScenarioPlan bind(ClosedConfig config, ClosedConfig.Entry entry, int index) {
+        var registration = scenarios.get(entry.scenario());
         if (registration == null) {
-            throw config.error(ConfigException.Kind.SEMANTIC, "/scenarios/0/scenario", "Unknown scenario registration");
+            throw config.error(ConfigException.Kind.SEMANTIC, "/scenarios/" + index + "/scenario", "Unknown scenario registration");
         }
         for (var name : registration.requiredClients()) {
             if (!config.clients().containsKey(name)) {
@@ -55,10 +86,6 @@ public final class ScenarioRegistry {
             }
         }
         var scenario = registration.scenario();
-        var instance = new ScenarioPlan(config.name(), scenario.scenario(), scenario.lifecycle(), scenario.users());
-        if (config.openProfile() != null) {
-            return ScheduledRun.open(instance, config.maxActiveUsers(), config.openProfile());
-        }
-        return new ScheduledRun(instance, config.users(), config.maxActiveUsers(), config.duration(), config.closedProfile());
+        return new ScenarioPlan(entry.name(), scenario.scenario(), scenario.lifecycle(), scenario.users());
     }
 }

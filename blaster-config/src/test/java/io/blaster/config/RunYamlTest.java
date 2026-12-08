@@ -22,6 +22,27 @@ class RunYamlTest {
     @TempDir Path temp;
 
     @Test
+    void bindsDistinctInstancesOfOneRegistrationAndLocatesErrors() throws Exception {
+        var yaml = VALID + """
+                  - name: browsing
+                    scenario: create-and-confirm
+                    model: {type: open, usersPerSecond: 2, duration: 2s}
+                """;
+        var config = RunYaml.read(write(yaml));
+        var registry = new ScenarioRegistry(java.util.List.of(
+                new io.blaster.core.run.plan.ScenarioPlan("create-and-confirm", user -> fail())));
+        var plan = registry.resolvePlan(config);
+        assertEquals(java.util.List.of("orders", "browsing"),
+                plan.schedules().stream().map(io.blaster.core.run.plan.ScenarioSchedule::scenarioId).toList());
+        assertEquals(2, plan.schedules().getLast().open().duration().toSeconds());
+        var duplicate = assertThrows(ConfigException.class, () -> RunYaml.read(write(yaml.replace("browsing", "orders"))));
+        assertEquals("/scenarios/1/name", duplicate.pointer());
+        var unknown = assertThrows(ConfigException.class, () -> registry.resolvePlan(RunYaml.read(
+                write(yaml.replace("browsing\n    scenario: create-and-confirm", "browsing\n    scenario: other")))));
+        assertEquals("/scenarios/1/scenario", unknown.pointer());
+    }
+
+    @Test
     void composesAndRepeatsStaircasesAndSpikes() throws Exception {
         var staircase = VALID.replace("vus: 2, duration: 30s",
                 "startVus: 1, segments: [{kind: hold, duration: 1s}, {kind: step, toVus: 2}, "

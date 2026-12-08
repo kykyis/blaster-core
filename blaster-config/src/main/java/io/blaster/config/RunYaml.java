@@ -53,20 +53,19 @@ public final class RunYaml {
         validate(root, SCHEMA, "");
         var run = mapping(root, "");
         int cap = positive(run.get("maxActiveUsers"), "/maxActiveUsers");
-        var scenarios = (SequenceNode) run.get("scenarios");
-        var scenario = mapping(scenarios.getValue().getFirst(), "/scenarios/0");
-        var model = mapping(scenario.get("model"), "/scenarios/0/model");
-        var modelPath = "/scenarios/0/model";
-        boolean open = "open".equals(string(model.get("type"), modelPath + "/type"));
-        var closedProfile = !open && model.containsKey("segments") ? closedProfile(model, cap) : null;
-        int users = open ? 0 : closedProfile == null ? positive(model.get("vus"), modelPath + "/vus")
-                : closedProfile.peakUsers();
-        if (users > cap) {
-            throw error(Kind.SEMANTIC, modelPath + "/vus", "Closed target exceeds maxActiveUsers");
+        var entries = new ArrayList<ClosedConfig.Entry>();
+        var names = new java.util.HashSet<String>();
+        var scenarios = ((SequenceNode) run.get("scenarios")).getValue();
+        for (int i = 0; i < scenarios.size(); i++) {
+            var path = "/scenarios/" + i;
+            var scenario = mapping(scenarios.get(i), path);
+            var name = string(scenario.get("name"), path + "/name");
+            if (!names.add(name)) {
+                throw error(Kind.SEMANTIC, path + "/name", "Duplicate scenario name");
+            }
+            entries.add(new ClosedConfig.Entry(name, string(scenario.get("scenario"), path + "/scenario"),
+                    model(scenario.get("model"), path + "/model", cap)));
         }
-        var openProfile = open ? openProfile(model) : null;
-        var span = open ? openProfile.duration() : closedProfile == null
-                ? duration(model.get("duration"), modelPath + "/duration") : closedProfile.duration();
         var clients = new LinkedHashMap<String, ClosedConfig.Client>();
         if (run.containsKey("clients")) {
             mapping(run.get("clients"), "/clients").forEach((name, client) -> {
@@ -76,56 +75,67 @@ public final class RunYaml {
                         string(fields.get("baseUrl"), path + "/baseUrl")));
             });
         }
-        return new ClosedConfig(source, string(scenario.get("name"), "/scenarios/0/name"),
-                string(scenario.get("scenario"), "/scenarios/0/scenario"), users, cap,
-                span, positions, clients, closedProfile, openProfile);
+        return new ClosedConfig(source, cap, entries, positions, clients);
     }
 
-    private static final String MODEL = "/scenarios/0/model";
+    private ClosedConfig.Model model(Node node, String path, int cap) {
+        var model = mapping(node, path);
+        boolean open = "open".equals(string(model.get("type"), path + "/type"));
+        var closedProfile = !open && model.containsKey("segments") ? closedProfile(model, path, cap) : null;
+        int users = open ? 0 : closedProfile == null ? positive(model.get("vus"), path + "/vus")
+                : closedProfile.peakUsers();
+        if (users > cap) {
+            throw error(Kind.SEMANTIC, path + "/vus", "Closed target exceeds maxActiveUsers");
+        }
+        var openProfile = open ? openProfile(model, path) : null;
+        var span = open ? openProfile.duration() : closedProfile == null
+                ? duration(model.get("duration"), path + "/duration") : closedProfile.duration();
+        return new ClosedConfig.Model(users, span, closedProfile, openProfile);
+    }
 
-    private OpenProfile openProfile(Map<String, Node> model) {
+    private OpenProfile openProfile(Map<String, Node> model, String path) {
         try {
             if (!model.containsKey("segments")) {
-                var rate = decimal(model.get("usersPerSecond"), MODEL + "/usersPerSecond");
-                return new OpenProfile(rate, duration(model.get("duration"), MODEL + "/duration"));
+                var rate = decimal(model.get("usersPerSecond"), path + "/usersPerSecond");
+                return new OpenProfile(rate, duration(model.get("duration"), path + "/duration"));
             }
-            var start = decimal(model.get("startUsersPerSecond"), MODEL + "/startUsersPerSecond");
-            var profile = new OpenProfile(start, parts(model, "toUsersPerSecond", 0));
+            var start = decimal(model.get("startUsersPerSecond"), path + "/startUsersPerSecond");
+            var profile = new OpenProfile(start, parts(model, path, "toUsersPerSecond", 0));
             if (!model.containsKey("repeat")) {
                 return profile;
             }
-            var repeat = mapping(model.get("repeat"), MODEL + "/repeat");
-            return repeat.containsKey("count") ? profile.repeat(repeatCount(repeat.get("count"), MODEL + "/repeat/count"))
-                    : profile.repeat(duration(repeat.get("duration"), MODEL + "/repeat/duration"));
+            var repeat = mapping(model.get("repeat"), path + "/repeat");
+            return repeat.containsKey("count") ? profile.repeat(repeatCount(repeat.get("count"), path + "/repeat/count"))
+                    : profile.repeat(duration(repeat.get("duration"), path + "/repeat/duration"));
         } catch (ConfigException located) {
             throw located;
         } catch (IllegalArgumentException invalid) {
-            throw error(Kind.SEMANTIC, MODEL, invalid.getMessage());
+            throw error(Kind.SEMANTIC, path, invalid.getMessage());
         }
     }
 
-    private ClosedProfile closedProfile(Map<String, Node> model, int cap) {
-        int start = closedTarget(model.get("startVus"), MODEL + "/startVus", cap);
+    private ClosedProfile closedProfile(Map<String, Node> model, String path, int cap) {
+        int start = closedTarget(model.get("startVus"), path + "/startVus", cap);
         try {
-            var profile = new ClosedProfile(start, parts(model, "toVus", cap));
+            var profile = new ClosedProfile(start, parts(model, path, "toVus", cap));
             if (!model.containsKey("repeat")) {
                 return profile;
             }
-            var repeat = mapping(model.get("repeat"), MODEL + "/repeat");
-            return repeat.containsKey("count") ? profile.repeat(repeatCount(repeat.get("count"), MODEL + "/repeat/count"))
-                    : profile.repeat(duration(repeat.get("duration"), MODEL + "/repeat/duration"));
+            var repeat = mapping(model.get("repeat"), path + "/repeat");
+            return repeat.containsKey("count") ? profile.repeat(repeatCount(repeat.get("count"), path + "/repeat/count"))
+                    : profile.repeat(duration(repeat.get("duration"), path + "/repeat/duration"));
         } catch (ConfigException located) {
             throw located;
         } catch (IllegalArgumentException invalid) {
-            throw error(Kind.SEMANTIC, MODEL, invalid.getMessage());
+            throw error(Kind.SEMANTIC, path, invalid.getMessage());
         }
     }
 
-    private List<ProfilePart> parts(Map<String, Node> model, String targetField, int closedCap) {
+    private List<ProfilePart> parts(Map<String, Node> model, String modelPath, String targetField, int closedCap) {
         var entries = ((SequenceNode) model.get("segments")).getValue();
         var parts = new ArrayList<ProfilePart>(entries.size());
         for (int i = 0; i < entries.size(); i++) {
-            var path = MODEL + "/segments/" + i;
+            var path = modelPath + "/segments/" + i;
             var fields = mapping(entries.get(i), path);
             var kind = string(fields.get("kind"), path + "/kind");
             if (kind.equals("hold")) {
