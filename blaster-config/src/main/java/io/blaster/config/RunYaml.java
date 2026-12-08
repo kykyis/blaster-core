@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import io.blaster.config.ClosedConfig.Position;
 import io.blaster.config.ConfigException.Kind;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.OpenProfile;
+import io.blaster.core.run.plan.ProfilePart;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.error.Mark;
@@ -79,37 +81,78 @@ public final class RunYaml {
                 span, positions, clients, closedProfile, openProfile);
     }
 
+    private static final String MODEL = "/scenarios/0/model";
+
     private OpenProfile openProfile(Map<String, Node> model) {
-        var path = "/scenarios/0/model";
         try {
             if (!model.containsKey("segments")) {
-                var rate = decimal(model.get("usersPerSecond"), path + "/usersPerSecond");
-                return new OpenProfile(rate, duration(model.get("duration"), path + "/duration"));
+                var rate = decimal(model.get("usersPerSecond"), MODEL + "/usersPerSecond");
+                return new OpenProfile(rate, duration(model.get("duration"), MODEL + "/duration"));
             }
-            var start = decimal(model.get("startUsersPerSecond"), path + "/startUsersPerSecond");
-            var partPath = path + "/segments/0";
-            var segment = mapping(((SequenceNode) model.get("segments")).getValue().getFirst(), partPath);
-            var target = segment.containsKey("toUsersPerSecond")
-                    ? decimal(segment.get("toUsersPerSecond"), partPath + "/toUsersPerSecond") : start;
-            return OpenProfile.linear(start, target, duration(segment.get("duration"), partPath + "/duration"));
+            var start = decimal(model.get("startUsersPerSecond"), MODEL + "/startUsersPerSecond");
+            var profile = new OpenProfile(start, parts(model, "toUsersPerSecond", 0));
+            if (!model.containsKey("repeat")) {
+                return profile;
+            }
+            var repeat = mapping(model.get("repeat"), MODEL + "/repeat");
+            return repeat.containsKey("count") ? profile.repeat(repeatCount(repeat.get("count"), MODEL + "/repeat/count"))
+                    : profile.repeat(duration(repeat.get("duration"), MODEL + "/repeat/duration"));
+        } catch (ConfigException located) {
+            throw located;
         } catch (IllegalArgumentException invalid) {
-            throw error(Kind.SEMANTIC, path, invalid.getMessage());
+            throw error(Kind.SEMANTIC, MODEL, invalid.getMessage());
         }
     }
 
     private ClosedProfile closedProfile(Map<String, Node> model, int cap) {
-        var path = "/scenarios/0/model";
-        int start = integer(model.get("startVus"), path + "/startVus", 0);
-        if (start > cap) {
-            throw error(Kind.SEMANTIC, path + "/startVus", "Closed target exceeds maxActiveUsers");
+        int start = closedTarget(model.get("startVus"), MODEL + "/startVus", cap);
+        try {
+            var profile = new ClosedProfile(start, parts(model, "toVus", cap));
+            if (!model.containsKey("repeat")) {
+                return profile;
+            }
+            var repeat = mapping(model.get("repeat"), MODEL + "/repeat");
+            return repeat.containsKey("count") ? profile.repeat(repeatCount(repeat.get("count"), MODEL + "/repeat/count"))
+                    : profile.repeat(duration(repeat.get("duration"), MODEL + "/repeat/duration"));
+        } catch (ConfigException located) {
+            throw located;
+        } catch (IllegalArgumentException invalid) {
+            throw error(Kind.SEMANTIC, MODEL, invalid.getMessage());
         }
-        var partPath = path + "/segments/0";
-        var segment = mapping(((SequenceNode) model.get("segments")).getValue().getFirst(), partPath);
-        int target = segment.containsKey("toVus") ? integer(segment.get("toVus"), partPath + "/toVus", 0) : start;
+    }
+
+    private List<ProfilePart> parts(Map<String, Node> model, String targetField, int closedCap) {
+        var entries = ((SequenceNode) model.get("segments")).getValue();
+        var parts = new ArrayList<ProfilePart>(entries.size());
+        for (int i = 0; i < entries.size(); i++) {
+            var path = MODEL + "/segments/" + i;
+            var fields = mapping(entries.get(i), path);
+            var kind = string(fields.get("kind"), path + "/kind");
+            if (kind.equals("hold")) {
+                parts.add(new ProfilePart.Hold(duration(fields.get("duration"), path + "/duration")));
+                continue;
+            }
+            var targetPath = path + "/" + targetField;
+            var target = closedCap == 0 ? decimal(fields.get(targetField), targetPath)
+                    : BigDecimal.valueOf(closedTarget(fields.get(targetField), targetPath, closedCap));
+            if (kind.equals("step")) {
+                if (i == entries.size() - 1 || !parts.isEmpty() && parts.getLast() instanceof ProfilePart.Step) {
+                    throw error(Kind.SEMANTIC, path, "Steps require a following timed segment");
+                }
+                parts.add(new ProfilePart.Step(target));
+            } else {
+                parts.add(new ProfilePart.Ramp(target, duration(fields.get("duration"), path + "/duration")));
+            }
+        }
+        return parts;
+    }
+
+    private int closedTarget(Node node, String path, int cap) {
+        int target = integer(node, path, 0);
         if (target > cap) {
-            throw error(Kind.SEMANTIC, partPath + "/toVus", "Closed target exceeds maxActiveUsers");
+            throw error(Kind.SEMANTIC, path, "Closed target exceeds maxActiveUsers");
         }
-        return new ClosedProfile(start, target, duration(segment.get("duration"), partPath + "/duration"));
+        return target;
     }
 
     private Node document() {
@@ -203,6 +246,9 @@ public final class RunYaml {
                         }
                     }
                 }
+                if (schema.containsKey("minProperties") && fields.size() != 1) {
+                    throw error(Kind.STRUCTURE, path, "Expected exactly one repeat limit");
+                }
                 yield fields;
             }
             case "array" -> {
@@ -210,8 +256,11 @@ public final class RunYaml {
                     throw error(Kind.STRUCTURE, path, "Expected an array");
                 }
                 var entries = sequence.getValue();
-                if (entries.size() < (int) schema.get("minItems") || entries.size() > (int) schema.get("maxItems")) {
-                    throw error(Kind.STRUCTURE, path, "Expected exactly one scenario");
+                if (entries.size() < (int) schema.get("minItems")) {
+                    throw error(Kind.STRUCTURE, path, "Expected at least one entry");
+                }
+                if (schema.get("maxItems") instanceof Integer limit && entries.size() > limit) {
+                    throw error(Kind.STRUCTURE, path, "Too many entries");
                 }
                 for (int i = 0; i < entries.size(); i++) {
                     validate(entries.get(i), (Map<?, ?>) schema.get("items"), path + "/" + i);
@@ -225,7 +274,12 @@ public final class RunYaml {
                 }
                 yield number;
             }
-            case "integer" -> integer(node, path, schema.get("minimum") instanceof Integer min ? min : 0);
+            case "integer" -> {
+                if (schema.containsKey("maximum")) {
+                    yield repeatCount(node, path);
+                }
+                yield integer(node, path, schema.get("minimum") instanceof Integer min ? min : 0);
+            }
             case "string" -> string(node, path);
             default -> throw new IllegalStateException("Unsupported bundled schema type");
         };
@@ -292,6 +346,20 @@ public final class RunYaml {
             }
         }
         throw error(Kind.STRUCTURE, path, "Expected a 32-bit integer >= " + minimum);
+    }
+
+    private long repeatCount(Node node, String path) {
+        if (node instanceof ScalarNode scalar && Tag.INT.equals(node.getTag()) && scalar.getValue().matches("[0-9]+")) {
+            try {
+                long count = Long.parseLong(scalar.getValue());
+                if (count > 0) {
+                    return count;
+                }
+            } catch (NumberFormatException ignored) {
+                // Out-of-range counts use the same field diagnostic.
+            }
+        }
+        throw error(Kind.STRUCTURE, path, "Expected a positive 64-bit repeat count");
     }
 
     private BigDecimal decimal(Node node, String path) {

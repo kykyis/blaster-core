@@ -22,6 +22,27 @@ class RunYamlTest {
     @TempDir Path temp;
 
     @Test
+    void composesAndRepeatsStaircasesAndSpikes() throws Exception {
+        var staircase = VALID.replace("vus: 2, duration: 30s",
+                "startVus: 1, segments: [{kind: hold, duration: 1s}, {kind: step, toVus: 2}, "
+                        + "{kind: ramp, toVus: 4, duration: 1s}], repeat: {count: 2}");
+        var closed = RunYaml.read(write(staircase)).closedProfile();
+        assertEquals(2, closed.targetAt(1_000_000_000));
+        assertEquals(3, closed.targetAt(1_500_000_000));
+        assertEquals(1, closed.targetAt(2_000_000_000));
+        assertEquals(Duration.ofSeconds(4), closed.duration());
+        var spike = VALID.replace("type: closed, vus: 2, duration: 30s",
+                "type: open, startUsersPerSecond: 0.4, segments: [{kind: hold, duration: 1s}, "
+                        + "{kind: step, toUsersPerSecond: 1.6}, {kind: hold, duration: 500ms}, "
+                        + "{kind: step, toUsersPerSecond: 0.4}, {kind: hold, duration: 500ms}], repeat: {duration: 3s}");
+        var open = RunYaml.read(write(spike)).openProfile();
+        assertEquals(1_062_500_000, open.offsetOf(0));
+        assertEquals(2_250_000_000L, open.offsetOf(1));
+        reject(spike.replace("repeat: {duration: 3s}", "repeat: {duration: 3s, count: 2}"), "/scenarios/0/model/repeat");
+        reject(staircase.replace("count: 2", "count: 0"), "/scenarios/0/model/repeat/count");
+    }
+
+    @Test
     void compilesOpenRampsAndPlateausAndAddressesWrongUnits() throws Exception {
         var ramp = VALID.replace("type: closed, vus: 2, duration: 30s",
                 "type: open, startUsersPerSecond: 0, segments: [{kind: ramp, toUsersPerSecond: 2, duration: 2s}]");
