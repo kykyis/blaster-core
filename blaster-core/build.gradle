@@ -5,5 +5,15 @@ plugins {
 dependencies {
     api project(':blaster-api')
     implementation 'org.hdrhistogram:HdrHistogram:2.2.2'
+}
 
+def javaExample = tasks.register('javaExample', JavaExec) {
+    group = 'verification'
+    description = 'Run the Java greeting example with the core runtime classpath.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = rootProject.file('examples/java/RunnerExample.java').absolutePath
+}
+
+tasks.named('check') {
+    dependsOn javaExample
 }

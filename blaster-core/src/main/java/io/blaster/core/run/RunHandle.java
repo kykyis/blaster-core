@@ -36,6 +36,13 @@ public final class RunHandle {
         outcome.complete(result);
     }
 
+    void failFinalization(Throwable cause) {
+        var failure = new IllegalStateException("Run finalization failed", cause);
+        // Keep cleanup waiters independent of synchronous observers of the outcome.
+        Thread.startVirtualThread(() -> outcome.completeExceptionally(failure));
+        cleanup.completeExceptionally(failure);
+    }
+
     void finishCleanup(List<Failure> failures) {
         if (failures.isEmpty()) {
             cleanup.complete(null);

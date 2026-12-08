@@ -41,49 +41,15 @@ Existing scenarios that imported classes from `io.blaster.core` or `io.blaster.h
 
 ## Run a Java scenario
 
-Save this example as `RunnerExample.java` in the repository root. It runs one iteration for each of two virtual users. The first action passes its result to a dependent action, which checks the resulting string.
-
-```java
-import java.util.List;
-
-import io.blaster.api.CheckResult;
-import io.blaster.core.run.Runner;
-import io.blaster.core.run.plan.RunPlan;
-import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.run.plan.ScenarioPlan;
-
-import static io.blaster.api.Action.action;
-import static io.blaster.api.Chain.chain;
-
-class RunnerExample {
-    void main() {
-        var scenario = new ScenarioPlan("greeting", user ->
-                chain(action("get-user-id", context -> context.vuId()))
-                        .thenWithResult(id -> action("greet", context -> "Hello, user " + id)
-                                .check("greeting", value -> value.equals("Hello, user " + id)
-                                        ? CheckResult.pass()
-                                        : CheckResult.fail(value))));
-
-        var plan = new RunPlan(List.of(scenario), new RunSettings("greeting", 2));
-        var run = new Runner().start(plan);
-        var result = run.outcome().toCompletableFuture().join();
-        run.cleanup().toCompletableFuture().join();
-
-        System.out.println("Run status: " + result.status());
-        var counts = result.iterationCounts();
-        System.out.printf("Iterations: %d succeeded, %d failed, %d cancelled%n",
-                counts.succeeded(), counts.failed(), counts.cancelled());
-    }
-}
-```
-
-Run the source file with both built JARs on the classpath.
+The [Java example](examples/java/RunnerExample.java) runs one greeting iteration for each of two virtual users.
+The first Action passes its result to a dependent Action. Run the example through Gradle so the classpath
+includes all runtime dependencies.
 
 ```sh
-java --class-path "blaster-api/build/libs/blaster-api.jar:blaster-core/build/libs/blaster-core.jar" RunnerExample.java
+./gradlew :blaster-core:javaExample
 ```
 
-On Windows, use a semicolon as the classpath separator. The example produces this output.
+On Windows, run `.\gradlew.bat :blaster-core:javaExample`. The example produces this output.
 
 ```text
 Run status: COMPLETED

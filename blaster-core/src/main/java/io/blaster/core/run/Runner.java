@@ -2,6 +2,7 @@ package io.blaster.core.run;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -85,7 +86,7 @@ public final class Runner {
                     settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings);
             var handle = new RunHandle(control::stop);
             control.attach(handle::publish);
-            coordinators.newThread(() -> coordinate(runId, plan, ownership, handle, control, timer)).start();
+            coordinators.newThread(() -> runCoordinator(runId, plan, ownership, handle, control, timer)).start();
             return handle;
         } catch (RuntimeException | Error failure) {
             var cleanup = new CleanupFailures();
@@ -111,8 +112,34 @@ public final class Runner {
         }
     }
 
-    private void coordinate(UUID runId, RunPlan plan, ResourceScope.Ownership ownership, RunHandle handle,
-                            RunControl control, DeadlineTimer timer) {
+    private void runCoordinator(UUID runId, RunPlan plan, ResourceScope.Ownership ownership, RunHandle handle,
+                                RunControl control, DeadlineTimer timer) {
+        List<Failure> failures;
+        try {
+            failures = coordinate(runId, plan, ownership, control, timer);
+        } catch (Throwable failure) {
+            try {
+                timer.close();
+            } catch (Throwable closing) {
+                if (closing != failure) {
+                    failure.addSuppressed(closing);
+                }
+            }
+            handle.failFinalization(failure);
+            return;
+        }
+
+        try {
+            timer.close();
+        } catch (Throwable closing) {
+            failures = new ArrayList<>(failures);
+            failures.add(new Failure(ActionExecutor.exceptionReason(closing), Failure.Phase.RESOURCE_CLOSE, closing));
+        }
+        handle.finishCleanup(failures);
+    }
+
+    private List<Failure> coordinate(UUID runId, RunPlan plan, ResourceScope.Ownership ownership,
+                                     RunControl control, DeadlineTimer timer) {
         var resources = new ResourceScope();
         var scope = new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()), plan.lifecycle(), resources);
         var scopes = new ArrayList<ScenarioScope>();
@@ -148,20 +175,21 @@ public final class Runner {
             }
         } finally {
             Thread.interrupted();
-            control.beginCleanup(failure);
-            java.util.function.Consumer<Error> onFatal = error -> control.abort(
-                    new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
-            for (var scenario : scopes.reversed()) {
-                var scenarioResult = windowOpened && scenario.plan().id().equals(plan.settings().scenarioId())
-                        ? control.scopeResult(failure) : new ScopeResult(null);
-                scenario.close(scenarioResult, cleanup, onFatal);
+            try {
+                control.beginCleanup(failure);
+            } finally {
+                java.util.function.Consumer<Error> onFatal = error -> control.abort(
+                        new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
+                for (var scenario : scopes.reversed()) {
+                    var scenarioResult = windowOpened && scenario.plan().id().equals(plan.settings().scenarioId())
+                            ? control.scopeResult(failure) : new ScopeResult(null);
+                    scenario.close(scenarioResult, cleanup, onFatal);
+                }
+                scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
+                ownership.drain(resource -> cleanup.closeResource(resource, onFatal));
             }
-            scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
-            ownership.drain(resource -> cleanup.closeResource(resource, onFatal));
         }
-        var failures = control.finish(cleanup.all());
-        timer.close();
-        handle.finishCleanup(failures);
+        return control.finish(cleanup.all());
     }
 
     private Failure runUsers(RunPlan plan, RunControl control, DeadlineTimer timer) {
