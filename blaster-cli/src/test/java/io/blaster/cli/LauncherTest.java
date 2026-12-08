@@ -5,6 +5,7 @@ import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.bootstrap.Bootstrap;
@@ -135,6 +136,18 @@ class LauncherTest {
         }
         assertEquals(4, validations.get());
         assertEquals(0, opens.get());
+    }
+
+    @Test
+    void reportsStopArgumentUnknownRunAndIoErrorsSeparately() throws Exception {
+        var launcher = new Launcher(new ScenarioRegistry(List.of()), new Bootstrap(new Runner(), ProviderCatalog.of()));
+        var path = temp.resolve("private");
+        var id = UUID.randomUUID().toString();
+        assertEquals(2, invoke(launcher, "stop", "1-1-1-1-1", "--state-dir", path.toString()).code());
+        assertEquals(2, invoke(launcher, "stop", id, "--state-dir", path.toString()).code());
+        assertFalse(Files.exists(path));
+        Files.createFile(path);
+        assertEquals(3, invoke(launcher, "stop", id, "--state-dir", path.toString()).code());
     }
 
     private static Output invoke(Launcher launcher, String... args) {

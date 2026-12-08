@@ -1,8 +1,6 @@
 package io.blaster.cli;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
@@ -14,7 +12,6 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import static java.nio.file.StandardOpenOption.WRITE;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RunStateTest {
@@ -32,17 +29,32 @@ class RunStateTest {
         try (var firstRun = new RunState(root); var secondRun = new RunState(root)) {
             firstRun.register(firstId, firstStop::countDown);
             secondRun.register(secondId, secondStop::countDown);
-            try (var probe = FileChannel.open(first.resolve(RunState.OWNER_LOCK), WRITE)) {
-                assertThrows(OverlappingFileLockException.class, () -> probe.tryLock(0, 1, false));
-            }
-            Files.createFile(first.resolve(RunState.STOP_REQUEST));
+            assertTrue(RunState.requestStop(root, firstId));
+            assertTrue(RunState.requestStop(root, firstId));
             assertTrue(firstStop.await(5, TimeUnit.SECONDS));
             assertEquals(1, secondStop.getCount());
-            Files.createFile(second.resolve(RunState.STOP_REQUEST));
+            assertTrue(RunState.requestStop(root, secondId));
             assertTrue(secondStop.await(5, TimeUnit.SECONDS));
         }
         assertFalse(Files.exists(first));
         assertFalse(Files.exists(second));
+        assertFalse(RunState.requestStop(root, firstId));
+        assertFalse(RunState.requestStop(root, secondId));
+    }
+
+    @Test
+    void leavesAnUnlockedEntryUntouchedEvenIfItContainsAnOldMarker() throws Exception {
+        var root = temp.resolve("private");
+        try (var state = new RunState(root)) {
+            var id = UUID.randomUUID();
+            var entry = Files.createDirectory(root.resolve(id.toString()));
+            Files.createFile(entry.resolve(RunState.OWNER_LOCK));
+            assertFalse(RunState.requestStop(root, id));
+            assertFalse(Files.exists(entry.resolve(RunState.STOP_REQUEST)));
+            Files.createFile(entry.resolve(RunState.STOP_REQUEST));
+            assertFalse(RunState.requestStop(root, id));
+            assertTrue(Files.exists(entry.resolve(RunState.STOP_REQUEST)));
+        }
     }
 
     @Test

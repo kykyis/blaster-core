@@ -8,6 +8,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Function;
 
 import io.blaster.bootstrap.Bootstrap;
@@ -36,11 +37,18 @@ public final class Launcher {
         if (args.length == 2 && args[0].equals("init")) {
             return init(args[1], out, err);
         }
+        if (args.length == 4 && args[0].equals("stop") && args[2].equals("--state-dir")) {
+            return stop(args[1], args[3], out, err);
+        }
         boolean validate = args.length == 2 && args[0].equals("validate");
         boolean run = args.length >= 2 && args[0].equals("run")
                 && (args.length == 2 || args.length == 4 && args[2].equals("--state-dir"));
         if (!validate && !run) {
-            err.println("Usage: blaster validate <yaml> | blaster run <yaml> [--state-dir <dir>] | blaster init <project-dir>");
+            err.println("""
+                    Usage: blaster validate <yaml>
+                           blaster run <yaml> [--state-dir <dir>]
+                           blaster init <project-dir>
+                           blaster stop <run-id> --state-dir <dir>""");
             return 2;
         }
         try {
@@ -79,18 +87,56 @@ public final class Launcher {
         }
     }
 
+    private static int stop(String value, String stateDir, PrintStream out, PrintStream err) {
+        try {
+            var id = UUID.fromString(value);
+            if (!id.toString().equalsIgnoreCase(value)) {
+                throw new IllegalArgumentException("Expected a complete UUID");
+            }
+            if (!RunState.requestStop(Path.of(stateDir), id)) {
+                err.println("No active run: " + id);
+                return 2;
+            }
+            out.println("Stop requested: " + id);
+            return 0;
+        } catch (IllegalArgumentException invalid) {
+            err.println("Invalid stop arguments: " + invalid.getMessage());
+            return 2;
+        } catch (IOException failure) {
+            err.println("Cannot request stop: " + failure.getMessage());
+            return 3;
+        }
+    }
+
+    private static RunState openRunState(Path stateDir) {
+        if (stateDir == null) {
+            return null;
+        }
+        try {
+            return new RunState(stateDir);
+        } catch (IOException failure) {
+            throw new StateFailure(failure);
+        }
+    }
+
+    private static final class StateFailure extends UncheckedIOException {
+        private StateFailure(IOException failure) {
+            super(failure);
+        }
+    }
+
     private int run(Bootstrap.PreparedRun prepared, Path stateDir, PrintStream out, PrintStream err) {
         var shutdown = new RunShutdown(out, err);
         var hook = new Thread(() -> shutdown.shutdown(SHUTDOWN_BUDGET), "blaster-shutdown");
         var runtime = Runtime.getRuntime();
         runtime.addShutdownHook(hook);
-        try (var state = stateDir == null ? null : new RunState(stateDir)) {
+        try (var state = openRunState(stateDir)) {
             var handle = prepared.start(run -> {
                 if (state != null) {
                     try {
                         state.register(run.runId(), shutdown::requestStop);
                     } catch (IOException failure) {
-                        throw new UncheckedIOException(failure);
+                        throw new StateFailure(failure);
                     }
                     out.println("Run ID: " + run.runId());
                     out.flush();
@@ -109,10 +155,9 @@ public final class Launcher {
                 case STOPPED -> 5;
                 case STOP_INCOMPLETE -> 6;
             };
-        } catch (IOException | UncheckedIOException failure) {
+        } catch (StateFailure failure) {
             shutdown.startFailed(failure);
-            var detail = failure instanceof UncheckedIOException wrapped ? wrapped.getCause() : failure;
-            err.println("Run state failed: " + detail.getMessage());
+            err.println("Run state failed: " + failure.getCause().getMessage());
             return 3;
         } catch (Exception | LinkageError failure) {
             shutdown.startFailed(failure);
