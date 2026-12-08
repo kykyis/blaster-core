@@ -51,13 +51,24 @@ public final class IterationExecutor {
 
     private IterationResult executeChain(Chain<?> chain, UserContext user) {
         ActionOutcome<?> outcome = null;
+        Failure firstFailure = null;
         for (var step : chain.steps()) {
             var cancellation = actions.currentCancellation(BUILD_NEXT_ACTION, null);
             if (cancellation != null) {
                 return cancelled(cancellation);
             }
-            if (step.requiresInput() && !outcome.hasValue()) {
-                return new IterationResult(Status.FAILED, new Failure("REQUIRED_INPUT_MISSING", BUILD_NEXT_ACTION, null), false, 0);
+            if (step.requiresInput() && (outcome == null || !outcome.hasValue())) {
+                if (outcome != null && outcome.failure() == null) {
+                    var failure = new Failure("REQUIRED_INPUT_MISSING", BUILD_NEXT_ACTION, null);
+                    if (!chain.continuesOnFailure()) {
+                        return completed(failure);
+                    }
+                    if (firstFailure == null) {
+                        firstFailure = failure;
+                    }
+                }
+                outcome = null;
+                continue;
             }
 
             Action<?> action;
@@ -66,14 +77,21 @@ public final class IterationExecutor {
             } catch (InterruptedException exception) {
                 return cancelled(actions.interrupted(BUILD_NEXT_ACTION, exception));
             } catch (Exception | AssertionError exception) {
-                return buildFailure(BUILD_NEXT_ACTION, exception);
+                var failure = buildFailure(BUILD_NEXT_ACTION, exception);
+                return firstFailure == null || !failure.buildFailed() ? failure : buildFailure(firstFailure);
             }
             outcome = actions.execute(action, user);
             if (outcome.failure() != null) {
-                return iterationResult(outcome);
+                var failure = iterationResult(outcome);
+                if (failure.status() == Status.CANCELLED || !chain.continuesOnFailure()) {
+                    return failure;
+                }
+                if (firstFailure == null) {
+                    firstFailure = failure.failure();
+                }
             }
         }
-        return new IterationResult(Status.SUCCESS, null, false, 0);
+        return completed(firstFailure);
     }
 
     private IterationResult iterationResult(ActionOutcome<?> outcome) {
@@ -83,6 +101,10 @@ public final class IterationExecutor {
             return cancelled(failure != null && failure.reason().equals(cancellation.reason())
                     ? failure : cancellation);
         }
+        return completed(failure);
+    }
+
+    private static IterationResult completed(Failure failure) {
         return new IterationResult(failure == null ? Status.SUCCESS : Status.FAILED, failure, false, 0);
     }
 

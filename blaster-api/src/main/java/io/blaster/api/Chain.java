@@ -8,22 +8,33 @@ import java.util.Objects;
 public final class Chain<T> implements Iteration {
     private final Chain<?> previous;
     private final Step step;
+    private final boolean continuesOnFailure;
 
-    private Chain(Chain<?> previous, Step step) {
+    private Chain(Chain<?> previous, Step step, boolean continuesOnFailure) {
         this.previous = previous;
         this.step = step;
+        this.continuesOnFailure = continuesOnFailure;
     }
 
     public static <T> Chain<T> chain(Action<T> first) {
-        return new Chain<>(null, new FixedStep(first));
+        return new Chain<>(null, new FixedStep(first), false);
     }
 
     public <R> Chain<R> then(Action<R> next) {
-        return new Chain<>(this, new FixedStep(next));
+        return new Chain<>(this, new FixedStep(next), continuesOnFailure);
     }
 
     public <R> Chain<R> thenWithResult(NextAction<? super T, R> factory) {
-        return new Chain<>(this, new DependentStep<T>(factory));
+        return new Chain<>(this, new DependentStep<T>(factory), continuesOnFailure);
+    }
+
+    /** Continues independent steps after a failure while retaining the first required failure. */
+    public Chain<T> continueOnFailure() {
+        return new Chain<>(previous, step, true);
+    }
+
+    public boolean continuesOnFailure() {
+        return continuesOnFailure;
     }
 
     public List<Step> steps() {
