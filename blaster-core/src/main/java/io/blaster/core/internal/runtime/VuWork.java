@@ -120,7 +120,7 @@ public final class VuWork {
 
     private VuResult executeIterations(List<IterationResult> iterations, ResultCounter counts) {
         var history = run.history();
-        while (run.admit(() -> control.currentCancellation() == null
+        while (run.admit(() -> !control.retiring() && control.currentCancellation() == null
                 && counts.total() < policy.maxIterations()
                 && (window == null || window.contains(clock.now())))) {
             var iteration = executor.execute(scenario, user).numbered(counts.total() + 1);

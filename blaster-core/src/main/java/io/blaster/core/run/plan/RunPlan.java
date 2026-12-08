@@ -9,11 +9,16 @@ import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
 
 public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
-                      Lifecycle<ScopeContext, ScopeResult> lifecycle) {
+                      Lifecycle<ScopeContext, ScopeResult> lifecycle, ClosedProfile closedProfile) {
     public RunPlan {
         scenarios = List.copyOf(scenarios);
         Objects.requireNonNull(settings, "settings");
         Objects.requireNonNull(lifecycle, "lifecycle");
+        if (closedProfile != null && (!settings.scheduledClosed()
+                || closedProfile.peakUsers() > settings.maxActiveUsers()
+                || !closedProfile.duration().equals(settings.iterations().window()))) {
+            throw new IllegalArgumentException("Closed profile must fit the run cap and iteration window");
+        }
         var ids = new HashSet<String>();
         for (var scenario : scenarios) {
             if (!ids.add(scenario.id())) {
@@ -23,6 +28,15 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
         if (!ids.contains(settings.scenarioId())) {
             throw new IllegalArgumentException("Unknown scenario ID: " + settings.scenarioId());
         }
+    }
+
+    public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle) {
+        this(scenarios, settings, lifecycle, null);
+    }
+
+    public static RunPlan closed(ScenarioPlan scenario, int cap, ClosedProfile profile) {
+        var settings = RunSettings.constantClosed(scenario.id(), Math.max(1, profile.peakUsers()), cap, profile.duration());
+        return new RunPlan(List.of(scenario), settings, Lifecycle.none(), profile);
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings) {

@@ -16,6 +16,7 @@ public final class VuControl {
     private Thread owner;
     private InterruptDelivery pendingSignal;
     private boolean cleaning;
+    private boolean retiring;
 
     public VuControl(Object lock) {
         this(lock, NanoClock.system(), 0, null);
@@ -25,6 +26,14 @@ public final class VuControl {
         this.lock = lock;
         this.clock = clock;
         this.deadline = timeout == null ? null : reservedAt + timeout.toNanos();
+    }
+
+    boolean retiring() {
+        return retiring;
+    }
+
+    void retire() {
+        retiring = true;
     }
 
     public Object lock() {

@@ -45,11 +45,12 @@ public final class RunControl {
     private final ResultCounter iterationCounts = new ResultCounter();
 
     private final Set<Long> working = new HashSet<>();
-    private final Map<Long, VuControl> users = new LinkedHashMap<>();
+    private final LinkedHashMap<Long, VuControl> users = new LinkedHashMap<>();
     private final List<ActionResult<?>> actions = new ArrayList<>();
     private final Map<Long, VuResult> confirmed = new LinkedHashMap<>();
     private final List<Failure> cleanupFailures = new ArrayList<>();
     private Consumer<RunOutcome> publisher;
+    private Runnable wakeDriver = () -> {};
     private RunOutcome snapshot;
     private RunOutcome.Window window = RunOutcome.Window.NOT_STARTED;
     private RunOutcome.PendingStage stage = RunOutcome.PendingStage.PREPARATION;
@@ -114,6 +115,29 @@ public final class RunControl {
 
     public void attach(Consumer<RunOutcome> publisher) {
         this.publisher = publisher;
+    }
+
+    synchronized void wakeDriverOnStop(Runnable wakeup) {
+        wakeDriver = wakeup;
+    }
+
+    synchronized int retireTo(int target) {
+        int retained = 0;
+        for (var user : users.values()) {
+            if (!user.retiring()) {
+                retained++;
+            }
+        }
+        for (var entry : users.reversed().entrySet()) {
+            if (retained <= target) {
+                break;
+            }
+            if (working.contains(entry.getKey()) && !entry.getValue().retiring()) {
+                entry.getValue().retire();
+                retained--;
+            }
+        }
+        return retained;
     }
 
     public VuAdmission slots() {
@@ -294,6 +318,7 @@ public final class RunControl {
         slots.close();
         forceAt = clock.now() + grace;
         resultAt = forceAt + interruptWaitNanos;
+        wakeDriver.run();
     }
 
     public synchronized boolean forceDue() {

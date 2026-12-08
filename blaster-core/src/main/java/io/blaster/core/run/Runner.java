@@ -169,7 +169,7 @@ public final class Runner {
             }
             windowOpened = control.openWindow();
             if (windowOpened) {
-                failure = new UserDrive(clock).run(plan, control, timer);
+                failure = new UserDrive(clock, plan, control, timer).run();
             }
         } catch (Throwable cause) {
             var reason = cause instanceof InterruptedException && control.forceDue()
