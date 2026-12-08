@@ -40,9 +40,16 @@ class StandaloneCliTest {
             var openYaml = closedYaml.replace("type: closed, vus: 1", "type: open, usersPerSecond: 4.0");
             Files.writeString(yaml, openYaml);
             assertEquals(0, launch(installation, outside, "validate", yaml).exit());
+            int beforeOpen = server.requests().size();
             var open = launch(installation, outside, "run", yaml);
             assertEquals(0, open.exit(), open.output());
             assertTrue(open.output().contains("Run status=COMPLETED"), open.output());
+            assertTrue(open.output().contains("OPEN planned=3 due=3"), open.output());
+            assertTrue(open.output().contains("scheduled_to_iteration_end samples="), open.output());
+            int actualRequests = server.requests().size() - beforeOpen;
+            assertTrue(actualRequests > 0, open.output());
+            assertTrue(open.output().lines().anyMatch(line -> line.startsWith("TOTAL ")
+                    && line.contains("attempts=" + actualRequests + " successes=" + actualRequests + " ")), open.output());
             Files.writeString(yaml, closedYaml);
 
             int requests = server.requests().size();

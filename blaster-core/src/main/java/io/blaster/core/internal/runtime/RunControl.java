@@ -297,12 +297,12 @@ public final class RunControl {
         }
     }
 
-    public synchronized void recordIteration(IterationResult iteration) {
+    synchronized void recordIteration(IterationResult iteration, long dueAt) {
         freezeIfDue();
         if (snapshot == null) {
             iterationCounts.record(iteration);
             if (open != null) {
-                open.iterationFinished(iteration);
+                open.iterationFinished(iteration, dueAt, NanoClock.elapsed(windowStart, clock.now()));
             }
         }
     }

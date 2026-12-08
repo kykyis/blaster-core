@@ -47,13 +47,14 @@ class OpenMeasurementsTest {
         assertEquals(0, partial.iterationsStarted());
 
         metrics.iterationStarted();
-        metrics.iterationFinished(new IterationResult(IterationResult.Status.SUCCESS, null, false, 1));
+        metrics.iterationFinished(new IterationResult(IterationResult.Status.SUCCESS, null, false, 1), -1, 625_000_000);
         var stopped = metrics.snapshot(625_000_000, true);
         assertEquals(3, stopped.dueSlots());
         assertEquals(1, stopped.cancelled());
         assertEquals(0, stopped.pending());
         assertEquals(1, stopped.iterations().succeeded());
         assertEquals(0, partial.iterations().total());
+        assertEquals(1, stopped.scheduledToIterationEnd().withoutTimestamp());
     }
 
     @Test

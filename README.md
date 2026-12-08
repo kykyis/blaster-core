@@ -150,7 +150,7 @@ server holds the first response until the one-second exchange deadline expires. 
 request paths. The launcher exits with 0 for an expected result, 1 for an unexpected result or startup failure,
 and 2 for invalid arguments.
 
-## Run a closed schedule from YAML
+## Run a workload from YAML
 
 Build the standalone launcher with `./gradlew :blaster-cli:installDist`. Use the installed launcher from
 any working directory with JDK 25. For the archive, run `./gradlew :blaster-cli:distZip` and unpack it first.
@@ -181,6 +181,32 @@ For an IDE run, launch `io.blaster.cli.OrderApplication` with `run /path/to/orde
 `blaster-cli` runtime classpath. For a Java debug run, build a `ScheduledRun` with one user and a short
 window, or pass `new RunSettings("orders", 1)` to `RunPlan` for exactly one iteration. Applications
 with their own Java scenario registry can pass it to the same `Launcher`.
+
+A closed profile can also use `startVus` with `hold`, `ramp`, and `step` segments. An open profile
+schedules new users per second and admits at most one iteration per user. Replace the model in the
+example with this open schedule to ramp from 0 to 4 arrivals per second, hold, and repeat twice.
+
+```yaml
+model:
+  type: open
+  startUsersPerSecond: 0
+  segments:
+    - {kind: ramp, toUsersPerSecond: 4, duration: 2s}
+    - {kind: hold, duration: 3s}
+  repeat: {count: 2}
+```
+
+For a constant open rate use `model: {type: open, usersPerSecond: 2.5, duration: 30s}`. Both models
+can repeat a timed block to a fixed horizon using `repeat: {duration: 30s}`. Closed segments use whole
+`toVus` targets and open segments use decimal `toUsersPerSecond` targets. A step takes effect at the
+next timed segment boundary. Open scheduling drops stale arrivals and arrivals that find all VU
+slots occupied. Java callers can use `RunPlan.open(scenario, cap, profile, new ArrivalWait(depth, maxAge))`
+for bounded FIFO waiting, and `withStartDelayThreshold(Duration)` for the recent delay signal.
+
+The open report separates due and started slots, drops by reason, launch delay, and
+`scheduled_to_iteration_end` for completed iterations with timing. The recent pressure summary
+covers up to sixteen one-second buckets. HTTP latency still measures the actual exchanges. Dropped
+arrivals have no latency sample, and the report uses no synthetic coordinated-omission correction.
 
 ## Profile the local order scenario
 

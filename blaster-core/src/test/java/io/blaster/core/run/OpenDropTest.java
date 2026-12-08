@@ -74,6 +74,10 @@ class OpenDropTest {
             assertEquals(1, pressure.capacityBlocked());
             assertEquals(2, pressure.schedulerLate());
             assertEquals(1, pressure.delayedStarts());
+            var timing = result.scheduledToIterationEnd();
+            assertEquals(1, timing.observed());
+            assertEquals(0, timing.withoutTimestamp());
+            assertInstanceOf(io.blaster.core.run.result.LatencySummary.Value.class, timing.latency().p95());
         }
     }
 }

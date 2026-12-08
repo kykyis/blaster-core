@@ -30,6 +30,7 @@ public final class VuWork {
     private final ScheduleWindow window;
     private final RunControl run;
     private final VuControl control;
+    private final long dueAt;
 
     public VuWork(IterationExecutor executor, Scenario scenario, UserContext user) {
         this(executor, scenario, user, Lifecycle.none());
@@ -52,8 +53,14 @@ public final class VuWork {
 
     public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
            IterationPolicy policy, NanoClock clock, long windowStart, RunControl run, VuControl control) {
+        this(executor, scenario, identity, hooks, policy, clock, windowStart, run, control, -1);
+    }
+
+    VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
+           IterationPolicy policy, NanoClock clock, long windowStart, RunControl run, VuControl control, long dueAt) {
         this.run = run;
         this.control = control;
+        this.dueAt = dueAt;
         this.policy = policy;
         this.clock = clock;
         this.window = policy.window() == null ? null : new ScheduleWindow(windowStart, policy.window());
@@ -130,7 +137,7 @@ public final class VuWork {
         })) {
             var iteration = executor.execute(scenario, user).numbered(counts.total() + 1);
             counts.record(iteration);
-            run.recordIteration(iteration);
+            run.recordIteration(iteration, dueAt);
             if (iterations.size() < history.iterationSamplesPerUser()) {
                 iterations.add(history.retainPayloads() ? iteration : iteration.summary());
             }

@@ -6,7 +6,6 @@ import java.util.List;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.BooleanSupplier;
-import java.util.function.LongConsumer;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
@@ -186,8 +185,7 @@ public final class UserDrive {
     }
 
     private VuAdmission.Status launchArrival(Arrival arrival, BooleanSupplier current) {
-        return launch(() -> elapsed() < arrival.expiresAt() && current.getAsBoolean(), false,
-                startedAt -> control.openStarted(arrival.dueAt(), startedAt));
+        return launch(() -> elapsed() < arrival.expiresAt() && current.getAsBoolean(), false, arrival.dueAt());
     }
 
     private long elapsed() {
@@ -207,10 +205,10 @@ public final class UserDrive {
     }
 
     private VuAdmission.Status launch(BooleanSupplier eligible, boolean lastFixed) {
-        return launch(eligible, lastFixed, ignored -> {});
+        return launch(eligible, lastFixed, -1);
     }
 
-    private VuAdmission.Status launch(BooleanSupplier eligible, boolean lastFixed, LongConsumer onStarted) {
+    private VuAdmission.Status launch(BooleanSupplier eligible, boolean lastFixed, long dueAt) {
         var settings = plan.settings();
         var scenario = plan.selectedScenario();
         var launch = control.slots().launch(scenario.id(), eligible, (user, reservedAt) -> {
@@ -220,14 +218,18 @@ public final class UserDrive {
                     result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary),
                     control.actionObserver());
             var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
-                    settings.iterations(), clock, origin, control, state);
+                    settings.iterations(), clock, origin, control, state, dueAt);
             var vu = new VirtualUser<>(user, work::run, () -> notifications.offer(user.vuId()));
             state.arm(vu.thread(), timer);
             if (lastFixed) {
                 control.completeUserAdmission();
             }
             return vu;
-        }, onStarted);
+        }, startedAt -> {
+            if (dueAt >= 0) {
+                control.openStarted(dueAt, startedAt);
+            }
+        });
         if (launch.status() == VuAdmission.Status.STARTED) {
             active.put(launch.id(), launch.user());
         } else {
