@@ -10,6 +10,13 @@ Use English for all project content, including code comments, Javadoc, documenta
 - `blaster-core` executes scenarios and owns virtual user admission, lifecycle hooks, deadlines, cancellation, and cleanup.
 - Add the SPI, bootstrap, and HTTP modules when their first consumers need them. Keep provider discovery in bootstrap and Netty types inside the HTTP transport adapter.
 
+## Java package layout
+
+- Group public types and implementation types by their responsibilities. Give callers predictable packages for concerns such as run plans, results, lifecycle, HTTP requests, and HTTP responses. Keep module root packages small and give each `internal` subpackage a clear owner.
+- Keep collaborators that share package-private state or a lifecycle invariant together. Use a narrow entry point across package boundaries and give each type the smallest visibility its callers need. Keep imports of `internal` packages within their owning module, including when a type is `public` for cross-package access.
+- Preserve the fully qualified names of existing public API and SPI types during internal moves. Treat an intentional public move as an API change. Keep service descriptors and their provider classes consistent.
+- Mirror implementation packages in focused tests. Make each package move a separate buildable change and run the affected module checks. Verify discovery from the built JAR when moving a service provider.
+
 ## Runtime invariants
 
 - Keep action definitions reusable. Store intermediate action results per iteration and user variables per virtual user.
