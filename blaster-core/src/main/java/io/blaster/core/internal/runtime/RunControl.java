@@ -24,6 +24,7 @@ import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.result.VuResult;
+import io.blaster.core.run.result.VuHistory;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 
@@ -37,6 +38,9 @@ public final class RunControl {
     private final HistorySettings history;
     private final NamedClients clients;
     private final HttpMeasurements httpMeasurements = new HttpMeasurements(this, this::acceptingHttpEvents);
+    private final int vuSampleLimit;
+    private final ResultCounter userExits = new ResultCounter();
+    private long vuCleanupFailures;
     private final ResultCounter actionCounts = new ResultCounter();
     private final ResultCounter iterationCounts = new ResultCounter();
 
@@ -77,6 +81,15 @@ public final class RunControl {
 
     public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
                HistorySettings history, NamedClients clients) {
+        this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, history, clients, Integer.MAX_VALUE);
+    }
+
+    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
+                      HistorySettings history, NamedClients clients, int vuSampleLimit) {
+        if (vuSampleLimit <= 0) {
+            throw new IllegalArgumentException("Expected a positive virtual user sample limit");
+        }
+        this.vuSampleLimit = vuSampleLimit;
         this.runId = runId;
         this.history = history;
         this.clients = clients;
@@ -177,8 +190,18 @@ public final class RunControl {
         slots.release(id, user);
         users.remove(id);
         if (result != null) {
-            confirmed.put(id, result);
-            cleanupFailures.addAll(result.cleanupFailures());
+            userExits.record(result.status() == VuResult.Status.COMPLETED, result.status() == VuResult.Status.CANCELLED);
+            if (confirmed.size() < vuSampleLimit) {
+                int available = vuSampleLimit - cleanupFailures.size();
+                var retained = result.cleanupFailures().subList(0, Math.min(available, result.cleanupFailures().size()));
+                confirmed.put(id, retained.size() == result.cleanupFailures().size() ? result
+                        : new VuResult(result.status(), result.failure(), result.iterations(), retained,
+                                result.detail(), result.iterationCounts()));
+            }
+            int available = vuSampleLimit - cleanupFailures.size();
+            int retained = Math.min(available, result.cleanupFailures().size());
+            cleanupFailures.addAll(result.cleanupFailures().subList(0, retained));
+            vuCleanupFailures += result.cleanupFailures().size() - retained;
             if (workFailure == null && result.status() == VuResult.Status.FAILED) {
                 workFailure = result.failure();
             }
@@ -300,8 +323,12 @@ public final class RunControl {
             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
             publish(new RunOutcome(runId, status, window, fatal == null ? workFailure : fatal,
                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt)));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory()));
         }
+    }
+
+    private VuHistory vuHistory() {
+        return new VuHistory(userExits.snapshot(), userExits.total() - confirmed.size(), vuCleanupFailures);
     }
 
     private void publish(RunOutcome result) {
@@ -366,7 +393,7 @@ public final class RunControl {
                     : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
             publish(new RunOutcome(runId, status, window, primary,
                     cleanupFailures, confirmed, actions, List.of(), null,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(clock.now())));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(clock.now()), vuHistory()));
         }
         return List.copyOf(cleanupFailures);
     }

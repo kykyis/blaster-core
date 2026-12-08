@@ -11,7 +11,7 @@ import io.blaster.api.failure.Failure;
 public record RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
                          Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
                          PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
-                         HttpMetricsSnapshot httpMetrics) {
+                         HttpMetricsSnapshot httpMetrics, VuHistory vuHistory) {
     public enum Status {
         COMPLETED, STOPPED, FAILED, STOP_INCOMPLETE, ABORTED
     }
@@ -29,6 +29,14 @@ public record RunOutcome(UUID runId, Status status, Window window, Failure failu
                       PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts) {
         this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
                 actionCounts, iterationCounts, HttpMetricsSnapshot.empty());
+    }
+
+    public RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
+                      Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+                      PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
+                      HttpMetricsSnapshot httpMetrics) {
+        this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
+                actionCounts, iterationCounts, httpMetrics, VuHistory.of(users.values()));
     }
 
     public RunOutcome {
