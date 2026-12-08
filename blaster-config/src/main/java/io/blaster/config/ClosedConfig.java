@@ -1,0 +1,20 @@
+package io.blaster.config;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+
+/** Unbound YAML settings for the first closed scheduling model. */
+public record ClosedConfig(Path source, String name, String scenario, int users, int maxActiveUsers,
+                           Duration duration, Map<String, Position> positions) {
+    public ClosedConfig {
+        positions = Map.copyOf(positions);
+    }
+
+    public record Position(int line, int column) {}
+
+    ConfigException error(ConfigException.Kind kind, String pointer, String message) {
+        var position = positions.getOrDefault(pointer, new Position(1, 1));
+        return new ConfigException(kind, source, pointer, position.line(), position.column(), message);
+    }
+}

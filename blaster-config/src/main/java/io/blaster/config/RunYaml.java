@@ -1,0 +1,173 @@
+package io.blaster.config;
+
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.regex.Pattern;
+
+import io.blaster.config.ClosedConfig.Position;
+import io.blaster.config.ConfigException.Kind;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.error.MarkedYAMLException;
+import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.MappingNode;
+import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.ScalarNode;
+import org.yaml.snakeyaml.nodes.SequenceNode;
+import org.yaml.snakeyaml.nodes.Tag;
+
+public final class RunYaml {
+    private static final int MAX_BYTES = 1_048_576;
+    private static final Pattern DURATION = Pattern.compile("([0-9]+)(ns|us|ms|s|m|h)");
+
+    private final Path source;
+    private final Map<String, Position> positions = new LinkedHashMap<>();
+
+    private RunYaml(Path source) {
+        this.source = source;
+    }
+
+    public static ClosedConfig read(Path source) {
+        return new RunYaml(source).read();
+    }
+
+    private ClosedConfig read() {
+        Node root = document();
+        var run = mapping(root, "");
+        int version = positive(run.get("schemaVersion"), "/schemaVersion");
+        if (version != 1) {
+            throw error(Kind.STRUCTURE, "/schemaVersion", "Expected schema version 1");
+        }
+        int cap = positive(run.get("maxActiveUsers"), "/maxActiveUsers");
+        var scenarios = run.get("scenarios");
+        if (!(scenarios instanceof SequenceNode sequence) || sequence.getValue().size() != 1) {
+            throw error(Kind.STRUCTURE, "/scenarios", "Expected exactly one scenario");
+        }
+        var scenario = mapping(sequence.getValue().getFirst(), "/scenarios/0");
+        var model = mapping(scenario.get("model"), "/scenarios/0/model");
+        if (!"closed".equals(string(model.get("type"), "/scenarios/0/model/type"))) {
+            throw error(Kind.STRUCTURE, "/scenarios/0/model/type", "Expected a constant closed model");
+        }
+        int users = positive(model.get("vus"), "/scenarios/0/model/vus");
+        if (users > cap) {
+            throw error(Kind.SEMANTIC, "/scenarios/0/model/vus", "Closed target exceeds maxActiveUsers");
+        }
+        return new ClosedConfig(source, string(scenario.get("name"), "/scenarios/0/name"),
+                string(scenario.get("scenario"), "/scenarios/0/scenario"), users, cap,
+                duration(model.get("duration"), "/scenarios/0/model/duration"), positions);
+    }
+
+    private Node document() {
+        var settings = new LoaderOptions();
+        settings.setNestingDepthLimit(64);
+        settings.setMaxAliasesForCollections(0);
+        try (var input = Files.newInputStream(source)) {
+            var bytes = input.readNBytes(MAX_BYTES + 1);
+            if (bytes.length > MAX_BYTES) {
+                throw error(Kind.STRUCTURE, "", "Document exceeds 1048576 bytes");
+            }
+            var content = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+            var documents = new Yaml(settings).composeAll(new StringReader(content)).iterator();
+            if (!documents.hasNext()) {
+                throw error(Kind.STRUCTURE, "", "Expected one YAML document");
+            }
+            var root = documents.next();
+            if (documents.hasNext()) {
+                throw error(Kind.STRUCTURE, "", "Expected one YAML document");
+            }
+            mark("", root);
+            return root;
+        } catch (MarkedYAMLException failure) {
+            var mark = failure.getProblemMark();
+            throw new ConfigException(Kind.STRUCTURE, source, "", mark == null ? 1 : mark.getLine() + 1,
+                    mark == null ? 1 : mark.getColumn() + 1, "Invalid YAML");
+        } catch (YAMLException failure) {
+            throw error(Kind.STRUCTURE, "", "Invalid YAML structure");
+        } catch (IOException failure) {
+            throw error(Kind.STRUCTURE, "", "Cannot read YAML as UTF-8 (" + failure.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private Map<String, Node> mapping(Node node, String path) {
+        if (!(node instanceof MappingNode mapping) || !Tag.MAP.equals(node.getTag())) {
+            throw error(Kind.STRUCTURE, path, "Expected an object");
+        }
+        mark(path, node);
+        var map = new LinkedHashMap<String, Node>();
+        for (var entry : mapping.getValue()) {
+            var key = string(entry.getKeyNode(), path);
+            var child = path + "/" + escape(key);
+            mark(child, entry.getValueNode());
+            if (map.putIfAbsent(key, entry.getValueNode()) != null) {
+                throw error(Kind.STRUCTURE, child, "Duplicate field");
+            }
+        }
+        return map;
+    }
+
+    private String string(Node node, String path) {
+        if (node instanceof ScalarNode scalar && Tag.STR.equals(node.getTag()) && !scalar.getValue().isBlank()) {
+            return scalar.getValue();
+        }
+        throw error(Kind.STRUCTURE, path, "Expected a non-empty string");
+    }
+
+    private int positive(Node node, String path) {
+        if (node instanceof ScalarNode scalar && Tag.INT.equals(node.getTag()) && scalar.getValue().matches("[0-9]+")) {
+            try {
+                int value = Integer.parseInt(scalar.getValue());
+                if (value > 0) {
+                    return value;
+                }
+            } catch (NumberFormatException ignored) {
+                // Out-of-range integers use the same field diagnostic.
+            }
+        }
+        throw error(Kind.STRUCTURE, path, "Expected a positive 32-bit integer");
+    }
+
+    private Duration duration(Node node, String path) {
+        var match = DURATION.matcher(string(node, path));
+        if (match.matches()) {
+            try {
+                long count = Long.parseLong(match.group(1));
+                var result = switch (match.group(2)) {
+                    case "ns" -> Duration.ofNanos(count);
+                    case "us" -> Duration.ofNanos(Math.multiplyExact(count, 1000));
+                    case "ms" -> Duration.ofMillis(count);
+                    case "s" -> Duration.ofSeconds(count);
+                    case "m" -> Duration.ofMinutes(count);
+                    case "h" -> Duration.ofHours(count);
+                    default -> throw new AssertionError();
+                };
+                if (result.toNanos() > 0) {
+                    return result;
+                }
+            } catch (ArithmeticException | NumberFormatException ignored) {
+                // Durations must fit in the monotonic clock's nanosecond range.
+            }
+        }
+        throw error(Kind.SEMANTIC, path, "Expected a positive duration in ns, us, ms, s, m or h");
+    }
+
+    private void mark(String path, Node node) {
+        var mark = node.getStartMark();
+        positions.put(path, new Position(mark.getLine() + 1, mark.getColumn() + 1));
+    }
+
+    private ConfigException error(Kind kind, String path, String message) {
+        var position = positions.getOrDefault(path, new Position(1, 1));
+        return new ConfigException(kind, source, path, position.line(), position.column(), message);
+    }
+
+    static String escape(String text) {
+        return text.replace("~", "~0").replace("/", "~1");
+    }
+}
