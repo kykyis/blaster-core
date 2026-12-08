@@ -27,19 +27,50 @@ public final class Bootstrap {
     }
 
     public RunHandle start(RunPlan plan, List<? extends ClientSpec<?, ?>> clients) throws Exception {
+        return preflight(plan, clients).start();
+    }
+
+    /** Resolves providers and validates settings without opening resources. */
+    public PreparedRun preflight(RunPlan plan, List<? extends ClientSpec<?, ?>> clients) {
         Objects.requireNonNull(plan, "plan");
         var validated = validate(List.copyOf(clients));
+        return new PreparedRun(plan, List.copyOf(validated.values()));
+    }
+
+    public final class PreparedRun {
+        private final RunPlan plan;
+        private final List<Selection> selections;
+
+        private PreparedRun(RunPlan plan, List<Selection> selections) {
+            this.plan = plan;
+            this.selections = selections;
+        }
+
+        public RunPlan plan() {
+            return plan;
+        }
+
+        public List<ClientSpec<?, ?>> clients() {
+            return selections.stream().map(Selection::spec).toList();
+        }
+
+        public RunHandle start() throws Exception {
+            return openRun(plan, selections);
+        }
+    }
+
+    private RunHandle openRun(RunPlan plan, List<Selection> selections) throws Exception {
         var resources = new ResourceScope();
         var bindings = new LinkedHashMap<String, Object>();
         try {
             var opened = new LinkedHashMap<String, Opened<?, ?>>();
-            for (var selection : validated.values()) {
+            for (var selection : selections) {
                 var id = selection.spec().providerId();
                 if (!opened.containsKey(id)) {
                     opened.put(id, open(selection.provider(), resources));
                 }
             }
-            for (var selection : validated.values()) {
+            for (var selection : selections) {
                 var spec = selection.spec();
                 bindings.put(spec.name(), opened.get(spec.providerId()).open(spec, resources));
             }

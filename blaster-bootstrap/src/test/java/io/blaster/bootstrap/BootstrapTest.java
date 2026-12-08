@@ -21,6 +21,21 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class BootstrapTest {
     @Test
+    void preflightDoesNotOpenResourcesAndPreparedRunUsesItsSelections() throws Exception {
+        var provider = new Fake();
+        var original = plan(user -> action("clients", context -> context.client("a", String.class)));
+        var specs = List.of(spec("a", 1), spec("b", 2));
+        var prepared = bootstrap(provider).preflight(original, specs);
+        assertSame(original, prepared.plan());
+        assertEquals(specs, prepared.clients());
+        assertTrue(provider.events.isEmpty());
+
+        var handle = prepared.start();
+        handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertEquals(List.of("open transport", "open a", "open b", "close b", "close a", "close transport"), provider.events);
+    }
+
+    @Test
     void exposesNamedClientsAndClosesThemAfterTheUser() throws Exception {
         var provider = new Fake();
         var plan = plan(user -> action("clients", context -> {
