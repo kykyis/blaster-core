@@ -8,3 +8,5 @@ include 'blaster-bootstrap'
 include 'examples:http'
 include 'blaster-config'
 include 'blaster-cli'
+
+include 'blaster-data-local'
