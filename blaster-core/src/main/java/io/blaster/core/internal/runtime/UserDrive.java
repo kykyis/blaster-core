@@ -117,12 +117,24 @@ public final class UserDrive {
                 awaitAt(end);
                 continue;
             }
-            long due = profile.offsetOf(cursor);
-            if (elapsed() < due) {
-                awaitAt(due);
+            long dueCount = profile.dueBy(elapsed());
+            if (cursor >= dueCount) {
+                awaitAt(profile.offsetOf(cursor));
                 continue;
             }
-            var status = launch(() -> elapsed() < end, false, startedAt -> control.openStarted(due, startedAt));
+
+            long newest = dueCount - 1;
+            control.openDrop(DropReason.SCHEDULER_LATE, newest - cursor);
+            cursor = newest;
+
+            long due = profile.offsetOf(cursor);
+            var status = launch(() -> {
+                long now = elapsed();
+                return now < end && profile.dueBy(now) == dueCount;
+            }, false, startedAt -> control.openStarted(due, startedAt));
+            if (status == VuAdmission.Status.ADMISSION_CLOSED) {
+                continue;
+            }
             if (status == VuAdmission.Status.AT_CAPACITY) {
                 control.openDrop(DropReason.NO_VU_SLOT, 1);
             }
