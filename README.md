@@ -208,6 +208,63 @@ The open report separates due and started slots, drops by reason, launch delay, 
 covers up to sixteen one-second buckets. HTTP latency still measures the actual exchanges. Dropped
 arrivals have no latency sample, and the report uses no synthetic coordinated-omission correction.
 
+## Share the VU cap across scenarios
+
+A configuration can select several instances of one or more registered scenarios. Each instance has its
+own name, profile, lifecycle, and report row. All selected instances share `maxActiveUsers`. Give each
+instance its own `model` for independent scheduling, or put instances without a model in a weighted group.
+
+```yaml
+schemaVersion: 1
+maxActiveUsers: 4
+scenarios:
+  - {name: orders-primary, scenario: create-and-confirm}
+  - {name: orders-secondary, scenario: create-and-confirm}
+groups:
+  - name: orders
+    model: {type: open, usersPerSecond: 6, duration: 30s}
+    members: {orders-primary: 2, orders-secondary: 1}
+clients:
+  orders: {protocol: http, baseUrl: '${ORDERS_URL}'}
+```
+
+Set `ORDERS_URL` to the order test service URL before running `validate` or `run`. A group splits a
+closed target or assigns open slots across members using the same weighted order. An open slot that
+cannot start stays attributed to its assigned instance.
+
+## Run an external JSON profile
+
+In the YAML file above, replace `scenarios` and `groups` with `profile: profiles/orders.json`. The
+path is relative to the YAML file. For a profile bundled with an application, use an explicit
+`classpath:profiles/orders.json` reference.
+
+```json
+{
+  "schemaVersion": 1,
+  "scenarios": [
+    {"name": "orders-primary", "path": "io.blaster.example.http.OrderScenario", "tph": 83},
+    {"name": "orders-secondary", "path": "io.blaster.example.http.OrderScenario", "tph": 34}
+  ],
+  "model": {
+    "type": "open",
+    "startPercent": 100,
+    "segments": [
+      {"kind": "ramp", "toPercent": 250, "duration": "30s"},
+      {"kind": "hold", "duration": "2m"}
+    ]
+  }
+}
+```
+
+Each percentage is an absolute target relative to the instance's `tph`, measured in arrivals per hour.
+The JSON `path` must match a class explicitly registered by the application. An instance can override
+fields of the common `model`. A replacement segment list replaces the entire list.
+
+From Java, use `ScenarioSchedule.custom` with a `CustomProfile` to compile a curve from the same
+segments used by file profiles. A running independent closed profile accepts a future absolute target
+via `RunHandle.reviseClosed`. The command supplies the expected revision and activation offset.
+The report records the requested and applied offsets for the last activated change.
+
 ## Profile the local order scenario
 
 ```sh
