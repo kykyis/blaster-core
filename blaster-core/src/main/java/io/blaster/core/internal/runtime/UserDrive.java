@@ -1,5 +1,6 @@
 package io.blaster.core.internal.runtime;
 
+import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.CompletionException;
@@ -111,15 +112,22 @@ public final class UserDrive {
     private void runOpen(OpenProfile profile) {
         long cursor = 0;
         long end = profile.duration().toNanos();
+        var wait = plan.arrivalWait();
+        var pending = new ArrayDeque<Arrival>();
         timer.schedule(origin + end, control::completeUserAdmission);
         while (!control.stopped() && elapsed() < end) {
-            if (cursor >= profile.total()) {
-                awaitAt(end);
-                continue;
+            drainArrivals(pending, end);
+            long now = elapsed();
+            long dueCount = profile.dueBy(now);
+            if (now >= end) {
+                break;
             }
-            long dueCount = profile.dueBy(elapsed());
             if (cursor >= dueCount) {
-                awaitAt(profile.offsetOf(cursor));
+                long wakeAt = cursor < profile.total() ? profile.offsetOf(cursor) : end;
+                if (!pending.isEmpty()) {
+                    wakeAt = Math.min(wakeAt, pending.getFirst().expiresAt());
+                }
+                awaitAt(wakeAt);
                 continue;
             }
 
@@ -128,21 +136,57 @@ public final class UserDrive {
             cursor = newest;
 
             long due = profile.offsetOf(cursor);
-            var status = launch(() -> {
-                long now = elapsed();
-                return now < end && profile.dueBy(now) == dueCount;
-            }, false, startedAt -> control.openStarted(due, startedAt));
+            var arrival = new Arrival(due, wait == null ? end : due + Math.min(end - due, wait.maxAge().toNanos()));
+            var status = pending.isEmpty() ? launchArrival(arrival, () -> profile.dueBy(elapsed()) == dueCount)
+                    : VuAdmission.Status.AT_CAPACITY;
             if (status == VuAdmission.Status.ADMISSION_CLOSED) {
-                continue;
-            }
-            if (status == VuAdmission.Status.AT_CAPACITY) {
-                control.openDrop(DropReason.NO_VU_SLOT, 1);
+                if (control.stopped() || elapsed() >= end || profile.dueBy(elapsed()) > dueCount) {
+                    continue;
+                }
+                control.openDrop(DropReason.QUEUE_EXPIRED, 1);
+            } else if (status == VuAdmission.Status.AT_CAPACITY) {
+                if (wait == null) {
+                    control.openDrop(DropReason.NO_VU_SLOT, 1);
+                } else if (elapsed() >= arrival.expiresAt() && elapsed() < end) {
+                    control.openDrop(DropReason.QUEUE_EXPIRED, 1);
+                } else if (pending.size() >= wait.maxDepth()) {
+                    control.openDrop(DropReason.QUEUE_FULL, 1);
+                } else {
+                    pending.addLast(arrival);
+                }
             }
             cursor++;
         }
         if (!control.stopped()) {
             control.openDrop(DropReason.SCHEDULER_LATE, profile.total() - cursor);
+            control.openDrop(DropReason.WINDOW_ENDED, pending.size());
         }
+    }
+
+    private record Arrival(long dueAt, long expiresAt) {}
+
+    private void drainArrivals(ArrayDeque<Arrival> pending, long end) {
+        while (!pending.isEmpty() && !control.stopped() && elapsed() < end) {
+            var next = pending.getFirst();
+            if (elapsed() >= next.expiresAt()) {
+                pending.removeFirst();
+                control.openDrop(DropReason.QUEUE_EXPIRED, 1);
+                continue;
+            }
+            var status = launchArrival(next, () -> true);
+            if (status == VuAdmission.Status.AT_CAPACITY) {
+                // Younger arrivals may still need to expire while all slots are held.
+                return;
+            }
+            if (status != VuAdmission.Status.ADMISSION_CLOSED) {
+                pending.removeFirst();
+            }
+        }
+    }
+
+    private VuAdmission.Status launchArrival(Arrival arrival, BooleanSupplier current) {
+        return launch(() -> elapsed() < arrival.expiresAt() && current.getAsBoolean(), false,
+                startedAt -> control.openStarted(arrival.dueAt(), startedAt));
     }
 
     private long elapsed() {
