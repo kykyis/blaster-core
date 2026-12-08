@@ -331,6 +331,18 @@ segments used by file profiles. A running independent closed profile accepts a f
 via `RunHandle.reviseClosed`. The command supplies the expected revision and activation offset.
 The report records the requested and applied offsets for the last activated change.
 
+## Read a named CSV pool from Java
+
+Run `./gradlew :blaster-data-local:javaPoolExample` to execute the
+[Java data example](examples/java/DataPoolExample.java). It reads two rows from a local CSV fixture
+through `context.pool("orders").next()`. The example declares the schema, source, pool, and scenario
+requirement in Java. Bootstrap resolves them before opening any cursor.
+
+A TEST pool shares one cursor across the run's hooks and virtual users. Declaring two pools for the same
+source gives each pool its own cursor. Each subsequent run opens fresh cursors. The CSV provider reads
+UTF-8 records on demand and validates the ordered header against the declared schema. A request returns
+a row or a structured outcome such as `EMPTY`, `EXHAUSTED`, or `SOURCE_FAILURE`.
+
 ## Profile the local order scenario
 
 ```sh

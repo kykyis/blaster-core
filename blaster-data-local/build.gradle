@@ -5,3 +5,27 @@ plugins {
 dependencies {
     api project(':blaster-spi')
 }
+
+dependencies {
+    implementation 'org.apache.commons:commons-csv:1.14.1'
+}
+
+configurations {
+    exampleRuntime
+}
+
+dependencies {
+    exampleRuntime project(':blaster-bootstrap')
+}
+
+def javaPoolExample = tasks.register('javaPoolExample', JavaExec) {
+    group = 'verification'
+    description = 'Read the sample CSV through a named Java TEST pool.'
+    classpath = sourceSets.main.runtimeClasspath + configurations.exampleRuntime
+    mainClass = rootProject.file('examples/java/DataPoolExample.java').absolutePath
+    args rootProject.file('examples/java/orders.csv').absolutePath
+}
+
+tasks.named('check') {
+    dependsOn javaPoolExample
+}
