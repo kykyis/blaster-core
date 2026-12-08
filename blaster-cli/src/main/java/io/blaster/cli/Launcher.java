@@ -1,6 +1,8 @@
 package io.blaster.cli;
 
+import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -30,8 +32,11 @@ public final class Launcher {
     }
 
     public int execute(String[] args, PrintStream out, PrintStream err) {
+        if (args.length == 2 && args[0].equals("init")) {
+            return init(args[1], out, err);
+        }
         if (args.length != 2 || !(args[0].equals("validate") || args[0].equals("run"))) {
-            err.println("Usage: blaster <validate|run> <yaml>");
+            err.println("Usage: blaster <validate|run> <yaml> | blaster init <project-dir>");
             return 2;
         }
         try {
@@ -51,6 +56,21 @@ public final class Launcher {
             return 2;
         } catch (RuntimeException | LinkageError | AssertionError failure) {
             err.println("Cannot prepare the run: " + failure.getClass().getName());
+            return 3;
+        }
+    }
+
+    private static int init(String destination, PrintStream out, PrintStream err) {
+        try {
+            var project = Path.of(destination).toAbsolutePath().normalize();
+            StarterProject.create(project);
+            out.println("Created Blaster project: " + project);
+            return 0;
+        } catch (FileAlreadyExistsException | InvalidPathException conflict) {
+            err.println("Cannot create project: " + conflict.getMessage());
+            return 2;
+        } catch (IOException failure) {
+            err.println("Cannot create project: " + failure.getMessage());
             return 3;
         }
     }

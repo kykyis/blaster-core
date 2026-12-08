@@ -1,0 +1,6 @@
+schemaVersion: 1
+maxActiveUsers: 1
+scenarios:
+  - name: starter
+    scenario: starter
+    model: {type: closed, vus: 1, duration: 250ms}

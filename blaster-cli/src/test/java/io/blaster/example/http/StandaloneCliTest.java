@@ -70,6 +70,29 @@ class StandaloneCliTest {
         }
     }
 
+    @Test
+    void initializesAndRunsAnOfflineStarterFromTheInstalledLauncher(@TempDir Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        var home = temp.resolve("starter project");
+        var init = launch(installation, temp, "init", home);
+        assertEquals(0, init.exit(), init.output());
+        var yaml = Files.readString(home.resolve("run.yaml"));
+        var again = launch(installation, temp, "init", home);
+        assertEquals(2, again.exit(), again.output());
+        assertEquals(yaml, Files.readString(home.resolve("run.yaml")));
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        var command = new ArrayList<>(windows ? List.of("cmd.exe", "/d", "/c", "call", "build.bat")
+                : List.of("sh", "build.sh"));
+        for (var mode : List.of("validate", "run")) {
+            var args = new ArrayList<>(command);
+            args.addAll(List.of(mode, "run.yaml"));
+            var result = launchProcess(args, home);
+            assertEquals(0, result.exit(), result.output());
+            assertTrue(result.output().contains(mode.equals("validate") ? "Configuration valid: starter"
+                    : "Run status=COMPLETED"), result.output());
+        }
+    }
+
     private static void assertInvalidYaml(Path installation, Path outside, Path yaml, String document,
                                           String feature) throws Exception {
         Files.writeString(yaml, document);
@@ -103,7 +126,11 @@ class StandaloneCliTest {
         command.add(home.resolve(windows ? "bin/blaster.bat" : "bin/blaster").toString());
         command.add(mode);
         command.add(config.toString());
-        var log = Files.createTempFile(cwd, mode, ".log");
+        return launchProcess(command, cwd);
+    }
+
+    private static Result launchProcess(List<String> command, Path cwd) throws Exception {
+        var log = Files.createTempFile(cwd, "blaster", ".log");
         var builder = new ProcessBuilder(command).directory(cwd.toFile()).redirectErrorStream(true)
                 .redirectOutput(log.toFile());
         builder.environment().put("JAVA_HOME", System.getProperty("java.home"));
