@@ -186,12 +186,13 @@ class StandaloneCliTest {
             var yaml = stoppableConfig(temp, server);
             var root = temp.resolve("state");
             try (var run = start(installation, temp, "signal-run", "run", yaml.toString(), "--state-dir", root.toString())) {
-                run.awaitId();
+                var id = run.awaitId();
                 assertTrue(server.awaitCreate(Duration.ofSeconds(15)));
                 run.process().destroy();
                 var result = run.result();
                 assertEquals(1, result.output().lines().filter(line -> line.startsWith("Run status=STOPPED ")).count(),
                         result.output());
+                assertFalse(Files.exists(root.resolve(id.toString())));
             }
         }
     }

@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 import io.blaster.bootstrap.Bootstrap;
@@ -127,7 +128,8 @@ public final class Launcher {
 
     private int run(Bootstrap.PreparedRun prepared, Path stateDir, PrintStream out, PrintStream err) {
         var shutdown = new RunShutdown(out, err);
-        var hook = new Thread(() -> shutdown.shutdown(SHUTDOWN_BUDGET), "blaster-shutdown");
+        var stateClosed = stateDir == null ? null : new CompletableFuture<Void>();
+        var hook = new Thread(() -> shutdown.shutdown(SHUTDOWN_BUDGET, stateClosed), "blaster-shutdown");
         var runtime = Runtime.getRuntime();
         runtime.addShutdownHook(hook);
         try (var state = openRunState(stateDir)) {
@@ -164,6 +166,9 @@ public final class Launcher {
             err.println("Run failed: " + failure.getClass().getSimpleName());
             return 3;
         } finally {
+            if (stateClosed != null) {
+                stateClosed.complete(null);
+            }
             try {
                 runtime.removeShutdownHook(hook);
             } catch (IllegalStateException shuttingDown) {

@@ -64,6 +64,10 @@ final class RunShutdown {
     }
 
     void shutdown(Duration budget) {
+        shutdown(budget, null);
+    }
+
+    void shutdown(Duration budget, CompletableFuture<Void> stateClosed) {
         long deadline = System.nanoTime() + budget.toNanos();
         String phase = "startup before the run handle was published";
         try {
@@ -75,6 +79,10 @@ final class RunShutdown {
             await(reportDone, deadline);
             phase = "waiting for resource cleanup";
             await(handle.cleanup().toCompletableFuture(), deadline);
+            if (stateClosed != null) {
+                phase = "waiting for the run state to close";
+                await(stateClosed, deadline);
+            }
         } catch (TimeoutException expired) {
             err.println("Shutdown budget exhausted during " + phase);
         } catch (InterruptedException interrupted) {
