@@ -11,6 +11,7 @@ import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.internal.scheduling.ScheduleWindow;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.run.plan.IterationPolicy;
@@ -26,7 +27,7 @@ public final class VuWork {
     private final LifecycleScope<UserContext, VuResult> scope;
     private final IterationPolicy policy;
     private final NanoClock clock;
-    private final long windowStart;
+    private final ScheduleWindow window;
     private final RunControl run;
     private final VuControl control;
 
@@ -55,7 +56,7 @@ public final class VuWork {
         this.control = control;
         this.policy = policy;
         this.clock = clock;
-        this.windowStart = windowStart;
+        this.window = policy.window() == null ? null : new ScheduleWindow(windowStart, policy.window());
         this.executor = executor;
         this.scenario = scenario;
         var resources = new ResourceScope();
@@ -121,7 +122,7 @@ public final class VuWork {
         var history = run.history();
         while (run.admit(() -> control.currentCancellation() == null
                 && counts.total() < policy.maxIterations()
-                && (policy.window() == null || NanoClock.elapsed(windowStart, clock.now()) < policy.window().toNanos()))) {
+                && (window == null || window.contains(clock.now())))) {
             var iteration = executor.execute(scenario, user).numbered(counts.total() + 1);
             counts.record(iteration);
             run.recordIteration(iteration);
