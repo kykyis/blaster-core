@@ -1,0 +1,52 @@
+package io.blaster.cli;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+
+import io.blaster.core.lifecycle.ResourceScope;
+import io.blaster.core.run.Runner;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
+import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.ResultCounts;
+import io.blaster.core.run.result.RunOutcome;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class RunShutdownTest {
+    private final ByteArrayOutputStream output = new ByteArrayOutputStream();
+    private final ByteArrayOutputStream errors = new ByteArrayOutputStream();
+    private final RunShutdown shutdown = new RunShutdown(new PrintStream(output), new PrintStream(errors));
+
+    @Test
+    void remembersStopBeforeHandoffAndBoundsUnfinishedStartup() throws Exception {
+        shutdown.shutdown(Duration.ZERO);
+        assertTrue(errors.toString().contains("startup before the run handle was published"));
+        var plan = new RunPlan(List.of(new ScenarioPlan("work", user -> fail("No VU may start"))),
+                new RunSettings("work", 1));
+        var handle = new Runner().start(plan, new ResourceScope(), Map.of(), shutdown::publish);
+        var outcome = handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertEquals(RunOutcome.Status.STOPPED, outcome.status());
+        handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        shutdown.shutdown(Duration.ofSeconds(1));
+        shutdown.report(outcome);
+        assertEquals(1, output.toString().lines().filter(line -> line.startsWith("Run status=")).count());
+    }
+
+    @Test
+    void reportsThePendingUsersOfAnIncompleteStopOnlyOnce() {
+        var zero = new ResultCounts(0, 0, 0);
+        var outcome = new RunOutcome(UUID.randomUUID(), RunOutcome.Status.STOP_INCOMPLETE, RunOutcome.Window.PARTIAL,
+                null, List.of(), Map.of(), List.of(), List.of(1L), RunOutcome.PendingStage.VIRTUAL_USERS, zero, zero);
+        shutdown.report(outcome);
+        shutdown.report(outcome);
+        assertTrue(output.toString().contains("pending_vus=1"));
+        assertEquals(1, output.toString().lines().filter(line -> line.startsWith("Run status=")).count());
+    }
+}

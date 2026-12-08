@@ -3,16 +3,17 @@ package io.blaster.cli;
 import java.io.PrintStream;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Objects;
 
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.config.ConfigException;
 import io.blaster.config.RunConfiguration;
 import io.blaster.config.ScenarioRegistry;
-import io.blaster.core.run.result.ConsoleReport;
 
 /** Application entry point backed by the same preparation path as Java runs. */
 public final class Launcher {
+    private static final Duration SHUTDOWN_BUDGET = Duration.ofSeconds(12);
     private final ScenarioRegistry scenarios;
     private final Bootstrap bootstrap;
 
@@ -43,16 +44,17 @@ public final class Launcher {
     }
 
     private int run(Bootstrap.PreparedRun prepared, PrintStream out, PrintStream err) {
+        var shutdown = new RunShutdown(out, err);
+        var hook = new Thread(() -> shutdown.shutdown(SHUTDOWN_BUDGET), "blaster-shutdown");
+        var runtime = Runtime.getRuntime();
+        runtime.addShutdownHook(hook);
         try {
-            var handle = prepared.start();
+            var handle = prepared.start(shutdown::publish);
             var outcome = handle.outcome().toCompletableFuture().join();
+            shutdown.report(outcome);
             var cleanup = handle.cleanup().toCompletableFuture();
             if (outcome.pendingStage() == null || cleanup.isDone()) {
                 cleanup.join();
-            }
-            out.print(ConsoleReport.format(outcome));
-            if (outcome.failure() != null) {
-                err.println("Run failure: " + outcome.failure().reason() + " (" + outcome.failure().phase() + ")");
             }
             return switch (outcome.status()) {
                 case COMPLETED -> 0;
@@ -60,9 +62,16 @@ public final class Launcher {
                 case STOPPED -> 5;
                 case STOP_INCOMPLETE -> 6;
             };
-        } catch (Exception failure) {
+        } catch (Exception | LinkageError failure) {
+            shutdown.startFailed(failure);
             err.println("Run failed: " + failure);
             return 3;
+        } finally {
+            try {
+                runtime.removeShutdownHook(hook);
+            } catch (IllegalStateException shuttingDown) {
+                // A concurrent JVM shutdown owns the hook now.
+            }
         }
     }
 }
