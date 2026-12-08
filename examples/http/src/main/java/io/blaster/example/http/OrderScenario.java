@@ -42,7 +42,11 @@ final class OrderScenario {
         return new ScenarioPlan(NAME, user -> {
             var http = user.client(CLIENT, HttpClient.class);
             var create = http.post("/orders").named("createOrder").send().checkStatus("created", 201)
-                    .extract().jsonPointer("/orderId", String.class).action();
+                    .extract().jsonPointer("/orderId", String.class).onFailure((failure, draft) -> {
+                        if (failure.reason().equals("TIMEOUT")) {
+                            draft.setValue(OrderServer.FALLBACK_ORDER);
+                        }
+                    });
             return chain(create).thenWithResult(id -> {
                 onConfirm.accept(id);
                 return http.post(OrderServer.confirmationPath(id)).named("confirmOrder").send()
