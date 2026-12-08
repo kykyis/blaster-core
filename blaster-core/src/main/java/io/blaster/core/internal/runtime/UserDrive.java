@@ -1,6 +1,5 @@
 package io.blaster.core.internal.runtime;
 
-import java.util.ArrayDeque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.concurrent.CompletionException;
@@ -10,6 +9,7 @@ import java.util.function.BooleanSupplier;
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
+import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.ClosedProfile;
@@ -17,7 +17,6 @@ import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.VuResult;
-import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
 
 import static io.blaster.api.failure.Failure.Phase.BODY;
 import static io.blaster.api.failure.Failure.Phase.START_VU;
@@ -112,10 +111,9 @@ public final class UserDrive {
         long cursor = 0;
         long end = profile.duration().toNanos();
         var wait = plan.arrivalWait();
-        var pending = new ArrayDeque<Arrival>();
         timer.schedule(origin + end, control::completeUserAdmission);
         while (!control.stopped() && elapsed() < end) {
-            drainArrivals(pending, end);
+            drainArrivals(end);
             long now = elapsed();
             long dueCount = profile.dueBy(now);
             if (now >= end) {
@@ -123,8 +121,9 @@ public final class UserDrive {
             }
             if (cursor >= dueCount) {
                 long wakeAt = cursor < profile.total() ? profile.offsetOf(cursor) : end;
-                if (!pending.isEmpty()) {
-                    wakeAt = Math.min(wakeAt, pending.getFirst().expiresAt());
+                var pending = control.nextOpenArrival();
+                if (pending != null) {
+                    wakeAt = Math.min(wakeAt, pending.expiresAt());
                 }
                 awaitAt(wakeAt);
                 continue;
@@ -136,56 +135,39 @@ public final class UserDrive {
 
             long due = profile.offsetOf(cursor);
             var arrival = new Arrival(due, wait == null ? end : due + Math.min(end - due, wait.maxAge().toNanos()));
-            var status = pending.isEmpty() ? launchArrival(arrival, () -> profile.dueBy(elapsed()) == dueCount)
+            var status = control.nextOpenArrival() == null
+                    ? launchArrival(arrival, false, () -> profile.dueBy(elapsed()) == dueCount)
                     : VuAdmission.Status.AT_CAPACITY;
             if (status == VuAdmission.Status.ADMISSION_CLOSED) {
                 if (control.stopped() || elapsed() >= end || profile.dueBy(elapsed()) > dueCount) {
                     continue;
                 }
-                control.openDrop(DropReason.QUEUE_EXPIRED, 1);
+                control.openArrivalExpired(false);
             } else if (status == VuAdmission.Status.AT_CAPACITY) {
-                control.openCapacityBlocked(due);
-                if (wait == null) {
-                    control.openDrop(DropReason.NO_VU_SLOT, 1);
-                } else if (elapsed() >= arrival.expiresAt() && elapsed() < end) {
-                    control.openDrop(DropReason.QUEUE_EXPIRED, 1);
-                } else if (pending.size() >= wait.maxDepth()) {
-                    control.openDrop(DropReason.QUEUE_FULL, 1);
-                } else {
-                    pending.addLast(arrival);
-                }
+                control.openCapacityBlocked(arrival, wait);
             }
             cursor++;
         }
-        if (!control.stopped()) {
-            control.openSchedulerLate(cursor, profile.total());
-            control.openDrop(DropReason.WINDOW_ENDED, pending.size());
-        }
     }
 
-    private record Arrival(long dueAt, long expiresAt) {}
-
-    private void drainArrivals(ArrayDeque<Arrival> pending, long end) {
-        while (!pending.isEmpty() && !control.stopped() && elapsed() < end) {
-            var next = pending.getFirst();
-            if (elapsed() >= next.expiresAt()) {
-                pending.removeFirst();
-                control.openDrop(DropReason.QUEUE_EXPIRED, 1);
-                continue;
-            }
-            var status = launchArrival(next, () -> true);
-            if (status == VuAdmission.Status.AT_CAPACITY) {
-                // Younger arrivals may still need to expire while all slots are held.
+    private void drainArrivals(long end) {
+        while (!control.stopped() && elapsed() < end) {
+            var next = control.nextOpenArrival();
+            if (next == null) {
                 return;
             }
-            if (status != VuAdmission.Status.ADMISSION_CLOSED) {
-                pending.removeFirst();
+            if (elapsed() >= next.expiresAt()) {
+                control.openArrivalExpired(true);
+                continue;
+            }
+            if (launchArrival(next, true, () -> true) == VuAdmission.Status.AT_CAPACITY) {
+                return;
             }
         }
     }
 
-    private VuAdmission.Status launchArrival(Arrival arrival, BooleanSupplier current) {
-        return launch(() -> elapsed() < arrival.expiresAt() && current.getAsBoolean(), false, arrival.dueAt());
+    private VuAdmission.Status launchArrival(Arrival arrival, boolean queued, BooleanSupplier current) {
+        return launch(() -> elapsed() < arrival.expiresAt() && current.getAsBoolean(), false, arrival.dueAt(), queued);
     }
 
     private long elapsed() {
@@ -205,10 +187,10 @@ public final class UserDrive {
     }
 
     private VuAdmission.Status launch(BooleanSupplier eligible, boolean lastFixed) {
-        return launch(eligible, lastFixed, -1);
+        return launch(eligible, lastFixed, -1, false);
     }
 
-    private VuAdmission.Status launch(BooleanSupplier eligible, boolean lastFixed, long dueAt) {
+    private VuAdmission.Status launch(BooleanSupplier eligible, boolean lastFixed, long dueAt, boolean queued) {
         var settings = plan.settings();
         var scenario = plan.selectedScenario();
         var launch = control.slots().launch(scenario.id(), eligible, (user, reservedAt) -> {
@@ -227,16 +209,17 @@ public final class UserDrive {
             return vu;
         }, startedAt -> {
             if (dueAt >= 0) {
-                control.openStarted(dueAt, startedAt);
+                control.openStarted(dueAt, startedAt, queued);
+            }
+        }, () -> {
+            if (dueAt >= 0) {
+                control.openStartFailed(queued);
             }
         });
         if (launch.status() == VuAdmission.Status.STARTED) {
             active.put(launch.id(), launch.user());
         } else {
             control.discard(launch.id());
-            if (plan.openProfile() != null && launch.status() == VuAdmission.Status.START_FAILED) {
-                control.openStartFailed();
-            }
             if (launch.status() != VuAdmission.Status.ADMISSION_CLOSED && failure == null
                     && (plan.openProfile() == null || launch.cause() instanceof Error)) {
                 failure = new Failure(launch.status().name(), START_VU, launch.cause());

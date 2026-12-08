@@ -56,11 +56,11 @@ public final class VuAdmission {
     }
 
     Result launch(String scenarioId, BooleanSupplier eligible, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory) {
-        return launch(scenarioId, eligible, factory, ignored -> {});
+        return launch(scenarioId, eligible, factory, ignored -> {}, () -> {});
     }
 
     Result launch(String scenarioId, BooleanSupplier eligible, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory,
-                  LongConsumer onStarted) {
+                  LongConsumer onStarted, Runnable onStartFailed) {
         long id;
         long reservedAt;
         synchronized (lock) {
@@ -90,6 +90,9 @@ public final class VuAdmission {
         } catch (RuntimeException | Error failure) {
             if (started) {
                 throw failure;
+            }
+            synchronized (lock) {
+                onStartFailed.run();
             }
             return new Result(Status.START_FAILED, null, failure, id);
         } finally {

@@ -17,7 +17,9 @@ import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.measurement.HttpMeasurements;
+import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
 import io.blaster.core.run.result.ActionResult;
+import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.result.HttpMetricsSnapshot;
@@ -112,34 +114,52 @@ public final class RunControl {
         open = new OpenMeasurements(profile, startDelayThreshold);
     }
 
-    synchronized void openStarted(long due, long actual) {
-        if (snapshot == null) {
-            open.started(due, NanoClock.elapsed(windowStart, actual));
+    synchronized void openStarted(long due, long actual, boolean queued) {
+        if (queued) {
+            open.removeArrival();
         }
+        open.started(due, NanoClock.elapsed(windowStart, actual));
     }
 
-    synchronized void openDrop(DropReason reason, long count) {
-        if (snapshot == null && !stopped) {
-            open.drop(reason, count);
+    synchronized Arrival nextOpenArrival() {
+        return open.nextArrival();
+    }
+
+    synchronized void openArrivalExpired(boolean queued) {
+        if (openAdmissionAt(clock.now())) {
+            if (queued) {
+                open.expireArrival();
+            } else {
+                open.drop(DropReason.QUEUE_EXPIRED, 1);
+            }
         }
     }
 
     synchronized void openSchedulerLate(long first, long end) {
-        if (snapshot == null && !stopped && end > first) {
-            open.schedulerLate(first, end, NanoClock.elapsed(windowStart, clock.now()));
+        long now = clock.now();
+        if (end > first && openAdmissionAt(now)) {
+            open.schedulerLate(first, end, NanoClock.elapsed(windowStart, now));
         }
     }
 
-    synchronized void openCapacityBlocked(long dueAt) {
-        if (snapshot == null && !stopped) {
-            open.capacityBlocked(dueAt, NanoClock.elapsed(windowStart, clock.now()));
+    synchronized void openCapacityBlocked(Arrival arrival, ArrivalWait wait) {
+        long now = clock.now();
+        if (openAdmissionAt(now)) {
+            open.handleCapacity(arrival, wait, NanoClock.elapsed(windowStart, now));
         }
     }
 
-    synchronized void openStartFailed() {
-        if (snapshot == null) {
+    synchronized void openStartFailed(boolean queued) {
+        if (openAdmissionAt(clock.now())) {
+            if (queued) {
+                open.removeArrival();
+            }
             open.failedStart();
         }
+    }
+
+    private boolean openAdmissionAt(long now) {
+        return snapshot == null && !stopped && NanoClock.elapsed(now, profileEnd) > 0;
     }
 
     synchronized void openIterationStarted() {
@@ -154,6 +174,7 @@ public final class RunControl {
         }
         long elapsed = window == RunOutcome.Window.NOT_STARTED ? -1
                 : NanoClock.elapsed(windowStart, stopped ? stoppedAt : boundary);
+        open.finishWindow(elapsed);
         return Optional.of(open.snapshot(elapsed, stopped));
     }
 
