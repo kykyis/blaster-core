@@ -35,13 +35,11 @@ public final class LifecycleScope<C, R> {
                 lifecycle.teardown().run(context, result);
             } catch (Throwable failure) {
                 failures.add(TEARDOWN, failure);
-                if (failure instanceof Error error && !(error instanceof AssertionError)) {
-                    onFatal.accept(error);
-                }
+                failures.reportFatal(TEARDOWN, failure, onFatal);
             } finally {
                 failures.captureInterrupt();
             }
         }
-        resources.drain(resource -> failures.closeResource(resource, onFatal));
+        resources.close(failures, onFatal);
     }
 }

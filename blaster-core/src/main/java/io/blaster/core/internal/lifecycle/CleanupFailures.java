@@ -25,11 +25,21 @@ public final class CleanupFailures {
             resource.close();
         } catch (Throwable failure) {
             add(Failure.Phase.RESOURCE_CLOSE, failure);
-            if (failure instanceof Error error && !(error instanceof AssertionError)) {
-                onFatal.accept(error);
-            }
+            reportFatal(Failure.Phase.RESOURCE_CLOSE, failure, onFatal);
         } finally {
             captureInterrupt();
+        }
+    }
+
+    void reportFatal(Failure.Phase phase, Throwable failure, Consumer<Error> onFatal) {
+        if (failure instanceof Error error && !(error instanceof AssertionError)) {
+            try {
+                onFatal.accept(error);
+            } catch (Throwable reportingFailure) {
+                if (reportingFailure != failure) {
+                    add(phase, reportingFailure);
+                }
+            }
         }
     }
 

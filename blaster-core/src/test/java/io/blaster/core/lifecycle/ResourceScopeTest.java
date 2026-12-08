@@ -30,12 +30,49 @@ class ResourceScopeTest {
         });
         var primary = new Failure("BROKEN", BODY, null);
 
-        scope.drain(resource -> cleanup.closeResource(resource, error -> fail(error)));
-        scope.drain(resource -> cleanup.closeResource(resource, error -> fail(error)));
+        scope.close(cleanup, error -> fail(error));
+        scope.close(cleanup, error -> fail(error));
         assertEquals(List.of(2, 1), order);
         assertSame(primary, cleanup.primary(primary));
         assertEquals(List.of(second, first), cleanup.all().stream().map(Failure::cause).toList());
         assertEquals(RESOURCE_CLOSE, cleanup.primary(null).phase());
         assertThrows(IllegalStateException.class, () -> scope.register(() -> {}));
+    }
+
+    @Test
+    void publicCloseClosesEveryResourceOnceWhenOneThrows() throws Exception {
+        var scope = new ResourceScope();
+        var order = new ArrayList<Integer>();
+        var failure = new IOException("Close failed");
+        scope.register(() -> order.add(1));
+        scope.register(() -> {
+            order.add(2);
+            throw failure;
+        });
+        scope.register(() -> order.add(3));
+
+        assertSame(failure, assertThrows(IOException.class, scope::close));
+        scope.close();
+        assertEquals(List.of(3, 2, 1), order);
+    }
+
+    @Test
+    void transferredCloseContinuesEvenWhenFatalReportingThrows() {
+        var scope = new ResourceScope();
+        var order = new ArrayList<Integer>();
+        var failure = new LinkageError("Close failed");
+        var reporting = new IllegalStateException("Reporting failed");
+        scope.register(() -> order.add(1));
+        scope.register(() -> {
+            order.add(2);
+            throw failure;
+        });
+
+        var owner = scope.transferToRun();
+        var cleanup = new CleanupFailures();
+        owner.close(cleanup, error -> { throw reporting; });
+        owner.close(cleanup, error -> fail(error));
+        assertEquals(List.of(2, 1), order);
+        assertEquals(List.of(failure, reporting), cleanup.all().stream().map(Failure::cause).toList());
     }
 }

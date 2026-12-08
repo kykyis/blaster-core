@@ -37,11 +37,15 @@ public final class ResourceScope implements AutoCloseable {
 
     @Override
     public void close() throws Exception {
+        closeAndThrow(false);
+    }
+
+    private void closeAndThrow(boolean owner) throws Exception {
         var failures = new CleanupFailures();
-        var closing = detach(false);
+        var closing = detach(owner);
         failures.captureInterrupt();
         try {
-            drain(closing, resource -> failures.closeResource(resource, error -> {}));
+            close(closing, failures, error -> {});
         } finally {
             if (failures.interrupted()) {
                 Thread.currentThread().interrupt();
@@ -62,22 +66,27 @@ public final class ResourceScope implements AutoCloseable {
         }
     }
 
-    /** Visits the registered resources in close order and stops further registration. */
-    public void drain(Consumer<AutoCloseable> closeResource) {
-        drain(detach(false), closeResource);
+    /** Closes the scope and records every close failure in lifecycle order. */
+    public void close(CleanupFailures failures, Consumer<Error> onFatal) {
+        Objects.requireNonNull(failures, "failures");
+        Objects.requireNonNull(onFatal, "onFatal");
+        close(detach(false), failures, onFatal);
     }
 
-    /** The run's exclusive right to drain a transferred scope. */
-    public final class Ownership {
+    /** The run's exclusive right to close a transferred scope. */
+    public final class Ownership implements AutoCloseable {
         private Ownership() {}
 
-        public void drain(Consumer<AutoCloseable> closeResource) {
-            drainTransferred(closeResource);
+        @Override
+        public void close() throws Exception {
+            closeAndThrow(true);
         }
-    }
 
-    private void drainTransferred(Consumer<AutoCloseable> closeResource) {
-        drain(detach(true), closeResource);
+        public void close(CleanupFailures failures, Consumer<Error> onFatal) {
+            Objects.requireNonNull(failures, "failures");
+            Objects.requireNonNull(onFatal, "onFatal");
+            ResourceScope.close(detach(true), failures, onFatal);
+        }
     }
 
     private synchronized Deque<AutoCloseable> detach(boolean owner) {
@@ -93,9 +102,9 @@ public final class ResourceScope implements AutoCloseable {
         return closing;
     }
 
-    private static void drain(Deque<AutoCloseable> closing, Consumer<AutoCloseable> closeResource) {
+    private static void close(Deque<AutoCloseable> closing, CleanupFailures failures, Consumer<Error> onFatal) {
         while (!closing.isEmpty()) {
-            closeResource.accept(closing.pop());
+            failures.closeResource(closing.pop(), onFatal);
         }
     }
 }

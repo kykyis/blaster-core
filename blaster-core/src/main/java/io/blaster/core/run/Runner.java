@@ -90,7 +90,7 @@ public final class Runner {
             return handle;
         } catch (RuntimeException | Error failure) {
             var cleanup = new CleanupFailures();
-            ownership.drain(resource -> cleanup.closeResource(resource, error -> {}));
+            ownership.close(cleanup, error -> {});
             for (var item : cleanup.all()) {
                 if (item.cause() != failure) {
                     failure.addSuppressed(item.cause());
@@ -186,7 +186,7 @@ public final class Runner {
                     scenario.close(scenarioResult, cleanup, onFatal);
                 }
                 scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
-                ownership.drain(resource -> cleanup.closeResource(resource, onFatal));
+                ownership.close(cleanup, onFatal);
             }
         }
         return control.finish(cleanup.all());
