@@ -15,12 +15,19 @@ import io.blaster.core.run.result.VuResult;
 import io.blaster.api.context.UserContext;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.plan.ScheduledRun;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ClosedScheduleTest {
+    @Test
+    void rejectsACapBelowTheTargetBeforeTheScenarioCanPrepare() {
+        var scenario = new ScenarioPlan("work", user -> fail("Scenario must not run"));
+        assertThrows(IllegalArgumentException.class, () -> new ScheduledRun(scenario, 2, 1, Duration.ofSeconds(1)));
+    }
+
     @Test
     void drainsTheIterationThatWasAdmittedBeforeTheEndOfTheWindow() throws Exception {
         try (var clock = new ManualDeadlineTimer()) {
@@ -31,8 +38,7 @@ class ClosedScheduleTest {
                 return true;
             }));
             var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
-            var outcome = RunFixtures.result(runner.start(new RunPlan(List.of(scenario),
-                    RunSettings.constantClosed("work", 1, 1, Duration.ofNanos(25)))));
+            var outcome = RunFixtures.result(runner.start(new ScheduledRun(scenario, 1, 1, Duration.ofNanos(25)).plan()));
             assertEquals(3, iterations.get());
             assertEquals(3, outcome.iterationCounts().succeeded());
             assertEquals(1, outcome.vuHistory().exits().total());
