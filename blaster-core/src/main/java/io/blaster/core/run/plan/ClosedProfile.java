@@ -32,6 +32,15 @@ public final class ClosedProfile {
         peakUsers = peak;
     }
 
+    /** Holds a baseline, steps to a peak, and returns to the baseline. */
+    public static ClosedProfile spike(int baseline, int peak, Duration before, Duration during, Duration after) {
+        if (peak < baseline) {
+            throw new IllegalArgumentException("Spike peak must reach the baseline");
+        }
+        return new ClosedProfile(baseline, List.of(new ProfilePart.Hold(before), new ProfilePart.Step(peak),
+                new ProfilePart.Hold(during), new ProfilePart.Step(baseline), new ProfilePart.Hold(after)));
+    }
+
     public int startVus() {
         return startVus;
     }

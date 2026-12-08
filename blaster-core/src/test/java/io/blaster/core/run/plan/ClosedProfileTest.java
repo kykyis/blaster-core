@@ -8,6 +8,15 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ClosedProfileTest {
     @Test
+    void spikeReturnsToItsBaseline() {
+        var spike = ClosedProfile.spike(1, 3, Duration.ofNanos(10), Duration.ofNanos(2), Duration.ofNanos(10));
+        assertEquals(1, spike.targetAt(0));
+        assertEquals(3, spike.targetAt(10));
+        assertEquals(1, spike.targetAt(12));
+        assertEquals(0, spike.targetAt(22));
+    }
+
+    @Test
     void stepsAtTheExactBoundaryAndRejectsInvalidSequences() {
         var span = Duration.ofNanos(10);
         var closed = new ClosedProfile(0, java.util.List.of(new ProfilePart.Hold(span),
