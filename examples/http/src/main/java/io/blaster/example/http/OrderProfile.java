@@ -15,6 +15,7 @@ import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.result.ConsoleReport;
+import io.blaster.core.run.result.HttpActionCounts;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.http.client.HttpClient;
 import io.blaster.http.client.HttpClientSettings;
@@ -44,14 +45,19 @@ public final class OrderProfile {
 
     static Capture capture(Path directory, Duration warmupDuration, Duration measurementDuration,
                            Provenance provenance) throws Exception {
-        try (var server = new OrderServer(OrderServer.Mode.SUCCESS, false)) {
+        return capture(directory, warmupDuration, measurementDuration, provenance, OrderServer.Mode.SUCCESS);
+    }
+
+    static Capture capture(Path directory, Duration warmupDuration, Duration measurementDuration,
+                           Provenance provenance, OrderServer.Mode mode) throws Exception {
+        try (var server = new OrderServer(mode, false)) {
             var client = OrderScenario.client(server.baseUrl(), REQUEST_TIMEOUT);
-            var warmup = run(client, warmupDuration);
+            var warmup = run(client, warmupDuration, "Warmup");
             try (var recording = new Recording(Configuration.getConfiguration(CONFIGURATION))) {
                 recording.setName("Blaster order scenario");
                 EVENTS.forEach(recording::enable);
                 recording.start();
-                var measured = run(client, measurementDuration);
+                var measured = run(client, measurementDuration, "Measurement");
                 recording.stop();
 
                 var destination = Files.createDirectories(directory.resolve(measured.runId().toString()));
@@ -67,7 +73,8 @@ public final class OrderProfile {
         }
     }
 
-    private static RunOutcome run(ClientSpec<HttpClient, HttpClientSettings> client, Duration window) throws Exception {
+    private static RunOutcome run(ClientSpec<HttpClient, HttpClientSettings> client, Duration window, String phase)
+            throws Exception {
         var policy = new IterationPolicy(Long.MAX_VALUE, window);
         var settings = new RunSettings(OrderScenario.NAME, USERS, USERS, policy);
         var plan = new RunPlan(List.of(OrderScenario.plan(id -> {})), settings);
@@ -85,9 +92,24 @@ public final class OrderProfile {
         }
         if (outcome.status() != RunOutcome.Status.COMPLETED || outcome.window() != RunOutcome.Window.COMPLETE
                 || outcome.users().size() != USERS) {
-            throw new IllegalStateException("Profile run did not complete: " + outcome.status());
+            throw new IllegalStateException(phase + " did not complete: " + outcome.status());
+        }
+        var iterations = outcome.iterationCounts();
+        var counts = outcome.httpMetrics();
+        long succeeded = iterations.succeeded();
+        if (succeeded == 0 || iterations.failed() != 0 || iterations.cancelled() != 0
+                || counts.total().errors() != 0 || counts.total().cancelled() != 0 || counts.total().unfinished() != 0
+                || counts.total().attempts() != 2 * succeeded
+                || !successfulRow(counts.actions().get("createOrder"), succeeded)
+                || !successfulRow(counts.actions().get("confirmOrder"), succeeded)) {
+            throw new IllegalStateException(phase + " failed the order scenario acceptance check:\n"
+                    + ConsoleReport.format(outcome));
         }
         return outcome;
+    }
+
+    private static boolean successfulRow(HttpActionCounts row, long iterations) {
+        return row != null && row.successes() == iterations && row.attempts() == iterations;
     }
 
     record Capture(RunOutcome warmup, RunOutcome measured, Path directory) {}

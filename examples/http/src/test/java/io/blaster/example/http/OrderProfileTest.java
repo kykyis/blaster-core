@@ -18,6 +18,19 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class OrderProfileTest {
     @Test
+    void rejectsFailedOrdersBeforePublishingAProfile(@TempDir Path temp) throws Exception {
+        var window = Duration.ofMillis(500);
+        var provenance = new OrderProfile.Provenance("test-commit", "test-netty");
+        var failure = assertThrows(IllegalStateException.class, () -> OrderProfile.capture(temp, window, window,
+                provenance, OrderServer.Mode.MISSING_FIELD));
+        assertTrue(failure.getMessage().contains("Warmup failed the order scenario acceptance check"));
+        assertTrue(failure.getMessage().contains("CANNOT_EXTRACT_DATA"));
+        try (var artifacts = Files.list(temp)) {
+            assertEquals(0, artifacts.count());
+        }
+    }
+
+    @Test
     void recordsOnlyTheMeasuredRunAndKeepsItsCountersSeparate(@TempDir Path temp) throws Exception {
         var window = Duration.ofMillis(500);
         var provenance = new OrderProfile.Provenance("0123456789abcdef0123456789abcdef01234567", "test-netty");
