@@ -62,9 +62,9 @@ public final class RunYaml {
         if (users > cap) {
             throw error(Kind.SEMANTIC, modelPath + "/vus", "Closed target exceeds maxActiveUsers");
         }
-        var span = closedProfile == null ? duration(model.get("duration"), modelPath + "/duration")
-                : closedProfile.duration();
-        var openProfile = open ? openProfile(model, span) : null;
+        var openProfile = open ? openProfile(model) : null;
+        var span = open ? openProfile.duration() : closedProfile == null
+                ? duration(model.get("duration"), modelPath + "/duration") : closedProfile.duration();
         var clients = new LinkedHashMap<String, ClosedConfig.Client>();
         if (run.containsKey("clients")) {
             mapping(run.get("clients"), "/clients").forEach((name, client) -> {
@@ -79,11 +79,19 @@ public final class RunYaml {
                 span, positions, clients, closedProfile, openProfile);
     }
 
-    private OpenProfile openProfile(Map<String, Node> model, Duration duration) {
-        var path = "/scenarios/0/model/usersPerSecond";
-        var rate = decimal(model.get("usersPerSecond"), path);
+    private OpenProfile openProfile(Map<String, Node> model) {
+        var path = "/scenarios/0/model";
         try {
-            return new OpenProfile(rate, duration);
+            if (!model.containsKey("segments")) {
+                var rate = decimal(model.get("usersPerSecond"), path + "/usersPerSecond");
+                return new OpenProfile(rate, duration(model.get("duration"), path + "/duration"));
+            }
+            var start = decimal(model.get("startUsersPerSecond"), path + "/startUsersPerSecond");
+            var partPath = path + "/segments/0";
+            var segment = mapping(((SequenceNode) model.get("segments")).getValue().getFirst(), partPath);
+            var target = segment.containsKey("toUsersPerSecond")
+                    ? decimal(segment.get("toUsersPerSecond"), partPath + "/toUsersPerSecond") : start;
+            return OpenProfile.linear(start, target, duration(segment.get("duration"), partPath + "/duration"));
         } catch (IllegalArgumentException invalid) {
             throw error(Kind.SEMANTIC, path, invalid.getMessage());
         }
