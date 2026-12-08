@@ -1,0 +1,58 @@
+package io.blaster.core.internal.runtime;
+
+import java.util.EnumMap;
+
+import io.blaster.core.run.plan.OpenProfile;
+import io.blaster.core.run.result.IterationResult;
+import io.blaster.core.run.result.SchedulingSnapshot;
+import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
+
+/** Counters owned by the run state lock. No arrival history grows with the profile. */
+final class OpenMeasurements {
+    private final OpenProfile profile;
+    private final ResultCounter iterations = new ResultCounter();
+    private final EnumMap<DropReason, Long> dropped = new EnumMap<>(DropReason.class);
+    private long started;
+    private long droppedCount;
+    private long startFailed;
+    private long cancelled;
+    private long iterationsStarted;
+
+    OpenMeasurements(OpenProfile profile) {
+        this.profile = profile;
+    }
+
+    void started(long dueAt, long startedAt) {
+        started++;
+    }
+
+    void drop(DropReason reason, long count) {
+        if (count > 0) {
+            dropped.merge(reason, count, Long::sum);
+            droppedCount += count;
+        }
+    }
+
+    void failedStart() {
+        startFailed++;
+    }
+
+    void cancel(long count) {
+        cancelled += count;
+    }
+
+    void iterationStarted() {
+        iterationsStarted++;
+    }
+
+    void iterationFinished(IterationResult result) {
+        iterations.record(result);
+    }
+
+    SchedulingSnapshot snapshot(long elapsed, boolean stopped) {
+        long due = profile.dueBy(elapsed);
+        long pending = due - started - droppedCount - startFailed - cancelled;
+        return new SchedulingSnapshot(profile.total(), due, started, dropped, startFailed,
+                cancelled + (stopped ? pending : 0), stopped ? 0 : pending, iterationsStarted, iterations.snapshot());
+    }
+}
