@@ -71,6 +71,11 @@ public final class ScenarioSchedule {
         return weights == null ? target : Math.toIntExact(weights.count(member, target));
     }
 
+    public int peakTarget() {
+        int peak = closed.peakUsers();
+        return weights == null ? peak : Math.toIntExact(weights.count(member, peak));
+    }
+
     public ArrivalSlots arrivals() {
         if (weights == null || open == null) {
             return open;

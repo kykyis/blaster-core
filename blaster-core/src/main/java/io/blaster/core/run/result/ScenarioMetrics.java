@@ -5,6 +5,6 @@ import java.util.Optional;
 
 /** Measurements for one selected scenario, independent of retained action or VU samples. */
 public record ScenarioMetrics(Duration profileDuration, long startedUsers, int peakOccupied,
-                              int targetUsers, int occupiedUsers, int retiredUsers,
+                              int peakTarget, int targetUsers, int occupiedUsers, int retiredUsers,
                               long iterationsStarted, ResultCounts iterations,
                               HttpMetricsSnapshot http, Optional<SchedulingSnapshot> arrivals) {}

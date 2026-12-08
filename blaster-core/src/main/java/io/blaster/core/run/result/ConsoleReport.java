@@ -24,7 +24,32 @@ public final class ConsoleReport {
         outcome.scheduling().ifPresent(scheduling -> appendScheduling(report, scheduling));
         appendRow(report, "TOTAL", metrics.total(), metrics);
         new TreeMap<>(metrics.actions()).forEach((name, row) -> appendRow(report, "ACTION " + quote(name), row, metrics));
+        outcome.scenarioMetrics().forEach((id, scenario) -> appendScenario(report, id, scenario, outcome));
         return report.toString();
+    }
+
+    private static void appendScenario(StringBuilder report, String id, ScenarioMetrics scenario, RunOutcome outcome) {
+        var name = quote(id);
+        var result = outcome.scenarios().get(id);
+        var iterations = scenario.iterations();
+        report.append(String.format(Locale.ROOT,
+                "SCENARIO %s mode=%s status=%s profile=%.3f s started_vus=%d peak_occupied=%d occupied=%d retiring=%d%n",
+                name, scenario.arrivals().isPresent() ? "open" : "closed", result == null ? "n/a" : result.status(),
+                scenario.profileDuration().toNanos() / 1_000_000_000.0, scenario.startedUsers(),
+                scenario.peakOccupied(), scenario.occupiedUsers(), scenario.retiredUsers()));
+        if (scenario.arrivals().isEmpty()) {
+            report.append(String.format(Locale.ROOT, "  CLOSED peak_target=%d target=%d%n",
+                    scenario.peakTarget(), scenario.targetUsers()));
+        } else {
+            var detail = new StringBuilder();
+            appendScheduling(detail, scenario.arrivals().orElseThrow());
+            report.append(detail.toString().indent(2));
+        }
+        report.append(String.format(Locale.ROOT,
+                "  iterations started=%d succeeded=%d failed=%d cancelled=%d unfinished=%d%n",
+                scenario.iterationsStarted(), iterations.succeeded(), iterations.failed(), iterations.cancelled(),
+                scenario.iterationsStarted() - iterations.total()));
+        appendRow(report, "  HTTP", scenario.http().total(), scenario.http());
     }
 
     private static void appendScheduling(StringBuilder report, SchedulingSnapshot scheduling) {

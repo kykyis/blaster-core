@@ -93,6 +93,12 @@ class IndependentScheduleTest {
             assertEquals(ScopeResult.Status.COMPLETED, outcome.scenarios().get("second").status());
             assertEquals(List.of("second", "first"), closed);
             assertTrue(calls.isEmpty());
+            var report = io.blaster.core.run.result.ConsoleReport.format(outcome);
+            assertTrue(report.contains("SCENARIO \"first\" mode=open status=FAILED profile=1.000 s"));
+            assertTrue(report.contains("SCENARIO \"second\" mode=open status=COMPLETED profile=2.000 s"));
+            assertTrue(report.contains("NO_VU_SLOT="));
+            assertTrue(report.contains("scheduled_to_iteration_end samples="));
+            assertTrue(report.contains("HTTP started=0"));
             var left = outcome.scenarioMetrics().get("first");
             var right = outcome.scenarioMetrics().get("second");
             assertEquals(Duration.ofSeconds(1), left.profileDuration());

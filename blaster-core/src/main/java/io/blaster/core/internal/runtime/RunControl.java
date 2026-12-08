@@ -122,7 +122,7 @@ public final class RunControl {
 
     public synchronized void configureSchedules(List<ScenarioSchedule> schedules) {
         for (var entry : schedules) {
-            scenarioMetrics.put(entry.scenarioId(), new ScenarioMeasurements(entry, this, this::acceptingHttpEvents));
+            scenarioMetrics.put(entry.scenarioId(), new ScenarioMeasurements(entry, this, this::acceptingHttpEvents, open));
         }
     }
 
@@ -158,7 +158,11 @@ public final class RunControl {
         }
     }
 
-    synchronized void openStarted(long due, long actual, boolean queued) {
+    synchronized void openStarted(String id, long due, long actual, boolean queued) {
+        var row = scenarioMetrics.get(id);
+        if (row != null) {
+            row.started();
+        }
         if (queued) {
             open.removeArrival();
         }

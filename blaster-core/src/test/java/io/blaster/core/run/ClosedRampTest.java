@@ -62,6 +62,7 @@ class ClosedRampTest {
             }
             var result = RunFixtures.result(handle);
             assertEquals(Duration.ofNanos(100), result.httpMetrics().windowDuration().orElseThrow());
+            assertTrue(io.blaster.core.run.result.ConsoleReport.format(result).contains("CLOSED peak_target=1 target=0"));
             assertEquals(1, calls.get());
             assertEquals(1, result.iterationCounts().succeeded());
             handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);

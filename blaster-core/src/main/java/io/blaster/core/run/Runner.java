@@ -23,6 +23,8 @@ import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.UserDrive;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.plan.ClosedProfile;
+import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.plan.RunPlan;
 
 import static io.blaster.api.failure.Failure.Phase.SETUP;
@@ -87,7 +89,15 @@ public final class Runner {
             if (plan.openProfile() != null) {
                 control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
             }
-            control.configureSchedules(plan.schedules());
+            if (plan.openProfile() != null) {
+                control.configureSchedules(List.of(ScenarioSchedule.open(settings.scenarioId(), plan.openProfile())));
+            } else if (settings.scheduledClosed()) {
+                var curve = plan.closedProfile() == null
+                        ? new ClosedProfile(settings.users(), settings.users(), plan.profileDuration()) : plan.closedProfile();
+                control.configureSchedules(List.of(ScenarioSchedule.closed(settings.scenarioId(), curve)));
+            } else {
+                control.configureSchedules(plan.schedules());
+            }
             var handle = new RunHandle(runId, control::stop);
             published = handle;
             control.attach(handle::publish);

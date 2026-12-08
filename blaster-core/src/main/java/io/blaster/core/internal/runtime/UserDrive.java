@@ -227,7 +227,9 @@ public final class UserDrive {
             if (!plan.schedules().isEmpty()) {
                 control.scheduledStarted(scenario.id(), dueAt, startedAt);
             } else if (dueAt >= 0) {
-                control.openStarted(dueAt, startedAt, queued);
+                control.openStarted(scenario.id(), dueAt, startedAt, queued);
+            } else if (settings.scheduledClosed()) {
+                control.scheduledStarted(scenario.id(), -1, startedAt);
             }
         }, () -> {
             if (!plan.schedules().isEmpty()) {
