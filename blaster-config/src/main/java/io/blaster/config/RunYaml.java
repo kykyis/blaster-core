@@ -14,6 +14,7 @@ import java.util.regex.Pattern;
 
 import io.blaster.config.ClosedConfig.Position;
 import io.blaster.config.ConfigException.Kind;
+import io.blaster.core.run.plan.ClosedProfile;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.error.Mark;
@@ -51,10 +52,13 @@ public final class RunYaml {
         var scenarios = (SequenceNode) run.get("scenarios");
         var scenario = mapping(scenarios.getValue().getFirst(), "/scenarios/0");
         var model = mapping(scenario.get("model"), "/scenarios/0/model");
-        int users = positive(model.get("vus"), "/scenarios/0/model/vus");
+        var closedProfile = model.containsKey("segments") ? closedProfile(model, cap) : null;
+        int users = closedProfile == null ? positive(model.get("vus"), "/scenarios/0/model/vus") : closedProfile.peakUsers();
         if (users > cap) {
             throw error(Kind.SEMANTIC, "/scenarios/0/model/vus", "Closed target exceeds maxActiveUsers");
         }
+        var span = closedProfile == null ? duration(model.get("duration"), "/scenarios/0/model/duration")
+                : closedProfile.duration();
         var clients = new LinkedHashMap<String, ClosedConfig.Client>();
         if (run.containsKey("clients")) {
             mapping(run.get("clients"), "/clients").forEach((name, client) -> {
@@ -66,7 +70,22 @@ public final class RunYaml {
         }
         return new ClosedConfig(source, string(scenario.get("name"), "/scenarios/0/name"),
                 string(scenario.get("scenario"), "/scenarios/0/scenario"), users, cap,
-                duration(model.get("duration"), "/scenarios/0/model/duration"), positions, clients);
+                span, positions, clients, closedProfile);
+    }
+
+    private ClosedProfile closedProfile(Map<String, Node> model, int cap) {
+        var path = "/scenarios/0/model";
+        int start = integer(model.get("startVus"), path + "/startVus", 0);
+        if (start > cap) {
+            throw error(Kind.SEMANTIC, path + "/startVus", "Closed target exceeds maxActiveUsers");
+        }
+        var partPath = path + "/segments/0";
+        var segment = mapping(((SequenceNode) model.get("segments")).getValue().getFirst(), partPath);
+        int target = segment.containsKey("toVus") ? integer(segment.get("toVus"), partPath + "/toVus", 0) : start;
+        if (target > cap) {
+            throw error(Kind.SEMANTIC, partPath + "/toVus", "Closed target exceeds maxActiveUsers");
+        }
+        return new ClosedProfile(start, target, duration(segment.get("duration"), partPath + "/duration"));
     }
 
     private Node document() {
@@ -135,16 +154,13 @@ public final class RunYaml {
     // Only the keywords used in the bundled schema are needed for this slice.
     private void validate(Node node, Map<?, ?> schema, String path) {
         mark(path, node);
+        if (schema.get("oneOf") instanceof List<?> alternatives) {
+            validate(node, variant(node, path, alternatives), path);
+            return;
+        }
         Object value = switch ((String) schema.get("type")) {
             case "object" -> {
                 var fields = mapping(node, path);
-                if (schema.get("required") instanceof List<?> required) {
-                    for (var key : required) {
-                        if (!fields.containsKey(key)) {
-                            throw error(Kind.STRUCTURE, path + "/" + escape((String) key), "Required field is missing");
-                        }
-                    }
-                }
                 Map<?, ?> properties = schema.get("properties") instanceof Map<?, ?> known ? known : Map.of();
                 fields.forEach((key, child) -> {
                     var childPath = path + "/" + escape(key);
@@ -156,6 +172,13 @@ public final class RunYaml {
                         throw error(Kind.STRUCTURE, childPath, "Unknown field");
                     }
                 });
+                if (schema.get("required") instanceof List<?> required) {
+                    for (var key : required) {
+                        if (!fields.containsKey(key)) {
+                            throw error(Kind.STRUCTURE, path + "/" + escape((String) key), "Required field is missing");
+                        }
+                    }
+                }
                 yield fields;
             }
             case "array" -> {
@@ -171,13 +194,31 @@ public final class RunYaml {
                 }
                 yield entries;
             }
-            case "integer" -> positive(node, path);
+            case "integer" -> integer(node, path, schema.get("minimum") instanceof Integer min ? min : 0);
             case "string" -> string(node, path);
             default -> throw new IllegalStateException("Unsupported bundled schema type");
         };
         if (schema.containsKey("const") && !schema.get("const").equals(value)) {
             throw error(Kind.STRUCTURE, path, "Expected " + schema.get("const"));
         }
+    }
+
+    private Map<?, ?> variant(Node node, String path, List<?> alternatives) {
+        var fields = mapping(node, path);
+        var discriminator = path.endsWith("/model") ? "type" : "kind";
+        var key = string(fields.get(discriminator), path + "/" + discriminator);
+        boolean structured = fields.containsKey("segments") || fields.containsKey("startVus")
+                || fields.containsKey("startUsersPerSecond");
+        for (var option : alternatives) {
+            var candidate = (Map<?, ?>) option;
+            var properties = (Map<?, ?>) candidate.get("properties");
+            var expected = (Map<?, ?>) properties.get(discriminator);
+            if (key.equals(expected.get("const"))
+                    && (!discriminator.equals("type") || structured == properties.containsKey("segments"))) {
+                return candidate;
+            }
+        }
+        throw error(Kind.STRUCTURE, path + "/" + discriminator, "Unsupported " + discriminator);
     }
 
     private Map<String, Node> mapping(Node node, String path) {
@@ -205,17 +246,21 @@ public final class RunYaml {
     }
 
     private int positive(Node node, String path) {
+        return integer(node, path, 1);
+    }
+
+    private int integer(Node node, String path, int minimum) {
         if (node instanceof ScalarNode scalar && Tag.INT.equals(node.getTag()) && scalar.getValue().matches("[0-9]+")) {
             try {
                 int value = Integer.parseInt(scalar.getValue());
-                if (value > 0) {
+                if (value >= minimum) {
                     return value;
                 }
             } catch (NumberFormatException ignored) {
                 // Out-of-range integers use the same field diagnostic.
             }
         }
-        throw error(Kind.STRUCTURE, path, "Expected a positive 32-bit integer");
+        throw error(Kind.STRUCTURE, path, "Expected a 32-bit integer >= " + minimum);
     }
 
     private Duration duration(Node node, String path) {

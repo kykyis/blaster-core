@@ -22,6 +22,19 @@ class RunYamlTest {
     @TempDir Path temp;
 
     @Test
+    void compilesClosedRampsAndPlateausAndAddressesWrongUnits() throws Exception {
+        var ramp = VALID.replace("vus: 2, duration: 30s",
+                "startVus: 0, segments: [{kind: ramp, toVus: 4, duration: 1s}]");
+        var profile = RunYaml.read(write(ramp)).closedProfile();
+        assertEquals(2, profile.targetAt(500_000_000));
+        var down = ramp.replace("startVus: 0", "startVus: 4").replace("toVus: 4", "toVus: 0");
+        assertEquals(2, RunYaml.read(write(down)).closedProfile().targetAt(500_000_000));
+        var hold = ramp.replace("startVus: 0", "startVus: 3").replace("kind: ramp, toVus: 4", "kind: hold");
+        assertEquals(3, RunYaml.read(write(hold)).closedProfile().targetAt(500_000_000));
+        reject(ramp.replace("toVus: 4", "toUsersPerSecond: 4"), "/scenarios/0/model/segments/0/toUsersPerSecond");
+    }
+
+    @Test
     void readsInlineClosedSettingsWithFieldLocations() throws Exception {
         var config = RunYaml.read(write(VALID));
         assertEquals("orders", config.name());
