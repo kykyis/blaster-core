@@ -8,7 +8,7 @@ import io.blaster.api.action.Action;
 import io.blaster.api.action.ActionInvocation;
 import io.blaster.api.action.ActionOutcome;
 import io.blaster.api.failure.Failure;
-import io.blaster.api.failure.FailureHandler;
+import io.blaster.api.action.FailureHandler;
 import io.blaster.api.context.UserContext;
 import io.blaster.http.failure.HttpFailure;
 import io.blaster.http.request.HttpRequestSpec;

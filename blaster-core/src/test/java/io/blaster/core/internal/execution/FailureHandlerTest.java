@@ -9,7 +9,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 import io.blaster.api.failure.ActionFailureException;
-import io.blaster.api.failure.FailureDraft;
+import io.blaster.api.action.FailureDraft;
 import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;

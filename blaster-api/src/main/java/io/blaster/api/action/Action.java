@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Objects;
 
 import io.blaster.api.check.Check;
-import io.blaster.api.failure.FailureHandler;
 import io.blaster.api.context.UserContext;
 
 public final class Action<T> implements Iteration {

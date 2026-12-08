@@ -10,7 +10,7 @@ import io.blaster.api.action.ActionInvocation;
 import io.blaster.api.action.ActionOutcome;
 import io.blaster.api.failure.Failure.CheckDiagnostic;
 import io.blaster.api.failure.Failure;
-import io.blaster.api.failure.FailureDraft;
+import io.blaster.api.action.FailureDraft;
 import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.execution.ActionObserver.Measurement;
 import io.blaster.core.internal.execution.ActionObserver.Status;

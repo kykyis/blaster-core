@@ -32,9 +32,10 @@ Use these imports when migrating a scenario from the earlier flat Java packages.
 | --- | --- |
 | `Scenario` | `io.blaster.api` |
 | `Action`, `Chain`, `Iteration`, action bodies and outcomes | `io.blaster.api.action` |
+| `FailureHandler`, `FailureDraft` | `io.blaster.api.action` |
 | `Check`, `CheckResult` | `io.blaster.api.check` |
 | `UserContext`, named clients and user variables | `io.blaster.api.context` |
-| `Failure`, failure handlers and recovery drafts | `io.blaster.api.failure` |
+| `Failure`, `ActionFailureException` | `io.blaster.api.failure` |
 | `Runner`, `RunHandle` | `io.blaster.core.run` |
 | `RunPlan`, `ScenarioPlan`, run settings and policies | `io.blaster.core.run.plan` |
 | `RunOutcome`, iteration and action results, counts | `io.blaster.core.run.result` |
