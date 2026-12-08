@@ -10,7 +10,7 @@ import io.blaster.core.run.result.SchedulingSnapshot.PressureBucket;
 /** A fixed ring of one-second buckets on the run clock. */
 final class OpenPressure {
     private static final long SECOND = Duration.ofSeconds(1).toNanos();
-    private static final int KEEP = 16;
+    static final int KEEP = 16;
 
     private final Bucket[] history = new Bucket[KEEP];
     private final OpenProfile profile;

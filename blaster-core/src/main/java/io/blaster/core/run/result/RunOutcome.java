@@ -14,7 +14,7 @@ public record RunOutcome(UUID runId, Status status, Window window, Failure failu
                          Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
                          PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
                          HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling,
-                         Map<String, ScopeResult> scenarios) {
+                         Map<String, ScopeResult> scenarios, Map<String, ScenarioMetrics> scenarioMetrics) {
     public enum Status {
         COMPLETED, STOPPED, FAILED, STOP_INCOMPLETE, ABORTED
     }
@@ -58,11 +58,21 @@ public record RunOutcome(UUID runId, Status status, Window window, Failure failu
                 actionCounts, iterationCounts, httpMetrics, vuHistory, scheduling, Map.of());
     }
 
+    public RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
+                      Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+                      PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
+                      HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling,
+                      Map<String, ScopeResult> scenarios) {
+        this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
+                actionCounts, iterationCounts, httpMetrics, vuHistory, scheduling, scenarios, Map.of());
+    }
+
     public RunOutcome {
         cleanupFailures = List.copyOf(cleanupFailures);
         users = Collections.unmodifiableMap(new LinkedHashMap<>(users));
         actions = List.copyOf(actions);
         pendingUsers = List.copyOf(pendingUsers);
         scenarios = Collections.unmodifiableMap(new LinkedHashMap<>(scenarios));
+        scenarioMetrics = Collections.unmodifiableMap(new LinkedHashMap<>(scenarioMetrics));
     }
 }

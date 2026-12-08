@@ -22,10 +22,12 @@ import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.plan.OpenProfile;
+import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.result.HttpMetricsSnapshot;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.result.SchedulingSnapshot;
+import io.blaster.core.run.result.ScenarioMetrics;
 import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
 import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.result.VuResult;
@@ -49,6 +51,7 @@ public final class RunControl {
     private final ResultCounter actionCounts = new ResultCounter();
     private final ResultCounter iterationCounts = new ResultCounter();
 
+    private final Map<String, ScenarioMeasurements> scenarioMetrics = new LinkedHashMap<>();
     private final Map<Long, String> scenarioByUser = new LinkedHashMap<>();
     private final Map<String, Failure> scenarioFailures = new LinkedHashMap<>();
     private final Map<String, ScopeResult> scenarioResults = new LinkedHashMap<>();
@@ -117,6 +120,44 @@ public final class RunControl {
         open = new OpenMeasurements(profile, startDelayThreshold);
     }
 
+    public synchronized void configureSchedules(List<ScenarioSchedule> schedules) {
+        for (var entry : schedules) {
+            scenarioMetrics.put(entry.scenarioId(), new ScenarioMeasurements(entry, this, this::acceptingHttpEvents));
+        }
+    }
+
+    synchronized void scheduledStarted(String id, long dueAt, long now) {
+        var row = scenarioMetrics.get(id);
+        row.started();
+        if (row.arrivals != null) {
+            row.arrivals.started(dueAt, NanoClock.elapsed(windowStart, now));
+        }
+    }
+
+    synchronized void scheduledLate(String id, long first, long end) {
+        var row = scenarioMetrics.get(id);
+        long elapsed = NanoClock.elapsed(windowStart, clock.now());
+        if (snapshot == null && !stopped && elapsed < row.schedule.duration().toNanos() && first < end) {
+            row.arrivals.schedulerLate(first, end, elapsed);
+        }
+    }
+
+    synchronized void scheduledCapacity(String id, long dueAt) {
+        var row = scenarioMetrics.get(id);
+        long elapsed = NanoClock.elapsed(windowStart, clock.now());
+        if (snapshot == null && !stopped && elapsed < row.schedule.duration().toNanos()) {
+            row.arrivals.handleCapacity(new Arrival(dueAt, row.schedule.duration().toNanos()), null, elapsed);
+        }
+    }
+
+    synchronized void scheduledStartFailed(String id) {
+        var row = scenarioMetrics.get(id);
+        if (row.arrivals != null && snapshot == null && !stopped
+                && NanoClock.elapsed(windowStart, clock.now()) < row.schedule.duration().toNanos()) {
+            row.arrivals.failedStart();
+        }
+    }
+
     synchronized void openStarted(long due, long actual, boolean queued) {
         if (queued) {
             open.removeArrival();
@@ -165,20 +206,41 @@ public final class RunControl {
         return snapshot == null && !stopped && NanoClock.elapsed(now, profileEnd) > 0;
     }
 
-    synchronized void openIterationStarted() {
-        if (open != null && snapshot == null) {
-            open.iterationStarted();
+    synchronized void iterationStarted(String id) {
+        if (snapshot != null) {
+            return;
+        }
+        var row = scenarioMetrics.get(id);
+        if (row != null) {
+            row.iterationsStarted++;
+        }
+        var arrivals = row == null ? open : row.arrivals;
+        if (arrivals != null) {
+            arrivals.iterationStarted();
         }
     }
 
-    private Optional<SchedulingSnapshot> scheduling(long boundary) {
-        if (open == null) {
-            return Optional.empty();
-        }
-        long elapsed = window == RunOutcome.Window.NOT_STARTED ? -1
+    private long admissionElapsed(long boundary) {
+        return window == RunOutcome.Window.NOT_STARTED ? -1
                 : NanoClock.elapsed(windowStart, stopped ? stoppedAt : boundary);
-        open.finishWindow(elapsed);
-        return Optional.of(open.snapshot(elapsed, stopped));
+    }
+
+    private Optional<SchedulingSnapshot> scheduling(long boundary) {
+        long elapsed = admissionElapsed(boundary);
+        if (open != null) {
+            open.finishWindow(elapsed);
+            return Optional.of(open.snapshot(elapsed, stopped));
+        }
+        var rows = scenarioMetrics.values().stream().map(row -> row.arrivals).filter(java.util.Objects::nonNull).toList();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(OpenMeasurements.aggregate(rows, elapsed, stopped));
+    }
+
+    private Map<String, ScenarioMetrics> scenarioMetrics(long boundary) {
+        var results = new LinkedHashMap<String, ScenarioMetrics>();
+        long elapsed = admissionElapsed(boundary);
+        scenarioMetrics.forEach((id, row) -> results.put(id,
+                row.snapshot(elapsed, NanoClock.elapsed(windowStart, boundary), stopped)));
+        return results;
     }
 
     public NamedClients clients() {
@@ -187,6 +249,34 @@ public final class RunControl {
 
     public ActionObserver actionObserver() {
         return httpMeasurements;
+    }
+
+    ActionObserver actionObserver(String id) {
+        var row = scenarioMetrics.get(id);
+        if (row == null) {
+            return httpMeasurements;
+        }
+        return (kind, name) -> {
+            synchronized (this) {
+                var total = httpMeasurements.start(kind, name);
+                var local = row.http.start(kind, name);
+                return new ActionObserver.Measurement() {
+                    public void attempt() {
+                        synchronized (RunControl.this) {
+                            total.attempt();
+                            local.attempt();
+                        }
+                    }
+
+                    public void finish(ActionObserver.Status status, String reason, long durationNanos) {
+                        synchronized (RunControl.this) {
+                            total.finish(status, reason, durationNanos);
+                            local.finish(status, reason, durationNanos);
+                        }
+                    }
+                };
+            }
+        };
     }
 
     public HistorySettings history() {
@@ -218,6 +308,10 @@ public final class RunControl {
             }
             if (working.contains(entry.getKey()) && belongsTo(entry.getKey(), scenario) && !entry.getValue().retiring()) {
                 entry.getValue().retire();
+                var row = scenarioMetrics.get(scenarioByUser.get(entry.getKey()));
+                if (row != null) {
+                    row.retired++;
+                }
                 retained--;
             }
         }
@@ -290,6 +384,10 @@ public final class RunControl {
         if (working.remove(id)) {
             long now = clock.now();
             lastWorkEnd = now;
+            var row = scenarioMetrics.get(scenarioByUser.get(id));
+            if (row != null) {
+                row.lastWorkEnd = NanoClock.elapsed(windowStart, now);
+            }
             closeWindowIfDrained(now);
         }
     }
@@ -350,8 +448,16 @@ public final class RunControl {
     public synchronized void confirmExit(long id, VirtualUser<VuResult> user, VuResult result) {
         freezeIfDue();
         slots.release(id, user);
-        users.remove(id);
+        var userState = users.remove(id);
+        workEnded(id);
         var scenario = scenarioByUser.remove(id);
+        var row = scenarioMetrics.get(scenario);
+        if (row != null) {
+            row.occupied--;
+            if (userState.retiring()) {
+                row.retired--;
+            }
+        }
         if (result != null) {
             if (result.status() == VuResult.Status.FAILED) {
                 failScenario(scenario, result.failure());
@@ -372,7 +478,6 @@ public final class RunControl {
                 workFailure = result.failure();
             }
         }
-        workEnded(id);
     }
 
     public synchronized void record(ActionResult<?> action, UnaryOperator<ActionResult<?>> summarize) {
@@ -385,12 +490,17 @@ public final class RunControl {
         }
     }
 
-    synchronized void recordIteration(IterationResult iteration, long dueAt) {
+    synchronized void recordIteration(String id, IterationResult iteration, long dueAt) {
         freezeIfDue();
         if (snapshot == null) {
             iterationCounts.record(iteration);
-            if (open != null) {
-                open.iterationFinished(iteration, dueAt, NanoClock.elapsed(windowStart, clock.now()));
+            var row = scenarioMetrics.get(id);
+            if (row != null) {
+                row.iterations.record(iteration);
+            }
+            var arrivals = row == null ? open : row.arrivals;
+            if (arrivals != null) {
+                arrivals.iterationFinished(iteration, dueAt, NanoClock.elapsed(windowStart, clock.now()));
             }
         }
     }
@@ -497,7 +607,7 @@ public final class RunControl {
             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
             publish(new RunOutcome(runId, status, window, fatal == null ? workFailure : fatal,
                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(), scheduling(resultAt), scenarioSnapshot()));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(), scheduling(resultAt), scenarioSnapshot(), scenarioMetrics(resultAt)));
         }
     }
 
@@ -565,9 +675,10 @@ public final class RunControl {
             }
             var status = fatal != null ? RunOutcome.Status.ABORTED : stopped ? RunOutcome.Status.STOPPED
                     : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
+            long boundary = clock.now();
             publish(new RunOutcome(runId, status, window, primary,
                     cleanupFailures, confirmed, actions, List.of(), null,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(clock.now()), vuHistory(), scheduling(clock.now()), scenarioSnapshot()));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(boundary), vuHistory(), scheduling(boundary), scenarioSnapshot(), scenarioMetrics(boundary)));
         }
         return List.copyOf(cleanupFailures);
     }

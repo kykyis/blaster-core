@@ -3,14 +3,18 @@ package io.blaster.core.internal.runtime;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.EnumMap;
+import java.util.List;
+import java.util.TreeMap;
 
 import io.blaster.core.internal.measurement.LatencyAccumulator;
 import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.result.IterationResult;
+import io.blaster.core.run.result.ResultCounts;
 import io.blaster.core.run.result.SchedulingSnapshot;
 import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
 import io.blaster.core.run.result.SchedulingSnapshot.IterationTiming;
+import io.blaster.core.run.result.SchedulingSnapshot.PressureBucket;
 
 /** Counters owned by the run state lock. No arrival history grows with the profile. */
 final class OpenMeasurements {
@@ -126,6 +130,49 @@ final class OpenMeasurements {
         } else {
             scheduledToEnd.record(finishedAt - dueAt);
         }
+    }
+
+    static SchedulingSnapshot aggregate(List<OpenMeasurements> sources, long elapsed, boolean stopped) {
+        long planned = 0, due = 0, started = 0, startFailed = 0, cancelled = 0, pending = 0, iterationsStarted = 0;
+        long successes = 0, errors = 0, cancelledIterations = 0, withoutTimestamp = 0, unfinished = 0, noIteration = 0;
+        var drops = new EnumMap<DropReason, Long>(DropReason.class);
+        var pressure = new TreeMap<Long, PressureBucket>();
+        var launchLatency = new LatencyAccumulator();
+        var iterationLatency = new LatencyAccumulator();
+        for (var source : sources) {
+            source.finishWindow(elapsed);
+            var row = source.snapshot(elapsed, stopped);
+            planned += row.plannedSlots();
+            due += row.dueSlots();
+            started += row.started();
+            startFailed += row.startFailed();
+            cancelled += row.cancelled();
+            pending += row.pending();
+            iterationsStarted += row.iterationsStarted();
+            successes += row.iterations().succeeded();
+            errors += row.iterations().failed();
+            cancelledIterations += row.iterations().cancelled();
+            withoutTimestamp += row.scheduledToIterationEnd().withoutTimestamp();
+            unfinished += row.scheduledToIterationEnd().unfinished();
+            noIteration += row.scheduledToIterationEnd().noIteration();
+            row.droppedByReason().forEach((reason, count) -> drops.merge(reason, count, Long::sum));
+            for (var bucket : row.recentPressure()) {
+                pressure.merge(bucket.second(), bucket, OpenMeasurements::addBuckets);
+            }
+            launchLatency.add(source.startDelay);
+            iterationLatency.add(source.scheduledToEnd);
+        }
+        var timings = new IterationTiming(iterationLatency.snapshot(), withoutTimestamp, cancelledIterations,
+                unfinished, noIteration);
+        return new SchedulingSnapshot(planned, due, started, drops, startFailed, cancelled, pending,
+                iterationsStarted, new ResultCounts(successes, errors, cancelledIterations), launchLatency.snapshot(),
+                pressure.values().stream().skip(Math.max(0, pressure.size() - OpenPressure.KEEP)).toList(), timings);
+    }
+
+    private static PressureBucket addBuckets(PressureBucket first, PressureBucket second) {
+        return new PressureBucket(first.second(), first.plannedDue() + second.plannedDue(),
+                first.started() + second.started(), first.capacityBlocked() + second.capacityBlocked(),
+                first.schedulerLate() + second.schedulerLate(), first.delayedStarts() + second.delayedStarts());
     }
 
     SchedulingSnapshot snapshot(long elapsed, boolean stopped) {

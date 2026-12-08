@@ -27,7 +27,7 @@ public final class LatencyAccumulator {
         histogram.recordValue(micros);
     }
 
-    void add(LatencyAccumulator other) {
+    public void add(LatencyAccumulator other) {
         overflow += other.overflow;
         if (other.histogram != null) {
             if (histogram == null) {

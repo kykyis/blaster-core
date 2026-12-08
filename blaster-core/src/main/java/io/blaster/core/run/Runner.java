@@ -87,6 +87,7 @@ public final class Runner {
             if (plan.openProfile() != null) {
                 control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
             }
+            control.configureSchedules(plan.schedules());
             var handle = new RunHandle(runId, control::stop);
             published = handle;
             control.attach(handle::publish);

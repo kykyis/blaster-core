@@ -93,6 +93,16 @@ class IndependentScheduleTest {
             assertEquals(ScopeResult.Status.COMPLETED, outcome.scenarios().get("second").status());
             assertEquals(List.of("second", "first"), closed);
             assertTrue(calls.isEmpty());
+            var left = outcome.scenarioMetrics().get("first");
+            var right = outcome.scenarioMetrics().get("second");
+            assertEquals(Duration.ofSeconds(1), left.profileDuration());
+            assertEquals(Duration.ofSeconds(2), right.profileDuration());
+            assertEquals(1, left.peakOccupied());
+            assertEquals(1, right.peakOccupied());
+            assertEquals(1, left.arrivals().orElseThrow().started());
+            assertEquals(2, right.arrivals().orElseThrow().started());
+            assertEquals(6, outcome.scheduling().orElseThrow().plannedSlots());
+            assertEquals(left.iterations().total() + right.iterations().total(), outcome.iterationCounts().total());
         }
     }
 

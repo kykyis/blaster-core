@@ -201,9 +201,9 @@ public final class UserDrive {
         return launch(plan.selectedScenario(), plan.settings().iterations(), eligible, lastFixed, dueAt, queued);
     }
 
-    VuAdmission.Status launchScheduled(ScenarioSchedule schedule, BooleanSupplier eligible) {
+    VuAdmission.Status launchScheduled(ScenarioSchedule schedule, long dueAt, BooleanSupplier eligible) {
         var policy = new IterationPolicy(schedule.open() == null ? Long.MAX_VALUE : 1, schedule.duration());
-        return launch(plan.scenario(schedule.scenarioId()), policy, eligible, false, -1, false);
+        return launch(plan.scenario(schedule.scenarioId()), policy, eligible, false, dueAt, false);
     }
 
     private VuAdmission.Status launch(ScenarioPlan scenario, IterationPolicy policy, BooleanSupplier eligible,
@@ -214,7 +214,7 @@ public final class UserDrive {
             control.register(user.vuId(), user.scenarioId(), state);
             var actions = new ActionExecutor(clock, state.lock(), state::currentCancellation,
                     result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary),
-                    control.actionObserver());
+                    control.actionObserver(scenario.id()));
             var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
                     policy, clock, origin, control, state, dueAt);
             var vu = new VirtualUser<>(user, work::run, () -> notifications.offer(user.vuId()));
@@ -224,11 +224,15 @@ public final class UserDrive {
             }
             return vu;
         }, startedAt -> {
-            if (dueAt >= 0) {
+            if (!plan.schedules().isEmpty()) {
+                control.scheduledStarted(scenario.id(), dueAt, startedAt);
+            } else if (dueAt >= 0) {
                 control.openStarted(dueAt, startedAt, queued);
             }
         }, () -> {
-            if (dueAt >= 0) {
+            if (!plan.schedules().isEmpty()) {
+                control.scheduledStartFailed(scenario.id());
+            } else if (dueAt >= 0) {
                 control.openStartFailed(queued);
             }
         });

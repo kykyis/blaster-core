@@ -131,13 +131,13 @@ public final class VuWork {
             boolean admitted = !control.retiring() && control.currentCancellation() == null
                     && counts.total() < policy.maxIterations() && (window == null || window.contains(clock.now()));
             if (admitted) {
-                run.openIterationStarted();
+                run.iterationStarted(user.scenarioId());
             }
             return admitted;
         })) {
             var iteration = executor.execute(scenario, user).numbered(counts.total() + 1);
             counts.record(iteration);
-            run.recordIteration(iteration, dueAt);
+            run.recordIteration(user.scenarioId(), iteration, dueAt);
             if (iterations.size() < history.iterationSamplesPerUser()) {
                 iterations.add(history.retainPayloads() ? iteration : iteration.summary());
             }

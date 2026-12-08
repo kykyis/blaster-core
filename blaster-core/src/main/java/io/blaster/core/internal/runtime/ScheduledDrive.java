@@ -28,7 +28,7 @@ final class ScheduledDrive {
             int start = first;
             for (int step = 0; step < lanes.size(); step++) {
                 int index = (start + step) % lanes.size();
-                if (lanes.get(index).dispatch(users, now) == VuAdmission.Status.STARTED) {
+                if (lanes.get(index).dispatch(users, run, now) == VuAdmission.Status.STARTED) {
                     first = index + 1 == lanes.size() ? 0 : index + 1;
                     started = true;
                 }
@@ -62,7 +62,7 @@ final class ScheduledDrive {
             return due > cursor ? now : cursor < schedule.open().total() ? schedule.open().offsetOf(cursor) : end;
         }
 
-        VuAdmission.Status dispatch(UserDrive users, long now) {
+        VuAdmission.Status dispatch(UserDrive users, RunControl run, long now) {
             if (now >= end) {
                 return VuAdmission.Status.ADMISSION_CLOSED;
             }
@@ -70,19 +70,24 @@ final class ScheduledDrive {
                 if (retained >= schedule.closed().targetAt(now)) {
                     return VuAdmission.Status.ADMISSION_CLOSED;
                 }
-                return users.launchScheduled(schedule,
+                return users.launchScheduled(schedule, -1,
                         () -> users.elapsed() < end && retained < schedule.closed().targetAt(users.elapsed()));
             }
             long due = schedule.open().dueBy(now);
             if (due <= cursor) {
                 return VuAdmission.Status.ADMISSION_CLOSED;
             }
+            run.scheduledLate(schedule.scenarioId(), cursor, due - 1);
             cursor = due - 1;
-            var status = users.launchScheduled(schedule, () -> {
+            long dueAt = schedule.open().offsetOf(cursor);
+            var status = users.launchScheduled(schedule, dueAt, () -> {
                 long at = users.elapsed();
                 return at < end && schedule.open().dueBy(at) == due;
             });
             if (status != VuAdmission.Status.ADMISSION_CLOSED) {
+                if (status == VuAdmission.Status.AT_CAPACITY) {
+                    run.scheduledCapacity(schedule.scenarioId(), dueAt);
+                }
                 cursor++;
             }
             return status;
