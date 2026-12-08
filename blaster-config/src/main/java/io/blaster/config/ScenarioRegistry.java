@@ -94,8 +94,12 @@ public final class ScenarioRegistry {
                 throw config.scheduleError(ConfigException.Kind.SEMANTIC, "/groups/" + group.index() + "/members", invalid.getMessage());
             }
         }
-        return RunPlan.scheduled(catalog, catalog.stream().map(scenario -> schedules.get(scenario.id())).toList(),
-                config.maxActiveUsers()).withExcludedScenarios(config.exclusions());
+        try {
+            return RunPlan.scheduled(catalog, catalog.stream().map(scenario -> schedules.get(scenario.id())).toList(),
+                    config.maxActiveUsers()).withExcludedScenarios(config.exclusions());
+        } catch (IllegalArgumentException invalid) {
+            throw config.scheduleError(ConfigException.Kind.SEMANTIC, "/scenarios", invalid.getMessage());
+        }
     }
 
     private ScenarioPlan bind(ClosedConfig config, ClosedConfig.Entry entry) {
