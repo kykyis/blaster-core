@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 
 import io.blaster.config.ClosedConfig.Position;
@@ -37,15 +38,22 @@ public final class RunYaml {
     private static final int MAX_BYTES = 1_048_576;
     private static final Pattern DURATION = Pattern.compile("([0-9]+)(ns|us|ms|s|m|h)");
 
+    private static final Pattern ENVIRONMENT = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
+    private final Function<String, String> environment;
     private final Path source;
     private final Map<String, Position> positions = new LinkedHashMap<>();
 
-    private RunYaml(Path source) {
+    private RunYaml(Path source, Function<String, String> environment) {
         this.source = source;
+        this.environment = java.util.Objects.requireNonNull(environment, "environment");
     }
 
     public static ClosedConfig read(Path source) {
-        return new RunYaml(source).read();
+        return read(source, System::getenv);
+    }
+
+    public static ClosedConfig read(Path source, Function<String, String> environment) {
+        return new RunYaml(source, environment).read();
     }
 
     private ClosedConfig read() {
@@ -71,11 +79,26 @@ public final class RunYaml {
             mapping(run.get("clients"), "/clients").forEach((name, client) -> {
                 var path = "/clients/" + escape(name);
                 var fields = mapping(client, path);
-                clients.put(name, new ClosedConfig.Client(string(fields.get("protocol"), path + "/protocol"),
-                        string(fields.get("baseUrl"), path + "/baseUrl")));
+                clients.put(name, client(fields, path));
             });
         }
         return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients);
+    }
+
+    private ClosedConfig.Client client(Map<String, Node> fields, String path) {
+        var protocol = string(fields.get("protocol"), path + "/protocol");
+        var urlPath = path + "/baseUrl";
+        var value = string(fields.get("baseUrl"), urlPath);
+        var reference = ENVIRONMENT.matcher(value);
+        if (!reference.matches()) {
+            return new ClosedConfig.Client(protocol, value);
+        }
+        var variable = reference.group(1);
+        var resolved = environment.apply(variable);
+        if (resolved == null) {
+            throw error(Kind.SEMANTIC, urlPath, "Environment variable '" + variable + "' is undefined");
+        }
+        return new ClosedConfig.Client(protocol, resolved, variable);
     }
 
     private List<ClosedConfig.Group> groups(Node node, List<ClosedConfig.Entry> entries, int cap) {

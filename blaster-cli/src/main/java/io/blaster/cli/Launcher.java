@@ -64,7 +64,7 @@ public final class Launcher {
             };
         } catch (Exception | LinkageError failure) {
             shutdown.startFailed(failure);
-            err.println("Run failed: " + failure);
+            err.println("Run failed: " + failure.getClass().getSimpleName());
             return 3;
         } finally {
             try {

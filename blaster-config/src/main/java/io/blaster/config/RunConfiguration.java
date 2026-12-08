@@ -3,6 +3,7 @@ package io.blaster.config;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.function.Function;
 
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.bootstrap.ClientSpec;
@@ -14,7 +15,12 @@ public final class RunConfiguration {
     private RunConfiguration() {}
 
     public static Bootstrap.PreparedRun prepare(Path file, ScenarioRegistry registry, Bootstrap bootstrap) {
-        var config = RunYaml.read(file);
+        return prepare(file, registry, bootstrap, System::getenv);
+    }
+
+    public static Bootstrap.PreparedRun prepare(Path file, ScenarioRegistry registry, Bootstrap bootstrap,
+                                                Function<String, String> environment) {
+        var config = RunYaml.read(file, environment);
         var plan = registry.resolvePlan(config);
         var clients = new ArrayList<ClientSpec<?, ?>>();
         config.clients().forEach((name, client) -> {
@@ -26,7 +32,7 @@ public final class RunConfiguration {
             try {
                 settings = new HttpClientSettings(URI.create(client.baseUrl()));
             } catch (IllegalArgumentException invalid) {
-                throw config.error(ConfigException.Kind.SEMANTIC, path + "/baseUrl", "Invalid HTTP base URL");
+                throw config.error(ConfigException.Kind.SEMANTIC, path + "/baseUrl", "Invalid HTTP base URL" + environmentSource(client));
             }
             clients.add(new ClientSpec<>(name, client.protocol(), HttpClient.class, settings));
         });
@@ -37,7 +43,16 @@ public final class RunConfiguration {
             if (invalid.field() == Bootstrap.Field.PROVIDER) {
                 path += "/protocol";
             }
-            throw config.error(ConfigException.Kind.SEMANTIC, path, "Client preflight failed: " + invalid.getMessage());
+            var client = config.clients().get(invalid.client());
+            if (client.environmentVariable() != null && invalid.field() == Bootstrap.Field.SETTINGS) {
+                path += "/baseUrl";
+            }
+            var detail = client.environmentVariable() == null ? ": " + invalid.getMessage() : environmentSource(client);
+            throw config.error(ConfigException.Kind.SEMANTIC, path, "Client preflight failed" + detail);
         }
+    }
+
+    private static String environmentSource(ClosedConfig.Client client) {
+        return client.environmentVariable() == null ? "" : " from environment variable '" + client.environmentVariable() + "'";
     }
 }

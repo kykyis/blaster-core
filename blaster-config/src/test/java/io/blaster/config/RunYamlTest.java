@@ -22,6 +22,28 @@ class RunYamlTest {
     @TempDir Path temp;
 
     @Test
+    void resolvesAnEntireEnvironmentReferenceOnceAndMasksItsValue() throws Exception {
+        var yaml = VALID + "clients: {orders: {protocol: http, baseUrl: '${ORDERS_URL}'}}\n";
+        var file = write(yaml);
+        var unknown = assertThrows(ConfigException.class, () -> RunYaml.read(file, key -> null));
+        assertEquals("/clients/orders/baseUrl", unknown.pointer());
+        assertTrue(unknown.getMessage().contains("ORDERS_URL"));
+        var resolved = RunYaml.read(file, key -> {
+            assertEquals("ORDERS_URL", key);
+            return "${SECRET}";
+        });
+        assertEquals("${SECRET}", resolved.clients().get("orders").baseUrl());
+        assertFalse(resolved.toString().contains("SECRET"));
+        var registry = new ScenarioRegistry(java.util.List.of(
+                new io.blaster.core.run.plan.ScenarioPlan("create-and-confirm", user -> fail())));
+        var invalid = assertThrows(ConfigException.class, () -> RunConfiguration.prepare(file, registry,
+                new io.blaster.bootstrap.Bootstrap(), key -> "${SECRET}"));
+        assertEquals("/clients/orders/baseUrl", invalid.pointer());
+        assertTrue(invalid.getMessage().contains("ORDERS_URL"));
+        assertFalse(invalid.getMessage().contains("SECRET"));
+    }
+
+    @Test
     void compilesWeightedClosedAndOpenGroups() throws Exception {
         var yaml = """
                 schemaVersion: 1

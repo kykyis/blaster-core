@@ -47,7 +47,17 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
     public ClosedProfile closedProfile() { return entries.getFirst().model().closed(); }
     public OpenProfile openProfile() { return entries.getFirst().model().open(); }
 
-    public record Client(String protocol, String baseUrl) {}
+    public record Client(String protocol, String baseUrl, String environmentVariable) {
+        public Client(String protocol, String baseUrl) {
+            this(protocol, baseUrl, null);
+        }
+
+        @Override
+        public String toString() {
+            return "Client[protocol=" + protocol + ", baseUrl="
+                    + (environmentVariable == null ? baseUrl : "${" + environmentVariable + "}") + "]";
+        }
+    }
 
     public record Position(int line, int column) {}
 
