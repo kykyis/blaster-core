@@ -4,7 +4,7 @@ Blaster Core is a local load-testing engine for Java 25. A scenario runs as a ch
 
 The current runner supports fixed user groups, iteration limits and time windows, named checks, failure recovery, and setup and teardown at run, scenario, and user scope.
 
-The Netty HTTP/1.1 transport supports GET and byte-array POST, connection reuse, HTTPS with JDK TLS, and configurable exchange deadlines and response size limits. Use `HttpClient` with a `NettyHttpTransport` to build deferred actions such as `client.get(uri).send().asText()`. Keep the transport open until the run's cleanup stage completes. The standalone HTTP demo and JFR profiling command are planned for later work.
+The Netty HTTP/1.1 transport supports GET and byte-array POST, connection reuse, HTTPS with JDK TLS, and configurable exchange deadlines and response size limits. Use `HttpClient` with a `NettyHttpTransport` to build deferred actions such as `client.get(uri).send().asText()`. Keep the transport open until the run's cleanup stage completes. The JFR profiling command is planned for later work.
 
 Name HTTP actions with a stable business label such as `client.post(uri).named("confirmOrder").send().asText()`.
 The default label is the HTTP method. Action samples carry the scenario ID and action name, so consumers can group them
@@ -142,7 +142,7 @@ class OrderScenario {
 
             return chain(create).thenWithResult(id ->
                     client.post("orders/" + id + "/confirm").named("confirmOrder").send()
-                            .checkStatus("confirmed", 200).asText());
+                            .checkStatus("confirmed", 204).asText());
         };
     }
 }
@@ -157,6 +157,21 @@ If the exchange fails before the response is complete, `failure.rawResponse()` i
 The [HTTP starter](examples/http/src/main/java/io/blaster/example/http/HttpStarter.java) demonstrates this wiring.
 Run `./gradlew :blaster-http-netty:jar :blaster-bootstrap:test :examples:http:test` to verify provider discovery
 from the packaged adapter, Bootstrap validation, and a loopback request through the starter.
+
+## Run the local order demo
+
+```sh
+./gradlew :examples:http:run --args=success
+./gradlew :examples:http:run --args=missing-field
+./gradlew :examples:http:run --args=timeout-recovery
+```
+
+All modes run one virtual user against a local server. The success mode creates and confirms an order. The
+missing-field mode reports one extraction error and sends only the create request. In timeout recovery, the
+server holds the first response until the one-second exchange deadline expires. The scenario then confirms
+`fallback-order` within the five-second virtual-user budget. Each mode prints the run report and received
+request paths. The launcher exits with 0 for an expected result, 1 for an unexpected result or startup failure,
+and 2 for invalid arguments.
 
 ## HTTP run report
 

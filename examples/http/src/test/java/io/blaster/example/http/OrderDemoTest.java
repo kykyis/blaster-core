@@ -37,6 +37,26 @@ class OrderDemoTest {
         assertTrue(result.output().contains("Unknown ProtocolProvider ID"), result.output());
     }
 
+    @Test
+    void runsAllModesAndConfirmsTheFallbackAfterAnActualTransmission() throws Exception {
+        assertMode("success", 2, 2, 0, "POST /orders", "POST /orders/demo-order/confirm");
+        assertMode("missing-field", 1, 0, 1, "POST /orders");
+        assertMode("timeout-recovery", 2, 2, 0, "POST /orders", "POST /orders/fallback-order/confirm");
+    }
+
+    private void assertMode(String mode, int attempts, int successes, int errors, String... requests) throws Exception {
+        var result = launch(classpath(), List.of(mode));
+        assertEquals(0, result.code(), result.output());
+        assertTrue(result.output().contains("Run status=COMPLETED completeness=complete"), result.output());
+        assertTrue(result.output().contains("TOTAL started=" + attempts + " completed=" + attempts
+                + " attempts=" + attempts + " successes=" + successes + " errors=" + errors), result.output());
+        assertEquals(List.of(requests), result.output().lines().filter(line -> line.startsWith("POST ")).toList());
+        if (mode.equals("missing-field")) {
+            assertTrue(result.output().contains("CANNOT_EXTRACT_DATA"));
+            assertFalse(result.output().contains("ACTION \"confirmOrder\""));
+        }
+    }
+
     private static String classpath() {
         return System.getProperty("order.demo.classpath");
     }
