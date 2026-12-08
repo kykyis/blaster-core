@@ -5,6 +5,8 @@ import java.time.Duration;
 
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.result.IterationResult;
+import io.blaster.core.run.result.LatencySummary.Limit;
+import io.blaster.core.run.result.LatencySummary.Value;
 import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
 import org.junit.jupiter.api.Test;
 
@@ -34,5 +36,19 @@ class OpenMeasurementsTest {
         assertEquals(0, stopped.pending());
         assertEquals(1, stopped.iterations().succeeded());
         assertEquals(0, partial.iterations().total());
+    }
+
+    @Test
+    void keepsStartDelayDistinctAndPreservesEmptyZeroAndOverflow() {
+        var metrics = new OpenMeasurements(new OpenProfile(BigDecimal.ONE, Duration.ofMinutes(2)));
+        assertEquals(Limit.EMPTY, metrics.snapshot(-1, false).startDelay().p95());
+        metrics.started(500_000_000L, 500_000_000L);
+        metrics.started(1_500_000_000L, 1_500_002_000L);
+        metrics.started(2_500_000_000L, 65_000_000_000L);
+        var delay = metrics.snapshot(65_000_000_000L, false).startDelay();
+        assertEquals(2, delay.count());
+        assertEquals(1, delay.overflow());
+        assertEquals(new Value(2), delay.p50());
+        assertEquals(Limit.ABOVE_RANGE, delay.p95());
     }
 }

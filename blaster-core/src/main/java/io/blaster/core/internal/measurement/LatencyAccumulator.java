@@ -8,14 +8,14 @@ import io.blaster.core.run.result.LatencySummary.Percentile;
 import io.blaster.core.run.result.LatencySummary.Value;
 import org.HdrHistogram.Histogram;
 
-final class LatencyAccumulator {
+public final class LatencyAccumulator {
     static final long MAX_MICROS = 60_000_000;
     private static final int SIGNIFICANT_DIGITS = 3;
 
     private Histogram histogram;
     private long overflow;
 
-    void record(long durationNanos) {
+    public void record(long durationNanos) {
         long micros = TimeUnit.NANOSECONDS.toMicros(durationNanos);
         if (micros > MAX_MICROS) {
             overflow++;
@@ -37,7 +37,7 @@ final class LatencyAccumulator {
         }
     }
 
-    LatencySummary snapshot() {
+    public LatencySummary snapshot() {
         long count = histogram == null ? 0 : histogram.getTotalCount();
         return new LatencySummary(count, overflow, percentile(50, count), percentile(95, count), percentile(99, count));
     }
