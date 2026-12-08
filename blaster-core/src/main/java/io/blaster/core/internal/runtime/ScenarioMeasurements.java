@@ -22,6 +22,7 @@ final class ScenarioMeasurements {
     int retired;
     long iterationsStarted;
     long lastWorkEnd;
+    long cancelledUsers;
 
     ScenarioMeasurements(ScenarioSchedule schedule, Object lock, BooleanSupplier measuring, OpenMeasurements sharedArrivals) {
         this.schedule = schedule;

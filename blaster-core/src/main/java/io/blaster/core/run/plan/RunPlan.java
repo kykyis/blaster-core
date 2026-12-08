@@ -46,12 +46,20 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
             throw new IllegalArgumentException("Unknown scenario ID: " + settings.scenarioId());
         }
         var selected = new HashSet<String>();
+        long totalArrivals = 0;
         for (var entry : schedules) {
             if (!ids.contains(entry.scenarioId()) || !selected.add(entry.scenarioId())) {
                 throw new IllegalArgumentException("Unknown or repeated scheduled scenario: " + entry.scenarioId());
             }
             if (entry.closed() != null && entry.closed().peakUsers() > settings.maxActiveUsers()) {
                 throw new IllegalArgumentException("Closed target exceeds the run cap: " + entry.scenarioId());
+            }
+            if (entry.arrivals() != null) {
+                try {
+                    totalArrivals = Math.addExact(totalArrivals, entry.arrivals().total());
+                } catch (ArithmeticException overflow) {
+                    throw new IllegalArgumentException("Combined arrival count exceeds the supported range", overflow);
+                }
             }
         }
         if (!schedules.isEmpty() && (closedProfile != null || openProfile != null || settings.scheduledClosed())) {

@@ -468,7 +468,18 @@ public final class RunControl {
 
     public synchronized ScopeResult scenarioResult(String scenario, boolean ran) {
         var failure = scenarioFailures.get(scenario);
-        return ran ? scopeResult(failure) : new ScopeResult(failure);
+        var row = scenarioMetrics.get(scenario);
+        if (!ran) {
+            return new ScopeResult(failure);
+        }
+        if (row != null && stopped) {
+            long stopOffset = NanoClock.elapsed(windowStart, stoppedAt);
+            if (failure != null && !failure.equals(fatal) || stopOffset >= row.schedule.duration().toNanos()
+                    && row.occupied == 0 && row.cancelledUsers == 0 && row.lastWorkEnd <= stopOffset) {
+                return new ScopeResult(failure);
+            }
+        }
+        return scopeResult(failure);
     }
 
     public synchronized void finishScenario(String scenario, ScopeResult result) {
@@ -506,6 +517,9 @@ public final class RunControl {
             }
         }
         if (result != null) {
+            if (row != null && result.status() == VuResult.Status.CANCELLED) {
+                row.cancelledUsers++;
+            }
             if (result.status() == VuResult.Status.FAILED) {
                 failScenario(scenario, result.failure());
             }

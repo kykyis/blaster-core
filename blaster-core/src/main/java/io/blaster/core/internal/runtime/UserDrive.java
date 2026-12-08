@@ -243,13 +243,15 @@ public final class UserDrive {
             active.put(launch.id(), launch.user());
         } else {
             control.discard(launch.id());
-            if (launch.status() != VuAdmission.Status.ADMISSION_CLOSED && failure == null
-                    && (launch.status() == VuAdmission.Status.START_FAILED
-                        || plan.schedules().isEmpty() && plan.openProfile() == null)) {
-                failure = new Failure(launch.status().name(), START_VU, launch.cause());
-                control.failScenario(scenario.id(), failure);
+            if (launch.status() == VuAdmission.Status.START_FAILED
+                    && (plan.openProfile() == null || launch.cause() instanceof Error)) {
+                var cause = new Failure(launch.status().name(), START_VU, launch.cause());
+                control.failScenario(scenario.id(), cause);
+                if (failure == null) {
+                    failure = cause;
+                }
                 if (launch.cause() instanceof Error error && !(error instanceof AssertionError)) {
-                    control.abort(failure, null);
+                    control.abort(cause, null);
                 }
             }
         }
