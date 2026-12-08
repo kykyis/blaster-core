@@ -63,6 +63,8 @@ public final class RunControl {
     private Long windowEnd;
     private Long lastWorkEnd;
     private boolean admissionsComplete;
+    private Long profileEnd;
+    private Long admissionEnd;
     private boolean stopped;
     private long stoppedAt;
     private OpenMeasurements open;
@@ -203,11 +205,16 @@ public final class RunControl {
         working.add(id);
     }
 
-    public synchronized boolean openWindow() {
+    public boolean openWindow() {
+        return openWindow(null);
+    }
+
+    public synchronized boolean openWindow(Duration profileDuration) {
         if (stopped) {
             return false;
         }
         windowStart = clock.now();
+        profileEnd = profileDuration == null ? null : windowStart + profileDuration.toNanos();
         window = RunOutcome.Window.PARTIAL;
         stage = RunOutcome.PendingStage.VIRTUAL_USERS;
         return true;
@@ -226,10 +233,17 @@ public final class RunControl {
     }
 
     public synchronized void completeUserAdmission() {
-        admissionsComplete = true;
-        if (working.isEmpty()) {
-            closeWindowIfDrained(clock.now());
+        completeUserAdmission(clock.now());
+    }
+
+    private void completeUserAdmission(long now) {
+        if (!admissionsComplete) {
+            admissionsComplete = true;
+            if (profileEnd != null) {
+                admissionEnd = NanoClock.elapsed(profileEnd, now) >= 0 ? profileEnd : now;
+            }
         }
+        closeWindowIfDrained(now);
     }
 
     synchronized void workEnded(long id) {
@@ -243,7 +257,11 @@ public final class RunControl {
     private void closeWindowIfDrained(long now) {
         if (admissionsComplete && working.isEmpty() && window == RunOutcome.Window.PARTIAL
                 && snapshot == null && (resultAt == null || NanoClock.elapsed(resultAt, now) < 0)) {
-            closeWindow(lastWorkEnd == null ? now : lastWorkEnd);
+            long end = lastWorkEnd == null ? now : lastWorkEnd;
+            if (admissionEnd != null && (lastWorkEnd == null || NanoClock.elapsed(end, admissionEnd) > 0)) {
+                end = admissionEnd;
+            }
+            closeWindow(end);
         }
     }
 
@@ -376,6 +394,9 @@ public final class RunControl {
         stoppedAt = clock.now();
         forceAt = stoppedAt + grace;
         resultAt = forceAt + interruptWaitNanos;
+        if (profileEnd != null) {
+            completeUserAdmission(stoppedAt);
+        }
         wakeDriver.run();
     }
 

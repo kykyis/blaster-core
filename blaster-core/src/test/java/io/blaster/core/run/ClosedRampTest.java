@@ -7,6 +7,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.core.internal.time.DeadlineTimer;
+import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.RunPlan;
@@ -23,13 +24,14 @@ class ClosedRampTest {
             var scheduled = new LinkedBlockingQueue<Long>();
             var release = new CountDownLatch(1);
             var entered = new CountDownLatch(1);
+            var cleaning = new CountDownLatch(1);
             var calls = new AtomicInteger();
             var scenario = new ScenarioPlan("work", user -> action("work", context -> {
                 calls.incrementAndGet();
                 entered.countDown();
                 RunFixtures.await(release);
                 return true;
-            }));
+            }), Lifecycle.none(), new Lifecycle<>(user -> {}, (user, result) -> cleaning.countDown()));
             var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> new DeadlineTimer() {
                 public Ticket schedule(long deadline, Runnable callback) {
                     var ticket = clock.schedule(deadline, callback);
@@ -53,11 +55,13 @@ class ClosedRampTest {
             } finally {
                 release.countDown();
             }
-            clock.advance(99);
+            RunFixtures.await(cleaning);
+            clock.advance(109);
             while (clock.runNextReady()) {
                 // Both the admission boundary and the driver can observe the end.
             }
             var result = RunFixtures.result(handle);
+            assertEquals(Duration.ofNanos(100), result.httpMetrics().windowDuration().orElseThrow());
             assertEquals(1, calls.get());
             assertEquals(1, result.iterationCounts().succeeded());
             handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);

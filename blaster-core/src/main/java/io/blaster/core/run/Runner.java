@@ -170,7 +170,10 @@ public final class Runner {
             } finally {
                 control.endPreparation();
             }
-            windowOpened = control.openWindow();
+            var settings = plan.settings();
+            var profileDuration = settings.scheduledClosed() || plan.openProfile() != null
+                    ? settings.iterations().window() : null;
+            windowOpened = control.openWindow(profileDuration);
             if (windowOpened) {
                 failure = new UserDrive(clock, plan, control, timer).run();
             }
