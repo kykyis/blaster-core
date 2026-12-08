@@ -8,7 +8,8 @@ Use English for all project content, including code comments, Javadoc, documenta
 
 - `blaster-api` defines the public contracts for scenarios, actions, chains, checks, user contexts, and their outcomes. Keep it independent of the runtime and protocol implementations.
 - `blaster-core` executes scenarios and owns virtual user admission, lifecycle hooks, deadlines, cancellation, and cleanup.
-- Add the SPI, bootstrap, and HTTP modules when their first consumers need them. Keep provider discovery in bootstrap and Netty types inside the HTTP transport adapter.
+- Keep provider contracts in SPI, discovery and resource ownership in Bootstrap, and transport-specific types in their adapters.
+- Keep file parsing and configuration resolution in `blaster-config`. Keep command dispatch, process exit codes, and local process coordination in `blaster-cli`. Send resolved plans through the same Core entry point as Java callers.
 
 ## Java package layout
 
@@ -24,9 +25,29 @@ Use English for all project content, including code comments, Javadoc, documenta
 - Hold a virtual user's slot until its thread has exited. Close shared resources after the last dependent user exits, including when a partial outcome has already been published.
 - Preserve the first failure and report later cleanup failures in order. Run teardown only for scopes whose setup completed, and close registered resources in reverse order.
 
+## Planning and changes
+
+- Read the current specification, acceptance criteria, and open review notes before changing behavior. Treat reports about an earlier commit as evidence and verify the current implementation.
+- Keep each planned task in its own buildable commit. Put the task ID first when one exists. Put each independent review fix in a separate commit prefixed with `FIX:`. Keep documentation-only changes separate.
+- Preserve existing callers and lifecycle behavior while adding new entry points. Confirm behavior at the entry point users actually invoke.
+- Keep public documentation self-contained. Describe available behavior, commands, and verified results. Keep references to private planning material out of public project files.
+
+## Scheduling and reporting
+
+- Define boundaries in terms of event time. Test before, at, and after the boundary, including delayed timer delivery and stop. A terminal failure in an independent scope closes admission for that scope and preserves its first failure.
+- Keep plan, admission, actual starts, completions, drops, cancellations, and pending work distinct. Attribute results to the scope that owns the work. Preserve exact aggregate counts with bounded diagnostic history.
+- Keep workload timing separate from protocol timing. Include the admission horizon and the end of admitted work in throughput measurements. Exclude teardown and preserve the original boundary of a published snapshot.
+
+## Configuration and platform boundaries
+
+- Use the same preparation path for validation and execution. Finish configuration and provider checks before opening transports or invoking hooks. Validate the effective result after applying defaults, inheritance, and overrides.
+- Keep configuration errors actionable with the source, field path, and failure category. Treat environment values as sensitive throughout error handling, including failures from dependencies.
+- For generated files and process state, use exclusive creation, validate actual platform permissions, and treat unverifiable access as an error. Roll back only entries owned by the current operation.
+
 ## Build and verification
 
 - Use JDK 25 through `JAVA_HOME` and the checked-in Gradle 9.6.1 wrapper. Run `./gradlew check` from the repository root or `.\gradlew.bat check` on Windows. The standard checks must run without Docker.
 - Run `./gradlew :blaster-api:test :blaster-core:test` for focused JUnit Jupiter checks.
-- Use controlled clocks and explicit timer delivery in deadline tests. Use latches or barriers with bounded waits to order concurrent events.
-- Keep each `CORE-NNN` task in its own buildable commit. Follow task dependencies and run the relevant checks before committing. Keep documentation-only cleanup in a separate commit.
+- Use controlled clocks and explicit timer delivery in deadline tests. Use latches or barriers with bounded waits to order concurrent events. Reproduce a reported bug through the affected entry point and keep the regression check when existing tests missed it.
+- Run the relevant checks before committing. For distribution acceptance, build from a clean checkout and run the unpacked launcher outside the source tree against a loopback fixture. Cover both ordinary completion and shutdown, and preserve logs that explain a failure.
+- Report verification for the exact commit, including the platforms actually tested. A configured matrix, queued workflow, and completed matrix are distinct results.

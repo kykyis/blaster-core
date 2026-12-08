@@ -2,7 +2,10 @@
 
 Blaster Core is a local load-testing engine for Java 25. A scenario runs as a chain of Java actions. The runner gives each virtual user a dedicated virtual thread and keeps that user's state across iterations.
 
-The current runner supports fixed user groups, iteration limits and time windows, named checks, failure recovery, and setup and teardown at run, scenario, and user scope.
+Use Blaster from Java or from the [standalone CLI](#run-a-workload-from-yaml). The runner supports fixed-user
+debug runs, scheduled closed workloads, and open arrival profiles. Independent scenarios and weighted groups
+can share one virtual-user cap. The CLI accepts YAML and external JSON profiles, creates offline Java starter
+projects, and stops a registered local run by UUID.
 
 The Netty HTTP/1.1 transport supports GET and byte-array POST, connection reuse, HTTPS with JDK TLS, and configurable exchange deadlines and response size limits. Use `HttpClient` with a `NettyHttpTransport` to build deferred actions such as `client.get(uri).send().asText()`. Keep the transport open until the run's cleanup stage completes.
 
@@ -19,14 +22,21 @@ for an explicitly bounded sample with full payloads.
 Set `JAVA_HOME` to a JDK 25 installation and run the Gradle wrapper from the repository root.
 
 ```sh
-./gradlew check assemble
+./gradlew check assemble :blaster-cli:installDist
 ```
 
-On Windows, run `.\gradlew.bat check assemble`. The checks do not require Docker.
+On Windows, run `.\gradlew.bat check assemble :blaster-cli:installDist`. The checks run without Docker.
+The installed CLI is under `blaster-cli/build/install/blaster/`. Build a ZIP with
+`./gradlew :blaster-cli:distZip` and find it under `blaster-cli/build/distributions/`.
+
+The [Core verification workflow](.github/workflows/core.yml) runs the build and acceptance tests on Linux x64,
+Windows x64, and macOS ARM64 with JDK 25. Acceptance runs the unpacked CLI outside the checkout against a
+loopback HTTP server. The workflow uploads the distribution ZIP, JUnit XML, and CLI logs. Local CLI logs
+are written to `blaster-cli/build/reports/cli-acceptance/`.
 
 ## Java package imports
 
-Use these imports when migrating a scenario from the earlier flat Java packages.
+Use these packages when writing a Java scenario or embedding the runner.
 
 | Types | Package |
 | --- | --- |
@@ -37,7 +47,7 @@ Use these imports when migrating a scenario from the earlier flat Java packages.
 | `UserContext`, named clients and user variables | `io.blaster.api.context` |
 | `Failure`, `ActionFailureException` | `io.blaster.api.failure` |
 | `Runner`, `RunHandle` | `io.blaster.core.run` |
-| `RunPlan`, `ScenarioPlan`, run settings and policies | `io.blaster.core.run.plan` |
+| `RunPlan`, `ScenarioPlan`, `ScenarioSchedule`, profiles and policies | `io.blaster.core.run.plan` |
 | `RunOutcome`, iteration and action results, counts | `io.blaster.core.run.result` |
 | Lifecycle hooks, scope contexts, resources | `io.blaster.core.lifecycle` |
 | `HttpClient`, `HttpClientSettings` | `io.blaster.http.client` |
@@ -74,10 +84,11 @@ when its predecessor has no value, and virtual-user cancellation ends the chain 
 
 `RunHandle.stop()` closes admission and returns the same completion stage as `outcome()`. If work outlives the stop deadline, the runner can publish a partial result while resources remain open. Wait on `cleanup()` to observe resource closure.
 
-The runner prepares every scenario definition in the plan in declaration order. The scenario ID in `RunSettings`
-selects the definition that receives users. Pass only the required definitions for a debug run with fewer setup
-dependencies. When passing an external `ResourceScope` to `Runner.start`, finish registering resources beforehand.
-The scope transfers to that run and closes after the run's teardown.
+In a fixed-user Java run, the runner prepares the supplied scenario definitions in declaration order, and
+`RunSettings.scenarioId()` selects the one that receives users. With `RunPlan.scheduled(catalog, schedules, cap)`,
+the schedules select the scenario instances and determine their preparation order. When passing an external
+`ResourceScope` to `Runner.start`, finish registering resources beforehand. The run takes ownership of that
+scope and closes it after teardown.
 
 The coordinator confirms user exits in completion-notification order before releasing their slots. For ordinary user
 failures, the first failure observed in that order becomes the primary run failure. Fatal errors and earlier
@@ -160,8 +171,12 @@ blaster-cli/build/install/blaster/bin/blaster validate orders.yaml
 blaster-cli/build/install/blaster/bin/blaster run orders.yaml
 ```
 
-On Windows use `bin\blaster.bat`. The built-in application registers `create-and-confirm` and looks up
-the client named `orders`. Point the URL at an order test service that implements the create and confirm endpoints.
+On Windows use `bin\blaster.bat`. The installed launcher needs JDK 25 and uses the packaged runtime JARs.
+The built-in application registers `create-and-confirm` and looks up the client named `orders`. Point the URL
+at an order test service that implements the create and confirm endpoints.
+
+`validate` resolves the same scenario and client configuration as `run` and performs provider preflight
+before any transport opens or lifecycle hook runs.
 
 ```yaml
 schemaVersion: 1
@@ -178,7 +193,8 @@ The closed target counts concurrent virtual users. The window stops admitting ne
 admitted iterations finish. Press Ctrl+C to request a graceful stop and print the available result.
 
 For an IDE run, launch `io.blaster.cli.OrderApplication` with `run /path/to/orders.yaml` on the
-`blaster-cli` runtime classpath. For a Java debug run, build a `ScheduledRun` with one user and a short
+`blaster-cli` runtime classpath. On macOS, add the JVM option `--enable-native-access=ALL-UNNAMED`
+when using `--state-dir` outside the installed launcher. For a Java debug run, build a `ScheduledRun` with one user and a short
 window, or pass `new RunSettings("orders", 1)` to `RunPlan` for exactly one iteration. Applications
 with their own Java scenario registry can pass it to the same `Launcher`.
 
@@ -210,7 +226,7 @@ arrivals have no latency sample, and the report uses no synthetic coordinated-om
 
 ## Create a standalone project
 
-Run `blaster init starter` from an installed distribution to create a new project with one Java
+Run `blaster init starter` with the installed launcher to create a new project with one Java
 scenario, its registry, a sample YAML file, and a copy of the local runtime JARs. The target must
 be a new directory with an existing parent.
 
@@ -234,18 +250,27 @@ Start the run with an explicit state directory on a local filesystem.
 blaster run orders.yaml --state-dir /path/to/private-blaster-state
 ```
 
-Blaster creates the state directory if needed. An existing directory must already be private
-to the current user. The run prints its UUID after registering. In the second terminal, pass
-that UUID and the same state directory.
+Blaster can create the state directory under an existing parent. An existing directory must be owned
+by the current user and grant access only to that user. On macOS the check includes both POSIX mode
+`0700` and the ACL, including inherited entries. Blaster rejects directories whose privacy it cannot
+verify. After registration the run prints `Run ID: <uuid>`. In the second terminal, pass that UUID
+and the same state directory.
 
 ```sh
 blaster stop <run-id> --state-dir /path/to/private-blaster-state
 ```
 
-`stop` returns 0 when the request is recorded, including a repeated request while that run is
-still registered. It returns 2 for an invalid, unknown, or stale ID and 3 for an I/O failure.
-The run process prints the final report and exits with 5 for `STOPPED` or 6 for `STOP_INCOMPLETE`.
-Ctrl+C uses the same shutdown path.
+`stop` acknowledges recording the request, including a repeated request while the run is still
+registered. The run process prints the final report. Ctrl+C requests the same graceful stop, and
+the shell status after an external signal depends on the platform.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Command succeeded or the run reached `COMPLETED`. |
+| `2` | Invalid arguments or configuration, a conflicting `init` target, or an unknown or stale run ID. |
+| `3` | Operational failure such as state I/O, unexpected preflight failure, or a `FAILED` or `ABORTED` run. |
+| `5` | `STOPPED`. |
+| `6` | `STOP_INCOMPLETE`. The report describes pending work or deferred cleanup. |
 
 ## Share the VU cap across scenarios
 
@@ -269,7 +294,8 @@ clients:
 
 Set `ORDERS_URL` to the order test service URL before running `validate` or `run`. A group splits a
 closed target or assigns open slots across members using the same weighted order. An open slot that
-cannot start stays attributed to its assigned instance.
+cannot start stays attributed to its assigned instance. Environment references are supported for the
+entire client `baseUrl` value, and preflight diagnostics keep the supplied value private.
 
 ## Run an external JSON profile
 
@@ -297,7 +323,8 @@ path is relative to the YAML file. For a profile bundled with an application, us
 
 Each percentage is an absolute target relative to the instance's `tph`, measured in arrivals per hour.
 The JSON `path` must match a class explicitly registered by the application. An instance can override
-fields of the common `model`. A replacement segment list replaces the entire list.
+fields of the common `model`. A replacement segment list replaces the entire list. An explicitly
+registered class annotated with `@Disabled` is excluded when compiling the run.
 
 From Java, use `ScenarioSchedule.custom` with a `CustomProfile` to compile a curve from the same
 segments used by file profiles. A running independent closed profile accepts a future absolute target
@@ -320,17 +347,23 @@ The task prints the measured run's artifact directory under `examples/http/build
 - `console.txt` is the console report for the measured run.
 - `run.properties` records the source commit, JDK, Netty, host, JVM, JFR settings, and workload parameters.
 
-For Core Engine acceptance, run `./gradlew check assemble`, the three demo commands above, and the profile
-command from a clean checkout. The Core verification workflow runs the standard checks on Linux x64,
-Windows x64, and macOS ARM64. The root check requires reports from the provider JAR smoke, stop and deferred
-cleanup, TLS and keep-alive, and the order demo and short JFR checks.
+To verify the profiling path, run `./gradlew check assemble`, the three demo commands above, and the
+profile command from a clean checkout. The standard checks include the provider JAR smoke test,
+stop and deferred cleanup, TLS and keep-alive, the order demo, and a short JFR check.
 
-## HTTP run report
+<a id="http-run-report"></a>
 
-Pass the run outcome to `io.blaster.core.run.result.ConsoleReport.format(outcome)` to render the HTTP report.
-It shows the measured window, total and named action counts, throughput, latency percentiles, and outcome reason
-codes. The report uses the immutable `outcome.httpMetrics()` snapshot. When a partial outcome reports pending
-users or deferred cleanup, wait on `run.cleanup()` to observe resource closure.
+## Read the run report
+
+Pass the run outcome to `io.blaster.core.run.result.ConsoleReport.format(outcome)` to render the console report.
+Scheduled runs show the overall result and a row for each scenario. Closed rows show the target and observed VU
+occupancy. Open rows distinguish planned slots, starts, drops, cancellations, pending slots, and iteration outcomes.
+
+HTTP rows show action completions and network attempts, throughput, latency percentiles, and outcome reasons.
+The throughput window includes the scheduled admission period and the end of admitted work, with teardown excluded.
+Java consumers can read the immutable `outcome.httpMetrics()`, `outcome.scenarioMetrics()`, and
+`outcome.scheduling()` snapshots. When the result shows pending users or deferred cleanup, wait on
+`run.cleanup()` to observe resource closure.
 
 ## HTTP client capacity
 
