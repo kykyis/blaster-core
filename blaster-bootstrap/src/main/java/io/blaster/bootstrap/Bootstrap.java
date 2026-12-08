@@ -44,18 +44,25 @@ public final class Bootstrap {
 
     /** Resolves providers and validates settings without opening resources. */
     public PreparedRun preflight(RunPlan plan, List<? extends ClientSpec<?, ?>> clients) {
+        return preflight(plan, clients, DataPlan.EMPTY);
+    }
+
+    public PreparedRun preflight(RunPlan plan, List<? extends ClientSpec<?, ?>> clients, DataPlan data) {
         Objects.requireNonNull(plan, "plan");
         var validated = validate(List.copyOf(clients));
-        return new PreparedRun(plan, List.copyOf(validated.values()));
+        var pools = DataPreflight.resolve(plan, data, dataProviders);
+        return new PreparedRun(plan, List.copyOf(validated.values()), pools);
     }
 
     public final class PreparedRun {
         private final RunPlan plan;
         private final List<Selection> selections;
+        private final List<DataPreflight.Selection> pools;
 
-        private PreparedRun(RunPlan plan, List<Selection> selections) {
+        private PreparedRun(RunPlan plan, List<Selection> selections, List<DataPreflight.Selection> pools) {
             this.plan = plan;
             this.selections = selections;
+            this.pools = pools;
         }
 
         public RunPlan plan() {
@@ -64,6 +71,10 @@ public final class Bootstrap {
 
         public List<ClientSpec<?, ?>> clients() {
             return selections.stream().map(Selection::spec).toList();
+        }
+
+        public List<PoolSpec> dataPools() {
+            return pools.stream().map(DataPreflight.Selection::pool).toList();
         }
 
         public RunHandle start() throws Exception {

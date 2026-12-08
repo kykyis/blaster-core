@@ -1,0 +1,67 @@
+package io.blaster.bootstrap;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import io.blaster.api.data.DataSchema;
+import io.blaster.api.data.DataType;
+import io.blaster.core.run.Runner;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
+import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.spi.ProviderCatalog;
+import io.blaster.spi.data.DataCursor;
+import io.blaster.spi.data.DataProvider;
+import io.blaster.spi.data.DataProviderCatalog;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class DataPreflightTest {
+    private final DataSchema schema = new DataSchema(List.of(new DataSchema.Column("id", DataType.LONG)));
+    private final AtomicInteger validates = new AtomicInteger();
+    private final Bootstrap bootstrap = new Bootstrap(new Runner(), ProviderCatalog.of(), DataProviderCatalog.of(
+            new DataProvider<String>() {
+                public String id() { return "fixture"; }
+                public Class<String> settingsType() { return String.class; }
+                public Set<Capability> capabilities() { return Set.of(Capability.CURSOR); }
+                public void validate(String settings, DataSchema schema) { validates.incrementAndGet(); }
+                public DataCursor open(String settings, DataSchema schema) { return fail("Preflight must not open data"); }
+            }));
+    private final RunPlan plan = new RunPlan(List.of(new ScenarioPlan("work", user -> fail("Preflight must not run work"))),
+            new RunSettings("work", 1)).withExcludedScenarios(Map.of("disabled", "Disabled"));
+    private final DataSourceSpec<String> source = new DataSourceSpec<>("rows", "fixture", schema, "settings");
+    private final PoolSpec pool = PoolSpec.sequential("orders", "rows");
+
+    @Test
+    void resolvesSelectedRequirementsAndValidatesSourcesWithoutOpeningAnything() {
+        var data = new DataPlan(List.of(source), List.of(pool, PoolSpec.sequential("unused", "rows")),
+                Map.of("work", List.of(new PoolRequirement("orders", schema)),
+                        "disabled", List.of(new PoolRequirement("undeclared", schema))));
+        var prepared = bootstrap.preflight(plan, List.of(), data);
+        assertEquals(List.of(pool), prepared.dataPools());
+        assertEquals(1, validates.get());
+    }
+
+    @Test
+    void givesLocatedDiagnosticsForInvalidDeclarationsAndRequirements() {
+        reject(new DataPlan(List.of(source, source), List.of(pool), Map.of()), "/data/sources/rows/name");
+        reject(new DataPlan(List.of(source), List.of(pool, pool), Map.of()), "/data/pools/orders/name");
+        reject(new DataPlan(List.of(new DataSourceSpec<>("rows", "absent", schema, "x")), List.of(pool), Map.of()),
+                "/data/sources/rows/provider");
+        reject(new DataPlan(List.of(new DataSourceSpec<>("rows", "fixture", schema, 5)), List.of(pool), Map.of()),
+                "/data/sources/rows/settings");
+        reject(new DataPlan(List.of(source), List.of(pool),
+                Map.of("work", List.of(new PoolRequirement("other", schema)))), "/scenarios/work/pools/other");
+        var incompatible = new DataSchema(List.of(new DataSchema.Column("id", DataType.STRING)));
+        reject(new DataPlan(List.of(source), List.of(pool),
+                Map.of("work", List.of(new PoolRequirement("orders", incompatible)))), "/scenarios/work/pools/orders/columns/id");
+    }
+
+    private void reject(DataPlan data, String path) {
+        assertEquals(path, assertThrows(DataValidationException.class,
+                () -> bootstrap.preflight(plan, List.of(), data)).pointer());
+    }
+}
