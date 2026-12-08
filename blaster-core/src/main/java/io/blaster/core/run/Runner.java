@@ -154,18 +154,22 @@ public final class Runner {
         var cleanup = new CleanupFailures();
         Failure failure = null;
         boolean windowOpened = false;
+        String preparingScenario = null;
         try {
             try {
                 if (control.beginPreparation()) {
                     scope.prepare();
                 }
-                for (var scenario : plan.scenarios()) {
+                for (var scenario : plan.preparedScenarios()) {
                     if (!control.beginPreparation()) {
                         break;
                     }
+                    preparingScenario = scenario.id();
+                    control.prepareScenario(preparingScenario);
                     var scenarioScope = new ScenarioScope(runId, scenario, control.clients());
                     scopes.add(scenarioScope);
                     scenarioScope.prepare();
+                    preparingScenario = null;
                 }
             } finally {
                 control.endPreparation();
@@ -181,6 +185,7 @@ public final class Runner {
             var reason = cause instanceof InterruptedException && control.forceDue()
                     ? "RUN_STOP" : ActionExecutor.exceptionReason(cause);
             failure = new Failure(reason, SETUP, cause);
+            control.failScenario(preparingScenario, failure);
             if (cause instanceof Error && !(cause instanceof AssertionError)) {
                 control.abort(failure, null);
             }
@@ -192,9 +197,13 @@ public final class Runner {
                 java.util.function.Consumer<Error> onFatal = error -> control.abort(
                         new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
                 for (var scenario : scopes.reversed()) {
-                    var scenarioResult = windowOpened && scenario.plan().id().equals(plan.settings().scenarioId())
-                            ? control.scopeResult(failure) : new ScopeResult(null);
+                    var id = scenario.plan().id();
+                    var scenarioResult = control.scenarioResult(id, windowOpened && id.equals(plan.settings().scenarioId()));
+                    int before = cleanup.all().size();
                     scenario.close(scenarioResult, cleanup, onFatal);
+                    var failures = cleanup.all();
+                    control.finishScenario(id, scenarioResult.failure() == null && failures.size() > before
+                            ? new ScopeResult(failures.get(before)) : scenarioResult);
                 }
                 scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
                 ResourceScopeAccess.close(ownership, cleanup, onFatal);

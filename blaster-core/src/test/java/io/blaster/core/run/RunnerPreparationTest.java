@@ -37,6 +37,10 @@ class RunnerPreparationTest {
         assertEquals(RunOutcome.Status.FAILED, result.status());
         assertEquals(RunOutcome.Window.NOT_STARTED, result.window());
         assertEquals("Second setup failed", result.failure().cause().getMessage());
+        assertEquals(List.of("first", "second"), List.copyOf(result.scenarios().keySet()));
+        assertEquals(ScopeResult.Status.COMPLETED, result.scenarios().get("first").status());
+        assertEquals(ScopeResult.Status.FAILED, result.scenarios().get("second").status());
+        assertSame(result.failure(), result.scenarios().get("second").failure());
         assertEquals(List.of("second close", "first teardown", "first close",
                 "run teardown", "run close", "external close"), order);
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);

@@ -49,6 +49,9 @@ public final class RunControl {
     private final ResultCounter actionCounts = new ResultCounter();
     private final ResultCounter iterationCounts = new ResultCounter();
 
+    private final Map<Long, String> scenarioByUser = new LinkedHashMap<>();
+    private final Map<String, Failure> scenarioFailures = new LinkedHashMap<>();
+    private final Map<String, ScopeResult> scenarioResults = new LinkedHashMap<>();
     private final Set<Long> working = new HashSet<>();
     private final LinkedHashMap<Long, VuControl> users = new LinkedHashMap<>();
     private final List<ActionResult<?>> actions = new ArrayList<>();
@@ -221,7 +224,14 @@ public final class RunControl {
         return slots;
     }
 
-    public synchronized void register(long id, VuControl user) {
+    public void register(long id, VuControl user) {
+        register(id, null, user);
+    }
+
+    synchronized void register(long id, String scenario, VuControl user) {
+        if (scenario != null) {
+            scenarioByUser.put(id, scenario);
+        }
         users.put(id, user);
         working.add(id);
     }
@@ -247,6 +257,7 @@ public final class RunControl {
 
     public synchronized void discard(long id) {
         working.remove(id);
+        scenarioByUser.remove(id);
         var user = users.remove(id);
         if (user != null) {
             user.discard();
@@ -292,6 +303,32 @@ public final class RunControl {
         stage = RunOutcome.PendingStage.CLEANUP;
     }
 
+    public synchronized void prepareScenario(String scenario) {
+        scenarioFailures.put(scenario, null);
+    }
+
+    public synchronized void failScenario(String scenario, Failure failure) {
+        if (scenario != null && scenarioFailures.get(scenario) == null) {
+            scenarioFailures.put(scenario, failure);
+        }
+    }
+
+    public synchronized ScopeResult scenarioResult(String scenario, boolean ran) {
+        var failure = scenarioFailures.get(scenario);
+        return ran ? scopeResult(failure) : new ScopeResult(failure);
+    }
+
+    public synchronized void finishScenario(String scenario, ScopeResult result) {
+        scenarioResults.put(scenario, result);
+    }
+
+    private Map<String, ScopeResult> scenarioSnapshot() {
+        var results = new LinkedHashMap<String, ScopeResult>();
+        scenarioFailures.forEach((id, failure) ->
+                results.put(id, scenarioResults.getOrDefault(id, scenarioResult(id, window != RunOutcome.Window.NOT_STARTED))));
+        return results;
+    }
+
     public synchronized ScopeResult scopeResult(Failure failure) {
         if (fatal != null) {
             return new ScopeResult(ScopeResult.Status.ABORTED, fatal);
@@ -306,7 +343,11 @@ public final class RunControl {
         freezeIfDue();
         slots.release(id, user);
         users.remove(id);
+        var scenario = scenarioByUser.remove(id);
         if (result != null) {
+            if (result.status() == VuResult.Status.FAILED) {
+                failScenario(scenario, result.failure());
+            }
             userExits.record(result.status() == VuResult.Status.COMPLETED, result.status() == VuResult.Status.CANCELLED);
             if (confirmed.size() < vuSampleLimit) {
                 int available = vuSampleLimit - cleanupFailures.size();
@@ -448,7 +489,7 @@ public final class RunControl {
             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
             publish(new RunOutcome(runId, status, window, fatal == null ? workFailure : fatal,
                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(), scheduling(resultAt)));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(), scheduling(resultAt), scenarioSnapshot()));
         }
     }
 
@@ -518,7 +559,7 @@ public final class RunControl {
                     : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
             publish(new RunOutcome(runId, status, window, primary,
                     cleanupFailures, confirmed, actions, List.of(), null,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(clock.now()), vuHistory(), scheduling(clock.now())));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(clock.now()), vuHistory(), scheduling(clock.now()), scenarioSnapshot()));
         }
         return List.copyOf(cleanupFailures);
     }

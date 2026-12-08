@@ -195,7 +195,7 @@ public final class UserDrive {
         var scenario = plan.selectedScenario();
         var launch = control.slots().launch(scenario.id(), eligible, (user, reservedAt) -> {
             var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
-            control.register(user.vuId(), state);
+            control.register(user.vuId(), user.scenarioId(), state);
             var actions = new ActionExecutor(clock, state.lock(), state::currentCancellation,
                     result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary),
                     control.actionObserver());
@@ -223,6 +223,7 @@ public final class UserDrive {
             if (launch.status() != VuAdmission.Status.ADMISSION_CLOSED && failure == null
                     && (plan.openProfile() == null || launch.cause() instanceof Error)) {
                 failure = new Failure(launch.status().name(), START_VU, launch.cause());
+                control.failScenario(scenario.id(), failure);
                 if (launch.cause() instanceof Error error && !(error instanceof AssertionError)) {
                     control.abort(failure, null);
                 }

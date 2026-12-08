@@ -82,6 +82,11 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
         this(scenarios, settings, Lifecycle.none());
     }
 
+    /** Scopes that take part in preparation, in execution-plan order. */
+    public List<ScenarioPlan> preparedScenarios() {
+        return openProfile != null || settings.scheduledClosed() ? List.of(selectedScenario()) : scenarios;
+    }
+
     public ScenarioPlan selectedScenario() {
         return scenarios.stream().filter(scenario -> scenario.id().equals(settings.scenarioId()))
                 .findFirst().orElseThrow();
