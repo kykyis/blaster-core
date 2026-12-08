@@ -3,6 +3,7 @@ package io.blaster.core.run.plan;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.util.List;
 import java.util.Objects;
 
 import io.blaster.core.internal.time.NanoClock;
@@ -11,10 +12,8 @@ import io.blaster.core.internal.time.NanoClock;
 public final class OpenProfile {
     private static final BigDecimal HALF = new BigDecimal("0.5");
 
-    private final BigDecimal rate;
-    private final BigDecimal endRate;
-    private final BigDecimal unit;
-    private final Duration duration;
+    private final BigDecimal twiceUnit;
+    private final ProfileCurve curve;
     private final long total;
 
     public OpenProfile(BigDecimal usersPerSecond, Duration duration) {
@@ -23,33 +22,36 @@ public final class OpenProfile {
 
     /** The rate counts starts per unit of time, such as a second or an hour. */
     public OpenProfile(BigDecimal usersPerUnit, Duration unit, Duration duration) {
-        this(usersPerUnit, usersPerUnit, unit, duration);
+        this(usersPerUnit, unit, List.of(new ProfilePart.Hold(duration)));
     }
 
     /** A linear change in the arrival rate, expressed in new users per second. */
     public static OpenProfile linear(BigDecimal from, BigDecimal to, Duration duration) {
-        return new OpenProfile(from, to, Duration.ofSeconds(1), duration);
+        return new OpenProfile(from, List.of(new ProfilePart.Ramp(to, duration)));
     }
 
-    private OpenProfile(BigDecimal from, BigDecimal to, Duration unit, Duration duration) {
-        this.rate = Objects.requireNonNull(from, "from");
-        this.endRate = Objects.requireNonNull(to, "to");
+    public OpenProfile(BigDecimal usersPerSecond, List<ProfilePart> parts) {
+        this(usersPerSecond, Duration.ofSeconds(1), parts);
+    }
+
+    private OpenProfile(BigDecimal start, Duration unit, List<ProfilePart> parts) {
         long unitNanos = NanoClock.toNanos(unit);
-        long end = NanoClock.toNanos(duration);
-        if (rate.signum() < 0 || endRate.signum() < 0 || unitNanos == 0 || end == 0) {
-            throw new IllegalArgumentException("Expected a non-negative rate and positive durations");
+        if (unitNanos == 0) {
+            throw new IllegalArgumentException("Rate unit must be positive");
         }
-        this.unit = BigDecimal.valueOf(unitNanos);
-        this.duration = duration;
+        twiceUnit = BigDecimal.valueOf(unitNanos).multiply(BigDecimal.TWO);
+        curve = ProfileCurve.compile(start, parts);
+        var last = curve.segments().getLast();
+        boolean flatEnd = last.from().signum() == 0 && last.to().signum() == 0;
         try {
-            total = crossings(end, HALF.negate(), RoundingMode.CEILING);
+            total = roundedCrossings(curve.area(), twiceUnit, !flatEnd);
         } catch (ArithmeticException tooMany) {
             throw new IllegalArgumentException("Open slot count exceeds the supported range", tooMany);
         }
     }
 
     public Duration duration() {
-        return duration;
+        return Duration.ofNanos(curve.length());
     }
 
     public long total() {
@@ -61,19 +63,28 @@ public final class OpenProfile {
         if (elapsedNanos < 0) {
             return 0;
         }
-        if (elapsedNanos >= duration.toNanos() - 1) {
+        long end = curve.length();
+        if (elapsedNanos >= end - 1) {
             return total;
         }
-        return crossings(elapsedNanos, HALF, RoundingMode.FLOOR);
+        var segment = curve.segmentAt(elapsedNanos);
+        var time = BigDecimal.valueOf(elapsedNanos - segment.start());
+        var span = BigDecimal.valueOf(segment.end() - segment.start());
+        var partial = segment.from().multiply(span).multiply(BigDecimal.TWO)
+                .add(segment.to().subtract(segment.from()).multiply(time)).multiply(time);
+        return roundedCrossings(segment.prefix().multiply(span).add(partial), twiceUnit.multiply(span), false);
     }
 
     /** Offset of a zero-based slot, rounded up to a representable nanosecond within the window. */
     public long offsetOf(long slot) {
         Objects.checkIndex(slot, total);
-        long last = duration.toNanos() - 1;
-        if (rate.compareTo(endRate) == 0) {
-            return Math.min(last, BigDecimal.valueOf(slot).add(HALF).multiply(unit)
-                    .divide(rate, 0, RoundingMode.CEILING).longValueExact());
+        long last = curve.length() - 1;
+        if (curve.segments().size() == 1) {
+            var segment = curve.segments().getFirst();
+            if (segment.from().compareTo(segment.to()) == 0) {
+                return Math.min(last, BigDecimal.valueOf(slot).add(HALF).multiply(twiceUnit)
+                        .divide(segment.from().multiply(BigDecimal.TWO), 0, RoundingMode.CEILING).longValueExact());
+            }
         }
         long low = 0;
         while (low < last) {
@@ -87,11 +98,9 @@ public final class OpenProfile {
         return low;
     }
 
-    private long crossings(long elapsedNanos, BigDecimal shift, RoundingMode rounding) {
-        var time = BigDecimal.valueOf(elapsedNanos);
-        var twiceSpan = BigDecimal.valueOf(duration.toNanos()).multiply(BigDecimal.TWO);
-        var numerator = rate.multiply(twiceSpan).add(endRate.subtract(rate).multiply(time)).multiply(time);
-        var denominator = unit.multiply(twiceSpan);
-        return numerator.add(denominator.multiply(shift)).divide(denominator, 0, rounding).longValueExact();
+    private static long roundedCrossings(BigDecimal numerator, BigDecimal denominator, boolean strict) {
+        var half = denominator.multiply(HALF);
+        var adjusted = strict ? numerator.subtract(half) : numerator.add(half);
+        return adjusted.divide(denominator, 0, strict ? RoundingMode.CEILING : RoundingMode.FLOOR).longValueExact();
     }
 }

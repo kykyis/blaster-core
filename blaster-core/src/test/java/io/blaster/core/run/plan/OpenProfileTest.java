@@ -9,6 +9,22 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class OpenProfileTest {
     @Test
+    void preservesPhaseAcrossSegmentsAndIncludesCrossingsBeforeAZeroTail() {
+        var duration = Duration.ofSeconds(1);
+        var whole = OpenProfile.linear(BigDecimal.ZERO, BigDecimal.TWO, duration.multipliedBy(2));
+        var split = new OpenProfile(BigDecimal.ZERO, java.util.List.of(
+                new ProfilePart.Ramp(1, duration), new ProfilePart.Ramp(2, duration)));
+        assertEquals(whole.total(), split.total());
+        for (long slot = 0; slot < whole.total(); slot++) {
+            assertEquals(whole.offsetOf(slot), split.offsetOf(slot));
+        }
+        var zeroTail = new OpenProfile(new BigDecimal("0.5"), java.util.List.of(
+                new ProfilePart.Hold(duration), new ProfilePart.Step(0), new ProfilePart.Hold(duration)));
+        assertEquals(1, zeroTail.total());
+        assertEquals(duration.toNanos(), zeroTail.offsetOf(0));
+    }
+
+    @Test
     void startsAtTheHalfSlotThresholdAndExcludesTheEnd() {
         var two = new OpenProfile(BigDecimal.valueOf(2), Duration.ofSeconds(1));
         assertEquals(2, two.total());

@@ -8,6 +8,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ClosedProfileTest {
     @Test
+    void stepsAtTheExactBoundaryAndRejectsInvalidSequences() {
+        var span = Duration.ofNanos(10);
+        var closed = new ClosedProfile(0, java.util.List.of(new ProfilePart.Hold(span),
+                new ProfilePart.Step(2), new ProfilePart.Hold(span)));
+        assertEquals(0, closed.targetAt(9));
+        assertEquals(10, closed.nextChangeAfter(0));
+        assertEquals(2, closed.targetAt(10));
+        assertEquals(0, closed.targetAt(20));
+        assertThrows(IllegalArgumentException.class, () -> new ClosedProfile(0, java.util.List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new ClosedProfile(0, java.util.List.of(
+                new ProfilePart.Step(1), new ProfilePart.Step(2), new ProfilePart.Hold(span))));
+        assertThrows(IllegalArgumentException.class, () -> new ClosedProfile(0, java.util.List.of(
+                new ProfilePart.Hold(span), new ProfilePart.Step(1))));
+        assertThrows(IllegalArgumentException.class, () -> new ClosedProfile(0, java.util.List.of(
+                new ProfilePart.Hold(Duration.ofNanos(Long.MAX_VALUE)), new ProfilePart.Hold(span))));
+    }
+
+    @Test
     void findsIntegerTransitionsOnBothSlopesFromAbsoluteOffsets() {
         var up = new ClosedProfile(0, 4, Duration.ofNanos(100));
         assertEquals(0, up.targetAt(0));
