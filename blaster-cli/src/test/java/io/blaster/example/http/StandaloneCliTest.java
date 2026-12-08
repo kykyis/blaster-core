@@ -36,6 +36,15 @@ class StandaloneCliTest {
             assertTrue(run.output().contains("Run status=COMPLETED"), run.output());
             assertTrue(server.requests().contains(new OrderServer.Request("POST", "/orders/demo-order/confirm")));
 
+            var closedYaml = Files.readString(yaml);
+            var openYaml = closedYaml.replace("type: closed, vus: 1", "type: open, usersPerSecond: 4.0");
+            Files.writeString(yaml, openYaml);
+            assertEquals(0, launch(installation, outside, "validate", yaml).exit());
+            var open = launch(installation, outside, "run", yaml);
+            assertEquals(0, open.exit(), open.output());
+            assertTrue(open.output().contains("Run status=COMPLETED"), open.output());
+            Files.writeString(yaml, closedYaml);
+
             int requests = server.requests().size();
             var validYaml = Files.readString(yaml);
             Files.writeString(yaml, validYaml.replace("  orders: {", "  unrelated: {"));

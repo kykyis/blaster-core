@@ -2,6 +2,7 @@ package io.blaster.config;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.math.BigDecimal;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -15,6 +16,7 @@ import java.util.regex.Pattern;
 import io.blaster.config.ClosedConfig.Position;
 import io.blaster.config.ConfigException.Kind;
 import io.blaster.core.run.plan.ClosedProfile;
+import io.blaster.core.run.plan.OpenProfile;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.error.Mark;
@@ -52,13 +54,17 @@ public final class RunYaml {
         var scenarios = (SequenceNode) run.get("scenarios");
         var scenario = mapping(scenarios.getValue().getFirst(), "/scenarios/0");
         var model = mapping(scenario.get("model"), "/scenarios/0/model");
-        var closedProfile = model.containsKey("segments") ? closedProfile(model, cap) : null;
-        int users = closedProfile == null ? positive(model.get("vus"), "/scenarios/0/model/vus") : closedProfile.peakUsers();
+        var modelPath = "/scenarios/0/model";
+        boolean open = "open".equals(string(model.get("type"), modelPath + "/type"));
+        var closedProfile = !open && model.containsKey("segments") ? closedProfile(model, cap) : null;
+        int users = open ? 0 : closedProfile == null ? positive(model.get("vus"), modelPath + "/vus")
+                : closedProfile.peakUsers();
         if (users > cap) {
-            throw error(Kind.SEMANTIC, "/scenarios/0/model/vus", "Closed target exceeds maxActiveUsers");
+            throw error(Kind.SEMANTIC, modelPath + "/vus", "Closed target exceeds maxActiveUsers");
         }
-        var span = closedProfile == null ? duration(model.get("duration"), "/scenarios/0/model/duration")
+        var span = closedProfile == null ? duration(model.get("duration"), modelPath + "/duration")
                 : closedProfile.duration();
+        var openProfile = open ? openProfile(model, span) : null;
         var clients = new LinkedHashMap<String, ClosedConfig.Client>();
         if (run.containsKey("clients")) {
             mapping(run.get("clients"), "/clients").forEach((name, client) -> {
@@ -70,7 +76,17 @@ public final class RunYaml {
         }
         return new ClosedConfig(source, string(scenario.get("name"), "/scenarios/0/name"),
                 string(scenario.get("scenario"), "/scenarios/0/scenario"), users, cap,
-                span, positions, clients, closedProfile);
+                span, positions, clients, closedProfile, openProfile);
+    }
+
+    private OpenProfile openProfile(Map<String, Node> model, Duration duration) {
+        var path = "/scenarios/0/model/usersPerSecond";
+        var rate = decimal(model.get("usersPerSecond"), path);
+        try {
+            return new OpenProfile(rate, duration);
+        } catch (IllegalArgumentException invalid) {
+            throw error(Kind.SEMANTIC, path, invalid.getMessage());
+        }
     }
 
     private ClosedProfile closedProfile(Map<String, Node> model, int cap) {
@@ -194,6 +210,13 @@ public final class RunYaml {
                 }
                 yield entries;
             }
+            case "number" -> {
+                var number = decimal(node, path);
+                if (number.signum() < 0 || schema.containsKey("exclusiveMinimum") && number.signum() == 0) {
+                    throw error(Kind.STRUCTURE, path, "Rate is outside the supported range");
+                }
+                yield number;
+            }
             case "integer" -> integer(node, path, schema.get("minimum") instanceof Integer min ? min : 0);
             case "string" -> string(node, path);
             default -> throw new IllegalStateException("Unsupported bundled schema type");
@@ -261,6 +284,17 @@ public final class RunYaml {
             }
         }
         throw error(Kind.STRUCTURE, path, "Expected a 32-bit integer >= " + minimum);
+    }
+
+    private BigDecimal decimal(Node node, String path) {
+        if (node instanceof ScalarNode scalar && (Tag.INT.equals(node.getTag()) || Tag.FLOAT.equals(node.getTag()))) {
+            try {
+                return new BigDecimal(scalar.getValue());
+            } catch (NumberFormatException ignored) {
+                // YAML extensions like infinity are not decimal rates.
+            }
+        }
+        throw error(Kind.STRUCTURE, path, "Expected a decimal number");
     }
 
     private Duration duration(Node node, String path) {

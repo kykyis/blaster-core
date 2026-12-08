@@ -151,6 +151,29 @@
                     }
                   }
                 }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "usersPerSecond",
+                  "duration"
+                ],
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "const": "open"
+                  },
+                  "usersPerSecond": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "duration": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
               }
             ]
           }

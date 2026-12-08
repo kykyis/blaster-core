@@ -5,10 +5,11 @@ import java.time.Duration;
 import java.util.Map;
 
 import io.blaster.core.run.plan.ClosedProfile;
+import io.blaster.core.run.plan.OpenProfile;
 
-/** Unbound YAML settings for the first closed scheduling model. */
+/** Unbound settings for a single scheduled YAML run. */
 public record ClosedConfig(Path source, String name, String scenario, int users, int maxActiveUsers,
-                           Duration duration, Map<String, Position> positions, Map<String, Client> clients, ClosedProfile closedProfile) {
+                           Duration duration, Map<String, Position> positions, Map<String, Client> clients, ClosedProfile closedProfile, OpenProfile openProfile) {
     public ClosedConfig {
         positions = Map.copyOf(positions);
         clients = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(clients));

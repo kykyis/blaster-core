@@ -56,6 +56,9 @@ public final class ScenarioRegistry {
         }
         var scenario = registration.scenario();
         var instance = new ScenarioPlan(config.name(), scenario.scenario(), scenario.lifecycle(), scenario.users());
+        if (config.openProfile() != null) {
+            return ScheduledRun.open(instance, config.maxActiveUsers(), config.openProfile());
+        }
         return new ScheduledRun(instance, config.users(), config.maxActiveUsers(), config.duration(), config.closedProfile());
     }
 }

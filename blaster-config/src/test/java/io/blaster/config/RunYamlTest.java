@@ -22,6 +22,14 @@ class RunYamlTest {
     @TempDir Path temp;
 
     @Test
+    void acceptsFractionalOpenRatesAndRejectsClosedUnits() throws Exception {
+        var yaml = VALID.replace("type: closed, vus: 2", "type: open, usersPerSecond: 2.5");
+        var profile = RunYaml.read(write(yaml)).openProfile();
+        assertEquals(200_000_000L, profile.offsetOf(0));
+        reject(yaml.replace("usersPerSecond: 2.5", "vus: 2"), "/scenarios/0/model/vus");
+    }
+
+    @Test
     void compilesClosedRampsAndPlateausAndAddressesWrongUnits() throws Exception {
         var ramp = VALID.replace("vus: 2, duration: 30s",
                 "startVus: 0, segments: [{kind: ramp, toVus: 4, duration: 1s}]");
