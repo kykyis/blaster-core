@@ -1,9 +1,12 @@
 package io.blaster.example.http;
 
+import java.lang.management.ManagementFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 
 import io.blaster.bootstrap.Bootstrap;
@@ -31,12 +34,16 @@ public final class OrderProfile {
     private OrderProfile() {}
 
     public static void main(String[] args) throws Exception {
-        var result = capture(Path.of(args[0]), WARMUP, MEASUREMENT);
-        System.out.print(ConsoleReport.format(result.measured()));
+        if (args.length != 3) {
+            throw new IllegalArgumentException("Expected the profile directory, Git commit and Netty version");
+        }
+        var result = capture(Path.of(args[0]), WARMUP, MEASUREMENT, new Provenance(args[1], args[2]));
+        System.out.print(Files.readString(result.directory().resolve("console.txt")));
         System.out.println("JFR artifacts: " + result.directory());
     }
 
-    static Capture capture(Path directory, Duration warmupDuration, Duration measurementDuration) throws Exception {
+    static Capture capture(Path directory, Duration warmupDuration, Duration measurementDuration,
+                           Provenance provenance) throws Exception {
         try (var server = new OrderServer(OrderServer.Mode.SUCCESS, false)) {
             var client = OrderScenario.client(server.baseUrl(), REQUEST_TIMEOUT);
             var warmup = run(client, warmupDuration);
@@ -49,6 +56,12 @@ public final class OrderProfile {
 
                 var destination = Files.createDirectories(directory.resolve(measured.runId().toString()));
                 recording.dump(destination.resolve("profile.jfr"));
+                Files.writeString(destination.resolve("console.txt"), ConsoleReport.format(measured));
+                var parameters = provenance.parameters(warmupDuration, measurementDuration, warmup, measured,
+                        client.settings(), recording.getSettings());
+                try (var writer = Files.newBufferedWriter(destination.resolve("run.properties"))) {
+                    parameters.store(writer, "Blaster JFR baseline");
+                }
                 return new Capture(warmup, measured, destination);
             }
         }
@@ -78,4 +91,47 @@ public final class OrderProfile {
     }
 
     record Capture(RunOutcome warmup, RunOutcome measured, Path directory) {}
+
+    record Provenance(String commit, String nettyVersion) {
+        Properties parameters(Duration warmupDuration, Duration measurementDuration, RunOutcome warmup,
+                              RunOutcome measured, HttpClientSettings client, Map<String, String> recordingSettings) {
+            var parameters = new Properties();
+            parameters.setProperty("command", "./gradlew :examples:http:profile");
+            parameters.setProperty("git.commit", commit);
+            parameters.setProperty("netty.version", nettyVersion);
+            for (var key : List.of("java.vendor", "java.version", "java.runtime.version", "java.vm.name",
+                    "java.vm.version", "os.name", "os.version", "os.arch")) {
+                parameters.setProperty(key, System.getProperty(key));
+            }
+            parameters.setProperty("jvm.availableProcessors", Integer.toString(Runtime.getRuntime().availableProcessors()));
+            var arguments = ManagementFactory.getRuntimeMXBean().getInputArguments();
+            parameters.setProperty("jvm.arguments.count", Integer.toString(arguments.size()));
+            for (int i = 0; i < arguments.size(); i++) {
+                parameters.setProperty("jvm.argument." + i, arguments.get(i));
+            }
+            parameters.setProperty("run.id", measured.runId().toString());
+            parameters.setProperty("warmup.run.id", warmup.runId().toString());
+            parameters.setProperty("run.mode", "success");
+            parameters.setProperty("run.users", Integer.toString(USERS));
+            parameters.setProperty("run.maxActiveUsers", Integer.toString(USERS));
+            parameters.setProperty("run.maxIterations", Long.toString(Long.MAX_VALUE));
+            parameters.setProperty("run.vuTimeout", "none");
+            parameters.setProperty("warmup.admissionWindow", warmupDuration.toString());
+            parameters.setProperty("run.admissionWindow", measurementDuration.toString());
+            parameters.setProperty("run.measuredWindow", measured.httpMetrics().windowDuration().orElseThrow().toString());
+            parameters.setProperty("server.topology", "loopback, same JVM");
+            parameters.setProperty("server.platformThreads", Integer.toString(OrderServer.WORKERS));
+            parameters.setProperty("server.requestJournal", "false");
+            parameters.setProperty("http.protocol", "HTTP/1.1");
+            parameters.setProperty("http.keepAlive", "true");
+            parameters.setProperty("http.maxConnectionsPerOrigin", Integer.toString(client.maxConnectionsPerOrigin()));
+            parameters.setProperty("http.maxPendingAcquiresPerOrigin", Integer.toString(client.maxPendingAcquiresPerOrigin()));
+            parameters.setProperty("http.requestTimeout", client.requestTimeout().toString());
+            parameters.setProperty("http.connectTimeout", client.connectTimeout().toString());
+            parameters.setProperty("jfr.configuration", CONFIGURATION);
+            parameters.setProperty("jfr.explicitEvents", String.join(",", EVENTS));
+            recordingSettings.forEach((key, value) -> parameters.setProperty("jfr.setting." + key, value));
+            return parameters;
+        }
+    }
 }

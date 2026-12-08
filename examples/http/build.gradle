@@ -22,10 +22,24 @@ tasks.named('test', Test) {
     } as CommandLineArgumentProvider)
 }
 
+def profileCommit = providers.exec {
+    workingDir rootProject.projectDir
+    commandLine 'git', 'rev-parse', 'HEAD'
+}.standardOutput.asText.map { it.trim() }
+
+def nettyVersion = configurations.named('runtimeClasspath').map { runtime ->
+    runtime.incoming.resolutionResult.allComponents.find {
+        it.moduleVersion?.group == 'io.netty' && it.moduleVersion.name == 'netty-transport'
+    }.moduleVersion.version
+}
+
 tasks.register('profile', JavaExec) {
     group = 'verification'
     description = 'Record the local order scenario after a separate warmup run.'
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'io.blaster.example.http.OrderProfile'
     args layout.buildDirectory.dir('reports/jfr').get().asFile.absolutePath
+    argumentProviders.add({
+        [profileCommit.get(), nettyVersion.get()]
+    } as CommandLineArgumentProvider)
 }
