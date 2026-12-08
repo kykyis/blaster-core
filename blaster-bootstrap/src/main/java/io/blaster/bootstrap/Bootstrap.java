@@ -93,8 +93,17 @@ public final class Bootstrap {
             if (selections.containsKey(spec.name())) {
                 throw new IllegalArgumentException("Duplicate client name: " + spec.name());
             }
-            var provider = catalog.require(spec.providerId());
-            validate(provider, spec);
+            ProtocolProvider<?, ?> provider;
+            try {
+                provider = catalog.require(spec.providerId());
+            } catch (IllegalArgumentException failure) {
+                throw new ClientValidationException(spec.name(), Field.PROVIDER, failure);
+            }
+            try {
+                validate(provider, spec);
+            } catch (IllegalArgumentException failure) {
+                throw new ClientValidationException(spec.name(), Field.SETTINGS, failure);
+            }
             selections.put(spec.name(), new Selection(spec, provider));
         }
         return selections;
@@ -116,6 +125,22 @@ public final class Bootstrap {
 
     private static <C, S> Opened<C, S> open(ProtocolProvider<C, S> provider, ResourceScope resources) throws Exception {
         return new Opened<>(provider, resources.register(provider.openTransport()));
+    }
+
+    public enum Field { PROVIDER, SETTINGS }
+
+    public static final class ClientValidationException extends IllegalArgumentException {
+        private final String client;
+        private final Field field;
+
+        private ClientValidationException(String client, Field field, IllegalArgumentException cause) {
+            super(cause.getMessage(), cause);
+            this.client = client;
+            this.field = field;
+        }
+
+        public String client() { return client; }
+        public Field field() { return field; }
     }
 
     private record Selection(ClientSpec<?, ?> spec, ProtocolProvider<?, ?> provider) {}

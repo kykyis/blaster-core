@@ -52,9 +52,18 @@ public final class RunYaml {
         if (users > cap) {
             throw error(Kind.SEMANTIC, "/scenarios/0/model/vus", "Closed target exceeds maxActiveUsers");
         }
+        var clients = new LinkedHashMap<String, ClosedConfig.Client>();
+        if (run.containsKey("clients")) {
+            mapping(run.get("clients"), "/clients").forEach((name, client) -> {
+                var path = "/clients/" + escape(name);
+                var fields = mapping(client, path);
+                clients.put(name, new ClosedConfig.Client(string(fields.get("protocol"), path + "/protocol"),
+                        string(fields.get("baseUrl"), path + "/baseUrl")));
+            });
+        }
         return new ClosedConfig(source, string(scenario.get("name"), "/scenarios/0/name"),
                 string(scenario.get("scenario"), "/scenarios/0/scenario"), users, cap,
-                duration(model.get("duration"), "/scenarios/0/model/duration"), positions);
+                duration(model.get("duration"), "/scenarios/0/model/duration"), positions, clients);
     }
 
     private Node document() {

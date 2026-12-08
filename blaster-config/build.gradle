@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
     api project(':blaster-core')
+    api project(':blaster-bootstrap')
+    implementation project(':blaster-http-api')
 
     implementation 'org.yaml:snakeyaml:2.4'
 }

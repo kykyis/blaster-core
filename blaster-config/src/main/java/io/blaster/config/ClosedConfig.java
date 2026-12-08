@@ -6,10 +6,13 @@ import java.util.Map;
 
 /** Unbound YAML settings for the first closed scheduling model. */
 public record ClosedConfig(Path source, String name, String scenario, int users, int maxActiveUsers,
-                           Duration duration, Map<String, Position> positions) {
+                           Duration duration, Map<String, Position> positions, Map<String, Client> clients) {
     public ClosedConfig {
         positions = Map.copyOf(positions);
+        clients = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(clients));
     }
+
+    public record Client(String protocol, String baseUrl) {}
 
     public record Position(int line, int column) {}
 
