@@ -5,12 +5,15 @@ import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.config.ScenarioRegistry;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
+import io.blaster.spi.TransportScope;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -30,6 +33,7 @@ class LauncherTest {
                   - name: orders
                     scenario: work
                     model: {type: closed, vus: 1, duration: 10ms}
+                clients: {}
                 """);
         var output = invoke(launcher, "validate", path.toString());
         assertEquals(0, output.code());
@@ -40,6 +44,48 @@ class LauncherTest {
         assertTrue(rejected.err().contains("/scenarios/0/scenario"));
         var rejectedRun = invoke(launcher, "run", invalid.toString());
         assertEquals(rejected, rejectedRun);
+    }
+
+    @Test
+    void rejectsMissingOrRenamedRequiredClientsBeforeStartingEitherCommand() throws Exception {
+        var providerCalls = new AtomicInteger();
+        var scenarioCalls = new AtomicInteger();
+        var provider = new ProtocolProvider<String, String>() {
+            public String id() { return "http"; }
+            public Class<String> clientType() {
+                providerCalls.incrementAndGet();
+                return String.class;
+            }
+            public Class<String> settingsType() { return String.class; }
+            public TransportScope<String, String> openTransport() {
+                providerCalls.incrementAndGet();
+                return fail("No transport may open");
+            }
+        };
+        var scenario = new ScenarioPlan("work", user -> {
+            scenarioCalls.incrementAndGet();
+            return fail("No iteration may be built");
+        });
+        var registry = ScenarioRegistry.registered(new ScenarioRegistry.Registration(scenario, List.of("orders")));
+        var launcher = new Launcher(registry, new Bootstrap(new Runner(), ProviderCatalog.of(provider)));
+        var yaml = """
+                schemaVersion: 1
+                maxActiveUsers: 1
+                scenarios:
+                  - name: orders
+                    scenario: work
+                    model: {type: closed, vus: 1, duration: 10ms}
+                """;
+        var file = temp.resolve("required.yaml");
+        var expected = new Output(2, "", file + ":1:1 /clients/orders: Missing required client 'orders'" + System.lineSeparator());
+        for (var clients : List.of("", "clients: {}\n",
+                "clients: {unrelated: {protocol: http, baseUrl: 'http://localhost:8080'}}\n")) {
+            Files.writeString(file, yaml + clients);
+            assertEquals(expected, invoke(launcher, "validate", file.toString()));
+            assertEquals(expected, invoke(launcher, "run", file.toString()));
+        }
+        assertEquals(0, providerCalls.get());
+        assertEquals(0, scenarioCalls.get());
     }
 
     private static Output invoke(Launcher launcher, String... args) {

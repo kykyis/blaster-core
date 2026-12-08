@@ -35,6 +35,14 @@ class StandaloneCliTest {
             assertEquals(0, run.exit(), run.output());
             assertTrue(run.output().contains("Run status=COMPLETED"), run.output());
             assertTrue(server.requests().contains(new OrderServer.Request("POST", "/orders/demo-order/confirm")));
+
+            int requests = server.requests().size();
+            Files.writeString(yaml, Files.readString(yaml).replace("  orders: {", "  unrelated: {"));
+            var invalid = launch(installation, outside, "validate", yaml);
+            assertEquals(2, invalid.exit(), invalid.output());
+            assertTrue(invalid.output().contains("/clients/orders: Missing required client 'orders'"));
+            assertEquals(invalid, launch(installation, outside, "run", yaml));
+            assertEquals(requests, server.requests().size());
         }
     }
 
