@@ -1,35 +1,60 @@
 package io.blaster.core.internal.data;
 
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 
-import io.blaster.api.data.DataRow;
+import io.blaster.api.data.DataPool;
+import io.blaster.api.data.DataSchema;
+import io.blaster.api.data.PoolResult;
+import io.blaster.api.data.PoolResult.Reason;
 import io.blaster.spi.data.DataCursor;
 
 /** Serializes reads on a pool-owned cursor independently of Runner admission. */
-public final class SequentialPool implements AutoCloseable {
+public final class SequentialPool implements DataPool, AutoCloseable {
+    private final String name;
+    private final DataSchema schema;
     private final DataCursor cursor;
     private final ReentrantLock lock = new ReentrantLock();
-    private boolean exhausted;
+    private Reason terminal;
+    private boolean delivered;
     private boolean closed;
 
-    public SequentialPool(DataCursor cursor) {
+    public SequentialPool(String name, DataSchema schema, DataCursor cursor) {
+        this.name = Objects.requireNonNull(name, "name");
+        this.schema = Objects.requireNonNull(schema, "schema");
         this.cursor = Objects.requireNonNull(cursor, "cursor");
     }
 
-    public Optional<DataRow> next() throws Exception {
+    @Override
+    public DataSchema schema() {
+        return schema;
+    }
+
+    @Override
+    public PoolResult next() throws InterruptedException {
         lock.lockInterruptibly();
         try {
             if (closed) {
-                throw new IllegalStateException("Data pool is closed");
+                return new PoolResult.Unavailable(name, Reason.CLOSED);
             }
-            if (exhausted) {
-                return Optional.empty();
+            if (terminal == null) {
+                try {
+                    var value = cursor.read();
+                    if (value.isEmpty()) {
+                        terminal = delivered ? Reason.EXHAUSTED : Reason.EMPTY;
+                    } else if (schema.equals(value.get().schema())) {
+                        delivered = true;
+                        return new PoolResult.Delivered(value.get());
+                    } else {
+                        terminal = Reason.SOURCE_FAILURE;
+                    }
+                } catch (InterruptedException interrupted) {
+                    throw interrupted;
+                } catch (Exception failure) {
+                    terminal = Reason.SOURCE_FAILURE;
+                }
             }
-            var row = cursor.read();
-            exhausted = row.isEmpty();
-            return row;
+            return new PoolResult.Unavailable(name, terminal);
         } finally {
             lock.unlock();
         }

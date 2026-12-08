@@ -11,6 +11,8 @@ import java.util.stream.LongStream;
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
+import io.blaster.api.data.PoolResult;
+import io.blaster.api.data.PoolResult.Reason;
 import io.blaster.spi.data.DataCursor;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +24,8 @@ class SequentialPoolTest {
     @Test
     void issuesEachPositionOnceToConcurrentConsumersWithIndependentPoolPositions() throws Exception {
         var closes = new AtomicInteger();
-        try (var first = new SequentialPool(cursor(closes)); var second = new SequentialPool(cursor(closes));
+        try (var first = new SequentialPool("first", schema, cursor(closes));
+             var second = new SequentialPool("second", schema, cursor(closes));
              var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             var ready = new CountDownLatch(2);
             var results = new java.util.ArrayList<java.util.concurrent.Future<List<Long>>>();
@@ -31,8 +34,8 @@ class SequentialPoolTest {
                     ready.countDown();
                     assertTrue(ready.await(5, TimeUnit.SECONDS));
                     var ids = new java.util.ArrayList<Long>();
-                    for (var row = first.next(); row.isPresent(); row = first.next()) {
-                        ids.add(row.orElseThrow().getLong("id"));
+                    for (var row = first.next(); row instanceof PoolResult.Delivered; row = first.next()) {
+                        ids.add(row.orThrow().getLong("id"));
                     }
                     assertEquals(ids.stream().sorted().toList(), ids);
                     return ids;
@@ -43,10 +46,41 @@ class SequentialPoolTest {
                 combined.addAll(result.get(5, TimeUnit.SECONDS));
             }
             assertEquals(LongStream.rangeClosed(1, 200).boxed().toList(), combined.stream().sorted().toList());
-            assertEquals(1, second.next().orElseThrow().getLong("id"));
-            assertTrue(first.next().isEmpty());
+            assertEquals(1, second.next().orThrow().getLong("id"));
+            assertEquals(new PoolResult.Unavailable("first", Reason.EXHAUSTED), first.next());
         }
         assertEquals(2, closes.get());
+    }
+
+    @Test
+    void distinguishesEmptyInputEofAndSourceFailureWithoutReplayingRows() throws Exception {
+        var reads = new AtomicInteger();
+        var closes = new AtomicInteger();
+        var cursor = new DataCursor() {
+            public Optional<DataRow> read() throws java.io.IOException {
+                if (reads.incrementAndGet() == 1) {
+                    return Optional.of(DataRow.of(schema, 42));
+                }
+                throw new java.io.IOException("Private input value");
+            }
+
+            public void close() {
+                closes.incrementAndGet();
+            }
+        };
+        try (var pool = new SequentialPool("orders", schema, cursor)) {
+            assertEquals(42, pool.next().orThrow().getLong("id"));
+            assertEquals(new PoolResult.Unavailable("orders", Reason.SOURCE_FAILURE), pool.next());
+            assertEquals(new PoolResult.Unavailable("orders", Reason.SOURCE_FAILURE), pool.next());
+        }
+        assertEquals(2, reads.get());
+        assertEquals(1, closes.get());
+        try (var empty = new SequentialPool("empty", schema, new DataCursor() {
+            public Optional<DataRow> read() { return Optional.empty(); }
+            public void close() {}
+        })) {
+            assertEquals(new PoolResult.Unavailable("empty", Reason.EMPTY), empty.next());
+        }
     }
 
     private DataCursor cursor(AtomicInteger closes) {
