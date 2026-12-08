@@ -18,6 +18,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
 final class OrderServer implements AutoCloseable {
+    static final int WORKERS = 4;
     static final String DEMO_ORDER = "demo-order";
     static final String FALLBACK_ORDER = "fallback-order";
 
@@ -30,15 +31,21 @@ final class OrderServer implements AutoCloseable {
     private final HttpServer server;
     private final ExecutorService executor;
     private final Mode mode;
+    private final boolean journalEnabled;
     private final List<Request> requests = new ArrayList<>();
     private final CountDownLatch createReceived = new CountDownLatch(1);
     private final CountDownLatch releaseCreate = new CountDownLatch(1);
     private final AtomicBoolean closed = new AtomicBoolean();
 
     OrderServer(Mode mode) throws IOException {
+        this(mode, true);
+    }
+
+    OrderServer(Mode mode, boolean journalEnabled) throws IOException {
         this.mode = mode;
+        this.journalEnabled = journalEnabled;
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        executor = Executors.newFixedThreadPool(4, Thread.ofPlatform().name("order-server-", 1).factory());
+        executor = Executors.newFixedThreadPool(WORKERS, Thread.ofPlatform().name("order-server-", 1).factory());
         try {
             server.setExecutor(executor);
             server.createContext("/orders", this::handle);
@@ -71,8 +78,10 @@ final class OrderServer implements AutoCloseable {
         try (exchange) {
             var request = new Request(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());
             exchange.getRequestBody().transferTo(OutputStream.nullOutputStream());
-            synchronized (requests) {
-                requests.add(request);
+            if (journalEnabled) {
+                synchronized (requests) {
+                    requests.add(request);
+                }
             }
             if (!request.method().equals("POST")) {
                 exchange.sendResponseHeaders(405, -1);

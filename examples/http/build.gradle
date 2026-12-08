@@ -21,3 +21,11 @@ tasks.named('test', Test) {
         ["-Dorder.demo.classpath=${sourceSets.main.runtimeClasspath.asPath}"]
     } as CommandLineArgumentProvider)
 }
+
+tasks.register('profile', JavaExec) {
+    group = 'verification'
+    description = 'Record the local order scenario after a separate warmup run.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'io.blaster.example.http.OrderProfile'
+    args layout.buildDirectory.dir('reports/jfr').get().asFile.absolutePath
+}
