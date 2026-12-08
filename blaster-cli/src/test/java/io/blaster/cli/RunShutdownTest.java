@@ -34,9 +34,25 @@ class RunShutdownTest {
         var outcome = handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(RunOutcome.Status.STOPPED, outcome.status());
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
-        shutdown.shutdown(Duration.ofSeconds(1));
         shutdown.report(outcome);
+        shutdown.shutdown(Duration.ofSeconds(1));
         assertEquals(1, output.toString().lines().filter(line -> line.startsWith("Run status=")).count());
+    }
+
+    @Test
+    void waitsForTheCommandToFinishWritingItsReportBeforeEndingShutdown() throws Exception {
+        var handle = new Runner().start(new RunPlan(List.of(new ScenarioPlan("work", user ->
+                io.blaster.api.action.Action.action("work", context -> true))), new RunSettings("work", 1)));
+        shutdown.publish(handle);
+        var outcome = handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+        shutdown.shutdown(Duration.ZERO);
+        assertTrue(errors.toString().contains("waiting for the run report"));
+        shutdown.report(outcome);
+        shutdown.shutdown(Duration.ZERO);
+        assertEquals(1, output.toString().lines().filter(line -> line.startsWith("Run status=")).count());
+        assertEquals(1, errors.toString().lines().count());
     }
 
     @Test

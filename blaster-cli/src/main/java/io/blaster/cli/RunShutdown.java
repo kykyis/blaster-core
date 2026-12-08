@@ -14,6 +14,7 @@ import io.blaster.core.run.result.RunOutcome;
 
 final class RunShutdown {
     private final CompletableFuture<RunHandle> handoff = new CompletableFuture<>();
+    private final CompletableFuture<Void> reportDone = new CompletableFuture<>();
     private final AtomicBoolean reported = new AtomicBoolean();
     private final PrintStream out;
     private final PrintStream err;
@@ -49,9 +50,15 @@ final class RunShutdown {
 
     void report(RunOutcome outcome) {
         if (reported.compareAndSet(false, true)) {
-            out.print(ConsoleReport.format(outcome));
-            if (outcome.failure() != null) {
-                err.println("Run failure: " + outcome.failure().reason() + " (" + outcome.failure().phase() + ")");
+            try {
+                out.print(ConsoleReport.format(outcome));
+                if (outcome.failure() != null) {
+                    err.println("Run failure: " + outcome.failure().reason() + " (" + outcome.failure().phase() + ")");
+                }
+                out.flush();
+                err.flush();
+            } finally {
+                reportDone.complete(null);
             }
         }
     }
@@ -63,7 +70,9 @@ final class RunShutdown {
             requestStop();
             var handle = await(handoff, deadline);
             phase = "waiting for the run outcome";
-            report(await(handle.outcome().toCompletableFuture(), deadline));
+            await(handle.outcome().toCompletableFuture(), deadline);
+            phase = "waiting for the run report";
+            await(reportDone, deadline);
             phase = "waiting for resource cleanup";
             await(handle.cleanup().toCompletableFuture(), deadline);
         } catch (TimeoutException expired) {
