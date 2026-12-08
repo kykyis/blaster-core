@@ -7,6 +7,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
+import io.blaster.core.internal.scheduling.ScheduleWindow;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.RunPlan;
@@ -30,10 +31,11 @@ public final class UserDrive {
         Map<Long, VirtualUser<VuResult>> active = new LinkedHashMap<>();
         var readyToJoin = new LinkedBlockingQueue<Long>();
         long startedAt = control.windowStart();
+        var window = settings.scheduledClosed() ? new ScheduleWindow(startedAt, settings.iterations().window()) : null;
         Failure failure = null;
         for (int i = 0; i < settings.users(); i++) {
             boolean last = i + 1 == settings.users();
-            var launch = slots.launch(scenario.id(), (user, reservedAt) -> {
+            var launch = slots.launch(scenario.id(), () -> window == null || window.contains(clock.now()), (user, reservedAt) -> {
                 var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
                 control.register(user.vuId(), state);
                 var actions = new ActionExecutor(clock, state.lock(), state::currentCancellation,

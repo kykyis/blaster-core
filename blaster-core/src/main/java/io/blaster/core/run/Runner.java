@@ -73,7 +73,8 @@ public final class Runner {
             openedTimer = timer;
             var settings = plan.settings();
             var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
-                    settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings);
+                    settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings,
+                    settings.scheduledClosed() ? 32 : Integer.MAX_VALUE);
             var handle = new RunHandle(control::stop);
             control.attach(handle::publish);
             coordinators.newThread(() -> runCoordinator(runId, plan, ownership, handle, control, timer)).start();

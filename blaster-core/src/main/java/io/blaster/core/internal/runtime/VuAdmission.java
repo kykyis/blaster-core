@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 
 import io.blaster.api.context.UserContext;
 import io.blaster.core.run.result.VuResult;
@@ -50,10 +51,14 @@ public final class VuAdmission {
     }
 
     public Result launch(String scenarioId, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory) {
+        return launch(scenarioId, () -> true, factory);
+    }
+
+    Result launch(String scenarioId, BooleanSupplier eligible, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory) {
         long id;
         long reservedAt;
         synchronized (lock) {
-            if (!open) {
+            if (!open || !eligible.getAsBoolean()) {
                 return new Result(Status.ADMISSION_CLOSED);
             }
             if (active.size() == limit) {
@@ -67,7 +72,7 @@ public final class VuAdmission {
         try {
             var vu = factory.apply(new UserContext(runId, scenarioId, id), reservedAt);
             synchronized (lock) {
-                if (!open) {
+                if (!open || !eligible.getAsBoolean()) {
                     return new Result(Status.ADMISSION_CLOSED, null, null, id);
                 }
                 active.put(id, vu);
