@@ -37,13 +37,29 @@ class StandaloneCliTest {
             assertTrue(server.requests().contains(new OrderServer.Request("POST", "/orders/demo-order/confirm")));
 
             int requests = server.requests().size();
-            Files.writeString(yaml, Files.readString(yaml).replace("  orders: {", "  unrelated: {"));
+            var validYaml = Files.readString(yaml);
+            Files.writeString(yaml, validYaml.replace("  orders: {", "  unrelated: {"));
             var invalid = launch(installation, outside, "validate", yaml);
             assertEquals(2, invalid.exit(), invalid.output());
             assertTrue(invalid.output().contains("/clients/orders: Missing required client 'orders'"));
             assertEquals(invalid, launch(installation, outside, "run", yaml));
+            var anchor = validYaml.replace("maxActiveUsers: 1", "maxActiveUsers: &cap 1");
+            var scalarAlias = anchor.replace("vus: 1", "vus: *cap");
+            var collectionAlias = validYaml.replace("model: {", "model: &closed {")
+                    .replace("  orders: {protocol:", "  extra: *closed\n  orders: {protocol:");
+            assertInvalidYaml(installation, outside, yaml, anchor, "anchors");
+            assertInvalidYaml(installation, outside, yaml, scalarAlias, "aliases");
+            assertInvalidYaml(installation, outside, yaml, collectionAlias, "aliases");
             assertEquals(requests, server.requests().size());
         }
+    }
+
+    private static void assertInvalidYaml(Path installation, Path outside, Path yaml, String document,
+                                          String feature) throws Exception {
+        Files.writeString(yaml, document);
+        var invalid = launch(installation, outside, "validate", yaml);
+        assertEquals(2, invalid.exit(), invalid.output());
+        assertTrue(invalid.output().contains("YAML " + feature + " are unsupported"), invalid.output());
     }
 
     private static Path unpack(Path archive, Path directory) throws Exception {

@@ -56,6 +56,40 @@ class RunYamlTest {
         assertEquals("/scenarios/0/model/vus", semantic.pointer());
     }
 
+    @Test
+    void rejectsAnUnusedAnchorAtItsSourcePosition() throws Exception {
+        rejectYamlFeature(VALID.replace("maxActiveUsers: 4", "maxActiveUsers: &cap 4"), "&cap", "anchors");
+    }
+
+    @Test
+    void rejectsAScalarAliasAtTheUseSite() throws Exception {
+        var yaml = VALID.replace("maxActiveUsers: 4", "maxActiveUsers: &cap 4").replace("vus: 2", "vus: *cap");
+        rejectYamlFeature(yaml, "*cap", "aliases");
+    }
+
+    @Test
+    void rejectsACollectionAliasAtTheUseSite() throws Exception {
+        var yaml = VALID.replace("model: {", "model: &closed {") + "clients: *closed\n";
+        rejectYamlFeature(yaml, "*closed", "aliases");
+    }
+
+    @Test
+    void acceptsAnchorAndAliasCharactersInCommentsAndQuotedValues() throws Exception {
+        var yaml = VALID.replace("name: orders", "name: 'orders & *' # &anchor *alias");
+        assertEquals("orders & *", RunYaml.read(write(yaml)).name());
+    }
+
+    private void rejectYamlFeature(String yaml, String token, String feature) throws Exception {
+        var file = write(yaml);
+        var failure = assertThrows(ConfigException.class, () -> RunYaml.read(file));
+        assertEquals(ConfigException.Kind.STRUCTURE, failure.kind());
+        assertEquals(file, failure.source());
+        assertTrue(failure.getMessage().contains("YAML " + feature + " are unsupported"));
+        int offset = yaml.indexOf(token);
+        assertEquals(yaml.substring(0, offset).chars().filter(c -> c == '\n').count() + 1, failure.line());
+        assertEquals(offset - yaml.lastIndexOf('\n', offset), failure.column());
+    }
+
     private void reject(String yaml, String path) throws Exception {
         var file = write(yaml);
         var failure = assertThrows(ConfigException.class, () -> RunYaml.read(file));

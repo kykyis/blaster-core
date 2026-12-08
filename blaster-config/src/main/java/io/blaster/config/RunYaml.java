@@ -16,8 +16,11 @@ import io.blaster.config.ClosedConfig.Position;
 import io.blaster.config.ConfigException.Kind;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.error.Mark;
 import org.yaml.snakeyaml.error.MarkedYAMLException;
 import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.events.AliasEvent;
+import org.yaml.snakeyaml.events.NodeEvent;
 import org.yaml.snakeyaml.nodes.MappingNode;
 import org.yaml.snakeyaml.nodes.Node;
 import org.yaml.snakeyaml.nodes.ScalarNode;
@@ -76,7 +79,9 @@ public final class RunYaml {
                 throw error(Kind.STRUCTURE, "", "Document exceeds 1048576 bytes");
             }
             var content = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-            var documents = new Yaml(settings).composeAll(new StringReader(content)).iterator();
+            var yaml = new Yaml(settings);
+            rejectAnchorsAndAliases(yaml, content);
+            var documents = yaml.composeAll(new StringReader(content)).iterator();
             if (!documents.hasNext()) {
                 throw error(Kind.STRUCTURE, "", "Expected one YAML document");
             }
@@ -87,14 +92,33 @@ public final class RunYaml {
             mark("", root);
             return root;
         } catch (MarkedYAMLException failure) {
-            var mark = failure.getProblemMark();
-            throw new ConfigException(Kind.STRUCTURE, source, "", mark == null ? 1 : mark.getLine() + 1,
-                    mark == null ? 1 : mark.getColumn() + 1, "Invalid YAML");
+            throw syntaxError(failure.getProblemMark(), "Invalid YAML");
         } catch (YAMLException failure) {
             throw error(Kind.STRUCTURE, "", "Invalid YAML structure");
         } catch (IOException failure) {
             throw error(Kind.STRUCTURE, "", "Cannot read YAML as UTF-8 (" + failure.getClass().getSimpleName() + ")");
         }
+    }
+
+    private void rejectAnchorsAndAliases(Yaml yaml, String content) {
+        // Composition resolves aliases to their targets. Check the original syntax while its marks are available.
+        Mark firstAnchor = null;
+        for (var event : yaml.parse(new StringReader(content))) {
+            if (event instanceof AliasEvent) {
+                throw syntaxError(event.getStartMark(), "YAML aliases are unsupported");
+            }
+            if (firstAnchor == null && event instanceof NodeEvent node && node.getAnchor() != null) {
+                firstAnchor = node.getStartMark();
+            }
+        }
+        if (firstAnchor != null) {
+            throw syntaxError(firstAnchor, "YAML anchors are unsupported");
+        }
+    }
+
+    private ConfigException syntaxError(Mark mark, String message) {
+        return new ConfigException(Kind.STRUCTURE, source, "", mark == null ? 1 : mark.getLine() + 1,
+                mark == null ? 1 : mark.getColumn() + 1, message);
     }
 
     private static Map<?, ?> loadSchema() {
