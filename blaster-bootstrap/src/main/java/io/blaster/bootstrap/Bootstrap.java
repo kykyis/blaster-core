@@ -9,6 +9,7 @@ import java.util.function.Consumer;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.run.RunHandle;
 import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.TestPool;
 import io.blaster.core.run.Runner;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
@@ -40,6 +41,10 @@ public final class Bootstrap {
 
     public RunHandle start(RunPlan plan, List<? extends ClientSpec<?, ?>> clients) throws Exception {
         return preflight(plan, clients).start();
+    }
+
+    public RunHandle start(RunPlan plan, List<? extends ClientSpec<?, ?>> clients, DataPlan data) throws Exception {
+        return preflight(plan, clients, data).start();
     }
 
     /** Resolves providers and validates settings without opening resources. */
@@ -82,11 +87,13 @@ public final class Bootstrap {
         }
 
         public RunHandle start(Consumer<RunHandle> onHandoff) throws Exception {
-            return openRun(plan, selections, Objects.requireNonNull(onHandoff, "onHandoff"));
+            return openRun(plan, selections, pools.stream().map(DataPreflight.Selection::binding).toList(),
+                    Objects.requireNonNull(onHandoff, "onHandoff"));
         }
     }
 
-    private RunHandle openRun(RunPlan plan, List<Selection> selections, Consumer<RunHandle> onHandoff) throws Exception {
+    private RunHandle openRun(RunPlan plan, List<Selection> selections, List<TestPool> pools,
+                              Consumer<RunHandle> onHandoff) throws Exception {
         var resources = new ResourceScope();
         var bindings = new LinkedHashMap<String, Object>();
         try {
@@ -111,7 +118,7 @@ public final class Bootstrap {
             }
             throw failure;
         }
-        return runner.start(plan, resources, bindings, onHandoff);
+        return runner.start(plan, resources, bindings, pools, onHandoff);
     }
 
     private Map<String, Selection> validate(List<? extends ClientSpec<?, ?>> clients) {

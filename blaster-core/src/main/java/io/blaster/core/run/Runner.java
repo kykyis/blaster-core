@@ -1,6 +1,7 @@
 package io.blaster.core.run;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -9,6 +10,10 @@ import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
 import java.util.function.Consumer;
 
+import io.blaster.api.data.DataPool;
+import io.blaster.api.data.NamedDataPools;
+import io.blaster.core.internal.data.SequentialPool;
+import io.blaster.core.run.plan.TestPool;
 import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
@@ -71,10 +76,16 @@ public final class Runner {
     /** Publishes the handle before the coordinator can start preparing the run. */
     public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients,
                            Consumer<RunHandle> onHandoff) {
+        return start(plan, externalResources, clients, List.of(), onHandoff);
+    }
+
+    public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients,
+                           List<TestPool> pools, Consumer<RunHandle> onHandoff) {
         Objects.requireNonNull(onHandoff, "onHandoff");
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
         var bindings = new NamedClients(clients);
+        var testPools = List.copyOf(pools);
         var ownership = externalResources.transferToRun();
         DeadlineTimer openedTimer = null;
         RunHandle published = null;
@@ -102,7 +113,7 @@ public final class Runner {
             published = handle;
             control.attach(handle::publish);
             onHandoff.accept(handle);
-            coordinators.newThread(() -> runCoordinator(runId, plan, ownership, handle, control, timer)).start();
+            coordinators.newThread(() -> runCoordinator(runId, plan, ownership, handle, control, timer, testPools)).start();
             return handle;
         } catch (RuntimeException | Error failure) {
             var cleanup = new CleanupFailures();
@@ -132,10 +143,10 @@ public final class Runner {
     }
 
     private void runCoordinator(UUID runId, RunPlan plan, ResourceScope.Ownership ownership, RunHandle handle,
-                                RunControl control, DeadlineTimer timer) {
+                                RunControl control, DeadlineTimer timer, List<TestPool> testPools) {
         List<Failure> failures;
         try {
-            failures = coordinate(runId, plan, ownership, control, timer);
+            failures = coordinate(runId, plan, ownership, control, timer, testPools);
         } catch (Throwable failure) {
             try {
                 timer.close();
@@ -158,9 +169,9 @@ public final class Runner {
     }
 
     private List<Failure> coordinate(UUID runId, RunPlan plan, ResourceScope.Ownership ownership,
-                                     RunControl control, DeadlineTimer timer) {
-        var resources = new ResourceScope();
-        var scope = new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()), plan.lifecycle(), resources);
+                                     RunControl control, DeadlineTimer timer, List<TestPool> testPools) {
+        var poolResources = new ResourceScope();
+        LifecycleScope<ScopeContext, ScopeResult> scope = null;
         var scopes = new ArrayList<ScenarioScope>();
         var cleanup = new CleanupFailures();
         Failure failure = null;
@@ -169,7 +180,14 @@ public final class Runner {
         try {
             try {
                 if (control.beginPreparation()) {
-                    scope.prepare();
+                    var pools = preparePools(testPools, poolResources, control);
+                    if (testPools.isEmpty() || !control.stopped()) {
+                        control.installPools(pools);
+                        var resources = new ResourceScope(pools);
+                        scope = new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()),
+                                plan.lifecycle(), resources);
+                        scope.prepare();
+                    }
                 }
                 for (var scenario : plan.preparedScenarios()) {
                     if (!control.beginPreparation()) {
@@ -177,7 +195,7 @@ public final class Runner {
                     }
                     preparingScenario = scenario.id();
                     control.prepareScenario(preparingScenario);
-                    var scenarioScope = new ScenarioScope(runId, scenario, control.clients());
+                    var scenarioScope = new ScenarioScope(runId, scenario, control.clients(), control.pools());
                     scopes.add(scenarioScope);
                     scenarioScope.prepare();
                     preparingScenario = null;
@@ -213,11 +231,33 @@ public final class Runner {
                     control.finishScenario(id, scenarioResult.failure() == null && failures.size() > before
                             ? new ScopeResult(failures.get(before)) : scenarioResult);
                 }
-                scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
+                if (scope != null) {
+                    scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
+                }
+                ResourceScopeAccess.close(poolResources, cleanup, onFatal);
                 ResourceScopeAccess.close(ownership, cleanup, onFatal);
             }
         }
         return control.finish(cleanup.all());
     }
 
+    private static NamedDataPools preparePools(List<TestPool> pools, ResourceScope resources, RunControl control)
+            throws Exception {
+        if (pools.isEmpty()) {
+            return NamedDataPools.empty();
+        }
+        var bindings = new LinkedHashMap<String, DataPool>();
+        for (var pool : pools) {
+            if (control.stopped()) {
+                break;
+            }
+            if (bindings.containsKey(pool.name())) {
+                throw new IllegalArgumentException("Duplicate resolved pool: " + pool.name());
+            }
+            var cursor = pool.cursor().open();
+            var instance = resources.register(new SequentialPool(pool.name(), pool.schema(), cursor));
+            bindings.put(pool.name(), instance);
+        }
+        return new NamedDataPools(bindings);
+    }
 }

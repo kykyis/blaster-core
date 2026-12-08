@@ -8,6 +8,9 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import io.blaster.api.data.DataPool;
+import io.blaster.api.data.NamedDataPools;
+
 public final class UserContext {
     private final UUID runId;
     private final String scenarioId;
@@ -16,6 +19,7 @@ public final class UserContext {
     private final Consumer<AutoCloseable> resources;
     private final Supplier<Optional<Duration>> remainingBudget;
     private final NamedClients clients;
+    private final NamedDataPools pools;
 
     public UserContext(UUID runId, String scenarioId, long vuId) {
         this(runId, scenarioId, vuId, resource -> {
@@ -39,6 +43,12 @@ public final class UserContext {
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
                        Supplier<Optional<Duration>> remainingBudget, NamedClients clients) {
+        this(runId, scenarioId, vuId, resources, remainingBudget, clients, NamedDataPools.empty());
+    }
+
+    public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
+                       Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools) {
+        this.pools = Objects.requireNonNull(pools, "pools");
         this.clients = Objects.requireNonNull(clients, "clients");
         this.remainingBudget = Objects.requireNonNull(remainingBudget, "remainingBudget");
         this.runId = Objects.requireNonNull(runId, "runId");
@@ -69,6 +79,10 @@ public final class UserContext {
 
     public <T> T client(String name, Class<T> type) {
         return clients.require(name, type);
+    }
+
+    public DataPool pool(String name) {
+        return pools.require(name);
     }
 
     public <T extends AutoCloseable> T registerResource(T resource) {

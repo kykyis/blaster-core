@@ -8,12 +8,23 @@ import java.util.Set;
 
 import io.blaster.api.data.DataSchema;
 import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.TestPool;
+import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.DataProviderCatalog;
 
 final class DataPreflight {
-    record Source<S>(DataProvider<S> provider, S settings, DataSchema schema) {}
-    record Selection(PoolSpec pool, Source<?> source) {}
+    record Source<S>(DataProvider<S> provider, S settings, DataSchema schema) {
+        DataCursor open() throws Exception {
+            return provider.open(settings, schema);
+        }
+    }
+
+    record Selection(PoolSpec pool, Source<?> source) {
+        TestPool binding() {
+            return new TestPool(pool.name(), source.schema(), source::open);
+        }
+    }
 
     private DataPreflight() {}
 

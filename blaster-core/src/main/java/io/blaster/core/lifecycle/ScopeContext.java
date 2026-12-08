@@ -4,6 +4,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 import io.blaster.api.context.NamedClients;
+import io.blaster.api.data.DataPool;
 
 public record ScopeContext(UUID runId, String scenarioId, ResourceScope resources, NamedClients clients) {
     public ScopeContext(UUID runId, String scenarioId, ResourceScope resources) {
@@ -17,6 +18,10 @@ public record ScopeContext(UUID runId, String scenarioId, ResourceScope resource
 
     public <T> T client(String name, Class<T> type) {
         return clients.require(name, type);
+    }
+
+    public DataPool pool(String name) {
+        return resources.dataPools().require(name);
     }
 
     public <T extends AutoCloseable> T registerResource(T resource) {

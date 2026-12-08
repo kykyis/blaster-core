@@ -68,7 +68,7 @@ public final class VuWork {
         this.scenario = scenario;
         var resources = new ResourceScope();
         this.user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
-                control::remainingBudget, run.clients());
+                control::remainingBudget, run.clients(), run.pools());
         this.scope = new LifecycleScope<>(user, hooks, resources);
     }
 

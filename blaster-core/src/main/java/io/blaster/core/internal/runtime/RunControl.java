@@ -15,6 +15,7 @@ import java.util.function.UnaryOperator;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
+import io.blaster.api.data.NamedDataPools;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
@@ -48,6 +49,7 @@ public final class RunControl {
     private final long interruptWaitNanos;
     private final HistorySettings history;
     private final NamedClients clients;
+    private NamedDataPools pools = NamedDataPools.empty();
     private final HttpMeasurements httpMeasurements = new HttpMeasurements(this, this::acceptingHttpEvents);
     private final int vuSampleLimit;
     private final ResultCounter userExits = new ResultCounter();
@@ -295,6 +297,14 @@ public final class RunControl {
 
     public NamedClients clients() {
         return clients;
+    }
+
+    public synchronized void installPools(NamedDataPools pools) {
+        this.pools = pools;
+    }
+
+    public synchronized NamedDataPools pools() {
+        return pools;
     }
 
     public ActionObserver actionObserver() {
