@@ -1,9 +1,24 @@
 plugins {
+    id 'application'
     id 'java-library'
+
 }
 
 dependencies {
     api project(':blaster-config')
     implementation project(':examples:http')
     runtimeOnly project(':blaster-http-netty')
+}
+
+application {
+    applicationName = 'blaster'
+    mainClass = 'io.blaster.cli.OrderApplication'
+}
+
+def archive = tasks.named('distZip', Zip).flatMap { it.archiveFile }
+tasks.named('test', Test) {
+    inputs.file(archive)
+    jvmArgumentProviders.add({
+        ["-Dblaster.cli.archive=${archive.get().asFile.absolutePath}"]
+    } as CommandLineArgumentProvider)
 }

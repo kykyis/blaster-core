@@ -150,6 +150,38 @@ server holds the first response until the one-second exchange deadline expires. 
 request paths. The launcher exits with 0 for an expected result, 1 for an unexpected result or startup failure,
 and 2 for invalid arguments.
 
+## Run a closed schedule from YAML
+
+Build the standalone launcher with `./gradlew :blaster-cli:installDist`. Use the installed launcher from
+any working directory with JDK 25. For the archive, run `./gradlew :blaster-cli:distZip` and unpack it first.
+
+```sh
+blaster-cli/build/install/blaster/bin/blaster validate orders.yaml
+blaster-cli/build/install/blaster/bin/blaster run orders.yaml
+```
+
+On Windows use `bin\blaster.bat`. The built-in application registers `create-and-confirm` and looks up
+the client named `orders`. Point the URL at an order test service that implements the create and confirm endpoints.
+
+```yaml
+schemaVersion: 1
+maxActiveUsers: 4
+scenarios:
+  - name: orders
+    scenario: create-and-confirm
+    model: {type: closed, vus: 2, duration: 30s}
+clients:
+  orders: {protocol: http, baseUrl: 'http://127.0.0.1:8080/'}
+```
+
+The closed target counts concurrent virtual users. The window stops admitting new iterations and lets
+admitted iterations finish. Press Ctrl+C to request a graceful stop and print the available result.
+
+For an IDE run, launch `io.blaster.cli.OrderApplication` with `run /path/to/orders.yaml` on the
+`blaster-cli` runtime classpath. For a Java debug run, build a `ScheduledRun` with one user and a short
+window, or pass `new RunSettings("orders", 1)` to `RunPlan` for exactly one iteration. Applications
+with their own Java scenario registry can pass it to the same `Launcher`.
+
 ## Profile the local order scenario
 
 ```sh

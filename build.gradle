@@ -17,6 +17,11 @@ def coreAcceptanceSuites = [
         'io.blaster.http.netty.internal.client.KeepAliveTest',
         'io.blaster.http.netty.internal.client.TlsTest',
     ],
+    ':blaster-cli': [
+        'io.blaster.cli.LauncherTest',
+        'io.blaster.cli.RunShutdownTest',
+        'io.blaster.example.http.StandaloneCliTest',
+    ],
     ':examples:http': [
         'io.blaster.example.http.ControlledOrderTimeoutTest',
         'io.blaster.example.http.OrderDemoTest',
