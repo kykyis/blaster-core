@@ -14,12 +14,14 @@ dependencies {
 application {
     applicationName = 'blaster'
     mainClass = 'io.blaster.cli.OrderApplication'
+    applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
 }
 
 def acceptanceReports = layout.buildDirectory.dir('reports/cli-acceptance')
 def archive = tasks.named('distZip', Zip).flatMap { it.archiveFile }
 tasks.named('test', Test) {
     inputs.file(archive)
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
     outputs.dir(acceptanceReports)
     jvmArgumentProviders.add({
         ["-Dblaster.cli.archive=${archive.get().asFile.absolutePath}",

@@ -16,6 +16,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -25,6 +26,7 @@ final class StateDirectory {
     private static final Set<String> POSIX_LOCAL = Set.of("apfs", "hfs", "hfsplus", "ext2", "ext3", "ext4",
             "xfs", "btrfs", "zfs", "tmpfs", "ramfs", "overlay", "ufs");
     private static final Set<String> WINDOWS_LOCAL = Set.of("ntfs", "refs");
+    private static final boolean MACOS = System.getProperty("os.name").startsWith("Mac");
     private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
 
     private StateDirectory() {}
@@ -70,8 +72,8 @@ final class StateDirectory {
                     }
                 }
             }
-            if (!Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS).isDirectory()
-                    || !Files.getFileStore(path).equals(store)) {
+            var initial = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
+            if (!initial.isDirectory() || !Files.getFileStore(path).equals(store)) {
                 throw new IOException("State path must be a directory on the same local filesystem as its parent");
             }
             var view = WINDOWS ? Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS)
@@ -84,6 +86,15 @@ final class StateDirectory {
                     : ((PosixFileAttributeView) view).readAttributes().permissions().equals(permissions);
             if (!privateAccess) {
                 throw new IOException("State directory must be private to the current user");
+            }
+            if (MACOS) {
+                if (!MacStateAcl.ownerOnly(path)) {
+                    throw new IOException("State directory ACL must grant access only to the current user");
+                }
+                var checked = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
+                if (!checked.isDirectory() || !Objects.equals(initial.fileKey(), checked.fileKey())) {
+                    throw new IOException("State directory changed during ACL verification");
+                }
             }
             return path;
         } catch (UnsupportedOperationException | SecurityException unsupported) {

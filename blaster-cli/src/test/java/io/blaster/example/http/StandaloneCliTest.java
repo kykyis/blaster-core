@@ -197,6 +197,63 @@ class StandaloneCliTest {
         }
     }
 
+    @Test
+    @org.junit.jupiter.api.condition.EnabledOnOs(org.junit.jupiter.api.condition.OS.MAC)
+    void rejectsOtherUsersInExistingAndInheritedStateAcls(@TempDir Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        var yaml = Files.writeString(temp.resolve("run.yaml"), """
+                schemaVersion: 1
+                maxActiveUsers: 1
+                scenarios:
+                  - {name: orders, scenario: create-and-confirm, model: {type: open, usersPerSecond: 1, duration: 1ms}}
+                clients:
+                  orders: {protocol: http, baseUrl: 'http://127.0.0.1:8080/'}
+                """);
+        var mode = java.nio.file.attribute.PosixFilePermissions.fromString("rwx------");
+        var attributes = java.nio.file.attribute.PosixFilePermissions.asFileAttribute(mode);
+        var existing = Files.createDirectory(temp.resolve("existing state"), attributes);
+        applyAcl(existing, "group:everyone allow list,search");
+        assertEquals(mode, Files.getPosixFilePermissions(existing));
+        assertStateAclRejected(installation, temp, yaml, existing, "existing-state-acl");
+
+        var inherited = Files.createDirectory(temp.resolve("inheritable"), attributes);
+        applyAcl(inherited, "group:everyone allow list,search,directory_inherit");
+        var newState = inherited.resolve("new state");
+        assertStateAclRejected(installation, temp, yaml, newState, "inherited-state-acl");
+        assertEquals(mode, Files.getPosixFilePermissions(newState));
+        try (var stop = start(installation, temp, "stop-unsafe-state-acl", "stop",
+                UUID.randomUUID().toString(), "--state-dir", existing.toString())) {
+            var result = stop.result();
+            assertEquals(3, result.exit(), result.output());
+            assertTrue(result.output().contains("ACL"), result.output());
+        }
+
+        var ownerOnly = Files.createDirectory(temp.resolve("owner state"), attributes);
+        applyAcl(ownerOnly, "user:" + System.getProperty("user.name") + " allow list,search");
+        try (var run = start(installation, temp, "owner-state-acl", "run", yaml.toString(), "--state-dir", ownerOnly.toString())) {
+            var result = run.result();
+            assertEquals(0, result.exit(), result.output());
+            assertTrue(RUN_ID.matcher(result.output()).find(), result.output());
+        }
+    }
+
+    private static void applyAcl(Path directory, String entry) throws Exception {
+        var result = launchProcess(List.of("/bin/chmod", "+a", entry, directory.toString()), directory.getParent());
+        assertEquals(0, result.exit(), result.output());
+    }
+
+    private static void assertStateAclRejected(Path installation, Path cwd, Path yaml, Path state, String log) throws Exception {
+        try (var run = start(installation, cwd, log, "run", yaml.toString(), "--state-dir", state.toString())) {
+            var result = run.result();
+            assertEquals(3, result.exit(), result.output());
+            assertTrue(result.output().contains("ACL"), result.output());
+            assertFalse(RUN_ID.matcher(result.output()).find(), result.output());
+            try (var entries = Files.list(state)) {
+                assertTrue(entries.findAny().isEmpty());
+            }
+        }
+    }
+
     private static Path stoppableConfig(Path directory, OrderServer server) throws IOException {
         return Files.writeString(directory.resolve("long.yaml"), """
                 schemaVersion: 1

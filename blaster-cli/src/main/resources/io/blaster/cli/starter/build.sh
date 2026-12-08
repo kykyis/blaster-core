@@ -10,5 +10,5 @@ if [ -n "${JAVA_HOME:-}" ]; then
 fi
 "$javac_tool" --release 25 -cp 'lib/*' -d build/classes src/StarterApplication.java src/StarterScenario.java
 if [ "$#" -gt 0 ]; then
-    exec "$java_tool" -cp 'build/classes:lib/*' StarterApplication "$@"
+    exec "$java_tool" --enable-native-access=ALL-UNNAMED -cp 'build/classes:lib/*' StarterApplication "$@"
 fi
