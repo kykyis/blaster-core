@@ -143,7 +143,7 @@ public final class RunControl {
             return new RevisionDecision(Status.UNSUPPORTED_PROFILE, 0);
         }
         long now = NanoClock.elapsed(windowStart, clock.now());
-        if (now >= scenario.schedule.duration().toNanos()) {
+        if (scenarioFailures.get(command.scenarioId()) != null || now >= scenario.schedule.duration().toNanos()) {
             return new RevisionDecision(Status.NOT_RUNNING, 0);
         }
         var decision = scenario.closed.accept(command, maxUsers, now);
@@ -154,6 +154,9 @@ public final class RunControl {
     }
 
     synchronized int closedTarget(String id, long at) {
+        if (scenarioFailures.get(id) != null) {
+            return 0;
+        }
         var row = scenarioMetrics.get(id);
         if (!stopped) {
             row.closed.advance(NanoClock.elapsed(windowStart, clock.now()));
@@ -162,11 +165,11 @@ public final class RunControl {
     }
 
     synchronized int closedAdmissionTarget(String id, long at) {
-        return scenarioMetrics.get(id).closed.forAdmission(at);
+        return scenarioFailures.get(id) == null ? scenarioMetrics.get(id).closed.forAdmission(at) : 0;
     }
 
     synchronized long nextClosedChange(String id, long at) {
-        return scenarioMetrics.get(id).closed.nextChange(at);
+        return scenarioFailures.get(id) == null ? scenarioMetrics.get(id).closed.nextChange(at) : Long.MAX_VALUE;
     }
 
     synchronized void scheduledStarted(String id, long dueAt, long now) {
@@ -463,6 +466,10 @@ public final class RunControl {
     public synchronized void failScenario(String scenario, Failure failure) {
         if (scenario != null && scenarioFailures.get(scenario) == null) {
             scenarioFailures.put(scenario, failure);
+            var row = scenarioMetrics.get(scenario);
+            if (row != null && row.closed != null) {
+                retireTo(scenario, 0);
+            }
         }
     }
 
