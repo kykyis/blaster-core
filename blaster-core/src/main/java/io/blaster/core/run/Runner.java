@@ -98,7 +98,7 @@ public final class Runner {
             } else {
                 control.configureSchedules(plan.schedules());
             }
-            var handle = new RunHandle(runId, control::stop);
+            var handle = new RunHandle(runId, control::stop, control::reviseClosed);
             published = handle;
             control.attach(handle::publish);
             onHandoff.accept(handle);

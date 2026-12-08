@@ -13,6 +13,7 @@ import io.blaster.core.run.result.SchedulingSnapshot;
 final class ScenarioMeasurements {
     final ScenarioSchedule schedule;
     final OpenMeasurements arrivals;
+    final ClosedTarget closed;
     final ResultCounter iterations = new ResultCounter();
     final HttpMeasurements http;
     long started;
@@ -24,6 +25,7 @@ final class ScenarioMeasurements {
 
     ScenarioMeasurements(ScenarioSchedule schedule, Object lock, BooleanSupplier measuring, OpenMeasurements sharedArrivals) {
         this.schedule = schedule;
+        closed = schedule.closed() == null ? null : new ClosedTarget(schedule);
         arrivals = sharedArrivals != null || schedule.open() == null
                 ? sharedArrivals : new OpenMeasurements(schedule.arrivals());
         http = new HttpMeasurements(lock, measuring);
@@ -40,12 +42,11 @@ final class ScenarioMeasurements {
         long horizon = duration.toNanos();
         var rows = arrivals == null ? Optional.<SchedulingSnapshot>empty()
                 : Optional.of(arrivals.snapshot(admission, stopped));
-        int target = schedule.closed() == null || stopped
-                ? 0 : schedule.targetAt(admission);
+        int target = closed == null || stopped ? 0 : closed.at(admission);
         long end = Math.min(boundary, Math.max(Math.min(admission, horizon), lastWorkEnd));
-        int peak = schedule.closed() == null ? 0 : schedule.peakTarget();
+        int peak = closed == null ? 0 : closed.peak();
         return new ScenarioMetrics(duration, started, peakOccupied, peak, target, occupied, retired,
                 iterationsStarted, iterations.snapshot(), http.freeze(admission < 0
-                        ? Optional.empty() : Optional.of(Duration.ofNanos(end))), rows);
+                        ? Optional.empty() : Optional.of(Duration.ofNanos(end))), rows, closed == null ? Optional.empty() : closed.applied());
     }
 }

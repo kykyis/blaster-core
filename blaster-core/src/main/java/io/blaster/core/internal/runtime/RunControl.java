@@ -20,11 +20,14 @@ import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.plan.ArrivalWait;
+import io.blaster.core.run.plan.ClosedRevision;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.result.HttpMetricsSnapshot;
 import io.blaster.core.run.result.IterationResult;
+import io.blaster.core.run.result.RevisionDecision;
+import io.blaster.core.run.result.RevisionDecision.Status;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.result.SchedulingSnapshot;
 import io.blaster.core.run.result.ScenarioMetrics;
@@ -38,6 +41,7 @@ import io.blaster.core.internal.time.NanoClock;
 public final class RunControl {
     private final UUID runId;
     private final VuAdmission slots;
+    private final int maxUsers;
     private final NanoClock clock;
     private final DeadlineTimer timer;
     private final long graceNanos;
@@ -107,6 +111,7 @@ public final class RunControl {
         }
         this.vuSampleLimit = vuSampleLimit;
         this.runId = runId;
+        this.maxUsers = maxUsers;
         this.history = history;
         this.clients = clients;
         slots = new VuAdmission(this, runId, maxUsers, clock);
@@ -124,6 +129,44 @@ public final class RunControl {
         for (var entry : schedules) {
             scenarioMetrics.put(entry.scenarioId(), new ScenarioMeasurements(entry, this, this::acceptingHttpEvents, open));
         }
+    }
+
+    public synchronized RevisionDecision reviseClosed(ClosedRevision command) {
+        if (stopped || finished || window != RunOutcome.Window.PARTIAL) {
+            return new RevisionDecision(Status.NOT_RUNNING, 0);
+        }
+        var scenario = scenarioMetrics.get(command.scenarioId());
+        if (scenario == null) {
+            return new RevisionDecision(Status.UNKNOWN_SCENARIO, 0);
+        }
+        if (scenario.closed == null) {
+            return new RevisionDecision(Status.UNSUPPORTED_PROFILE, 0);
+        }
+        long now = NanoClock.elapsed(windowStart, clock.now());
+        if (now >= scenario.schedule.duration().toNanos()) {
+            return new RevisionDecision(Status.NOT_RUNNING, 0);
+        }
+        var decision = scenario.closed.accept(command, maxUsers, now);
+        if (decision.status() == Status.ACCEPTED) {
+            wakeDriver.run();
+        }
+        return decision;
+    }
+
+    synchronized int closedTarget(String id, long at) {
+        var row = scenarioMetrics.get(id);
+        if (!stopped) {
+            row.closed.advance(NanoClock.elapsed(windowStart, clock.now()));
+        }
+        return row.closed.at(at);
+    }
+
+    synchronized int closedAdmissionTarget(String id, long at) {
+        return scenarioMetrics.get(id).closed.forAdmission(at);
+    }
+
+    synchronized long nextClosedChange(String id, long at) {
+        return scenarioMetrics.get(id).closed.nextChange(at);
     }
 
     synchronized void scheduledStarted(String id, long dueAt, long now) {

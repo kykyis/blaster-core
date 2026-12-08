@@ -83,18 +83,19 @@ public final class UserDrive {
 
     private void runClosed(ClosedProfile profile) {
         long end = profile.duration().toNanos();
+        var scenario = plan.settings().scenarioId();
         timer.schedule(origin + end, control::completeUserAdmission);
         while (!control.stopped() && failure == null) {
             long now = elapsed();
             if (now >= end) {
                 return;
             }
-            int target = profile.targetAt(now);
+            int target = control.closedTarget(scenario, now);
             int retained = control.retireTo(target);
             boolean resample = false;
             while (retained < target && active.size() < plan.settings().maxActiveUsers()) {
                 int occupied = retained;
-                var status = launch(() -> elapsed() < end && occupied < profile.targetAt(elapsed()), false);
+                var status = launch(() -> elapsed() < end && occupied < control.closedAdmissionTarget(scenario, elapsed()), false);
                 if (status != VuAdmission.Status.STARTED) {
                     if (status == VuAdmission.Status.ADMISSION_CLOSED) {
                         resample = true;
@@ -107,7 +108,7 @@ public final class UserDrive {
             if (resample) {
                 continue;
             }
-            var completed = awaitAt(profile.nextChangeAfter(now));
+            var completed = awaitAt(control.nextClosedChange(scenario, now));
             if (completed != null && completed.status() == VuResult.Status.CANCELLED) {
                 return;
             }

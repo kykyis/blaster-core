@@ -1,11 +1,15 @@
 package io.blaster.core.run;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
 
 import io.blaster.api.failure.Failure;
+import io.blaster.core.run.plan.ClosedRevision;
+import io.blaster.core.run.result.RevisionDecision;
 import io.blaster.core.run.result.RunOutcome;
 
 public final class RunHandle {
@@ -16,10 +20,20 @@ public final class RunHandle {
 
     private final UUID runId;
     private final Runnable requestStop;
+    private final Function<ClosedRevision, RevisionDecision> revisions;
 
     RunHandle(UUID runId, Runnable requestStop) {
+        this(runId, requestStop, command -> new RevisionDecision(RevisionDecision.Status.NOT_RUNNING, 0));
+    }
+
+    RunHandle(UUID runId, Runnable requestStop, Function<ClosedRevision, RevisionDecision> revisions) {
         this.runId = runId;
         this.requestStop = requestStop;
+        this.revisions = revisions;
+    }
+
+    public RevisionDecision reviseClosed(ClosedRevision command) {
+        return revisions.apply(Objects.requireNonNull(command, "command"));
     }
 
     public UUID runId() {

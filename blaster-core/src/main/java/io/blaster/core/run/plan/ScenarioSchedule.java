@@ -74,6 +74,10 @@ public final class ScenarioSchedule {
         return open;
     }
 
+    public boolean independentClosed() {
+        return closed != null && weights == null;
+    }
+
     public int targetAt(long elapsed) {
         int target = closed.targetAt(elapsed);
         return weights == null ? target : Math.toIntExact(weights.count(member, target));

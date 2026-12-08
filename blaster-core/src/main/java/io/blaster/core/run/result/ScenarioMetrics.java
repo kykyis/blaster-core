@@ -7,4 +7,4 @@ import java.util.Optional;
 public record ScenarioMetrics(Duration profileDuration, long startedUsers, int peakOccupied,
                               int peakTarget, int targetUsers, int occupiedUsers, int retiredUsers,
                               long iterationsStarted, ResultCounts iterations,
-                              HttpMetricsSnapshot http, Optional<SchedulingSnapshot> arrivals) {}
+                              HttpMetricsSnapshot http, Optional<SchedulingSnapshot> arrivals, Optional<AppliedRevision> revision) {}

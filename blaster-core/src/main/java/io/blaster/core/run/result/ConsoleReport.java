@@ -40,6 +40,9 @@ public final class ConsoleReport {
         if (scenario.arrivals().isEmpty()) {
             report.append(String.format(Locale.ROOT, "  CLOSED peak_target=%d target=%d%n",
                     scenario.peakTarget(), scenario.targetUsers()));
+            scenario.revision().ifPresent(revision -> report.append(String.format(Locale.ROOT,
+                    "  revision=%d requested_ns=%d applied_ns=%d target=%d%n", revision.revision(),
+                    revision.requestedOffset().toNanos(), revision.appliedOffset().toNanos(), revision.targetUsers())));
         } else {
             var detail = new StringBuilder();
             appendScheduling(detail, scenario.arrivals().orElseThrow());
