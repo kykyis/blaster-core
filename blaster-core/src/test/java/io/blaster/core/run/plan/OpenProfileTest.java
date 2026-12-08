@@ -9,6 +9,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class OpenProfileTest {
     @Test
+    void carriesFractionalAreaThroughRepeatsAndTruncatesTheLastCycle() {
+        var block = new OpenProfile(new BigDecimal("0.4"), Duration.ofSeconds(1));
+        assertEquals(0, block.total());
+        assertEquals(2, block.repeat(4).total());
+        assertEquals(1_250_000_000L, block.repeat(4).offsetOf(0));
+        assertEquals(1, block.repeat(Duration.ofMillis(3750)).total());
+        assertEquals(2, block.repeat(Duration.ofMillis(3751)).total());
+        assertThrows(IllegalArgumentException.class, () -> block.repeat(0));
+        assertThrows(IllegalArgumentException.class, () -> block.repeat(Long.MAX_VALUE));
+    }
+
+    @Test
     void preservesPhaseAcrossSegmentsAndIncludesCrossingsBeforeAZeroTail() {
         var duration = Duration.ofSeconds(1);
         var whole = OpenProfile.linear(BigDecimal.ZERO, BigDecimal.TWO, duration.multipliedBy(2));

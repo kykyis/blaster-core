@@ -12,14 +12,20 @@ public final class ClosedProfile {
     private final int endVus;
     private final int peakUsers;
     private final ProfileCurve curve;
+    private final long horizon;
 
     public ClosedProfile(int startVus, int endVus, Duration duration) {
         this(startVus, List.of(new ProfilePart.Ramp(endVus, duration)));
     }
 
     public ClosedProfile(int startVus, List<ProfilePart> parts) {
+        this(startVus, ProfileCurve.compile(BigDecimal.valueOf(startVus), parts), 0);
+    }
+
+    private ClosedProfile(int startVus, ProfileCurve curve, long horizon) {
         this.startVus = startVus;
-        curve = ProfileCurve.compile(BigDecimal.valueOf(startVus), parts);
+        this.curve = curve;
+        this.horizon = horizon == 0 ? curve.length() : horizon;
         int peak = startVus;
         try {
             for (var segment : curve.segments()) {
@@ -41,6 +47,14 @@ public final class ClosedProfile {
                 new ProfilePart.Hold(during), new ProfilePart.Step(baseline), new ProfilePart.Hold(after)));
     }
 
+    public ClosedProfile repeat(long count) {
+        return new ClosedProfile(startVus, curve, curve.repeatedLength(count));
+    }
+
+    public ClosedProfile repeat(Duration duration) {
+        return new ClosedProfile(startVus, curve, ProfileCurve.horizon(duration));
+    }
+
     public int startVus() {
         return startVus;
     }
@@ -50,7 +64,7 @@ public final class ClosedProfile {
     }
 
     public Duration duration() {
-        return Duration.ofNanos(curve.length());
+        return Duration.ofNanos(horizon);
     }
 
     public int peakUsers() {
@@ -58,10 +72,11 @@ public final class ClosedProfile {
     }
 
     public int targetAt(long elapsedNanos) {
-        if (elapsedNanos < 0 || elapsedNanos >= curve.length()) {
+        if (elapsedNanos < 0 || elapsedNanos >= horizon) {
             return 0;
         }
-        var segment = curve.segmentAt(elapsedNanos);
+        long position = elapsedNanos % curve.length();
+        var segment = curve.segmentAt(position);
         int from = segment.from().intValueExact();
         int to = segment.to().intValueExact();
         if (from == to) {
@@ -69,7 +84,7 @@ public final class ClosedProfile {
         }
         var span = BigInteger.valueOf(segment.end() - segment.start());
         return BigInteger.valueOf(from).multiply(span)
-                .add(BigInteger.valueOf((long) to - from).multiply(BigInteger.valueOf(elapsedNanos - segment.start())))
+                .add(BigInteger.valueOf((long) to - from).multiply(BigInteger.valueOf(position - segment.start())))
                 .divide(span).intValueExact();
     }
 
@@ -78,12 +93,14 @@ public final class ClosedProfile {
         if (elapsedNanos < 0) {
             return 0;
         }
-        if (elapsedNanos >= curve.length() - 1) {
-            return curve.length();
+        if (elapsedNanos >= horizon - 1) {
+            return horizon;
         }
         int target = targetAt(elapsedNanos);
         long low = elapsedNanos + 1;
-        long high = curve.segmentAt(elapsedNanos).end();
+        long position = elapsedNanos % curve.length();
+        long remaining = curve.segmentAt(position).end() - position;
+        long high = elapsedNanos + Math.min(remaining, horizon - elapsedNanos);
         while (low < high) {
             long mid = low + (high - low) / 2;
             if (targetAt(mid) == target) {
@@ -97,11 +114,12 @@ public final class ClosedProfile {
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof ClosedProfile profile && startVus == profile.startVus && curve.equals(profile.curve);
+        return other instanceof ClosedProfile profile && startVus == profile.startVus && horizon == profile.horizon
+                && curve.equals(profile.curve);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(startVus, curve);
+        return Objects.hash(startVus, curve, horizon);
     }
 }

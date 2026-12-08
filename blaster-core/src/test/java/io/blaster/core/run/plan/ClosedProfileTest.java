@@ -8,6 +8,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ClosedProfileTest {
     @Test
+    void repeatsClosedTargetsFromTheOriginalBlockAndCutsTheLastCycle() {
+        var profile = new ClosedProfile(0, 4, Duration.ofNanos(4)).repeat(Duration.ofNanos(7));
+        assertEquals(3, profile.targetAt(3));
+        assertEquals(0, profile.targetAt(4));
+        assertEquals(2, profile.targetAt(6));
+        assertEquals(7, profile.nextChangeAfter(6));
+        assertEquals(0, profile.targetAt(7));
+    }
+
+    @Test
     void spikeReturnsToItsBaseline() {
         var spike = ClosedProfile.spike(1, 3, Duration.ofNanos(10), Duration.ofNanos(2), Duration.ofNanos(10));
         assertEquals(1, spike.targetAt(0));

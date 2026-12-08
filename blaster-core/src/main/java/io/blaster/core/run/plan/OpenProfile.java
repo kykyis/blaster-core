@@ -15,6 +15,7 @@ public final class OpenProfile {
     private final BigDecimal twiceUnit;
     private final ProfileCurve curve;
     private final long total;
+    private final long horizon;
 
     public OpenProfile(BigDecimal usersPerSecond, Duration duration) {
         this(usersPerSecond, Duration.ofSeconds(1), duration);
@@ -40,18 +41,39 @@ public final class OpenProfile {
             throw new IllegalArgumentException("Rate unit must be positive");
         }
         twiceUnit = BigDecimal.valueOf(unitNanos).multiply(BigDecimal.TWO);
-        curve = ProfileCurve.compile(start, parts);
-        var last = curve.segments().getLast();
+        this.curve = ProfileCurve.compile(start, parts);
+        horizon = curve.length();
+        total = countTotal();
+    }
+
+    private OpenProfile(BigDecimal twiceUnit, ProfileCurve curve, long horizon) {
+        this.twiceUnit = twiceUnit;
+        this.curve = curve;
+        this.horizon = horizon;
+        total = countTotal();
+    }
+
+    private long countTotal() {
+        long positionBeforeEnd = (horizon - 1) % curve.length();
+        var last = curve.segmentAt(positionBeforeEnd);
         boolean flatEnd = last.from().signum() == 0 && last.to().signum() == 0;
         try {
-            total = roundedCrossings(curve.area(), twiceUnit, !flatEnd);
+            return crossingsAt(horizon, !flatEnd);
         } catch (ArithmeticException tooMany) {
             throw new IllegalArgumentException("Open slot count exceeds the supported range", tooMany);
         }
     }
 
+    public OpenProfile repeat(long count) {
+        return new OpenProfile(twiceUnit, curve, curve.repeatedLength(count));
+    }
+
+    public OpenProfile repeat(Duration duration) {
+        return new OpenProfile(twiceUnit, curve, ProfileCurve.horizon(duration));
+    }
+
     public Duration duration() {
-        return Duration.ofNanos(curve.length());
+        return Duration.ofNanos(horizon);
     }
 
     public long total() {
@@ -63,22 +85,29 @@ public final class OpenProfile {
         if (elapsedNanos < 0) {
             return 0;
         }
-        long end = curve.length();
+        long end = horizon;
         if (elapsedNanos >= end - 1) {
             return total;
         }
-        var segment = curve.segmentAt(elapsedNanos);
-        var time = BigDecimal.valueOf(elapsedNanos - segment.start());
+        return crossingsAt(elapsedNanos, false);
+    }
+
+    private long crossingsAt(long elapsedNanos, boolean strict) {
+        long cycles = elapsedNanos / curve.length();
+        long position = elapsedNanos % curve.length();
+        var segment = curve.segmentAt(position);
+        var prefix = curve.area().multiply(BigDecimal.valueOf(cycles)).add(segment.prefix());
+        var time = BigDecimal.valueOf(position - segment.start());
         var span = BigDecimal.valueOf(segment.end() - segment.start());
         var partial = segment.from().multiply(span).multiply(BigDecimal.TWO)
                 .add(segment.to().subtract(segment.from()).multiply(time)).multiply(time);
-        return roundedCrossings(segment.prefix().multiply(span).add(partial), twiceUnit.multiply(span), false);
+        return roundedCrossings(prefix.multiply(span).add(partial), twiceUnit.multiply(span), strict);
     }
 
     /** Offset of a zero-based slot, rounded up to a representable nanosecond within the window. */
     public long offsetOf(long slot) {
         Objects.checkIndex(slot, total);
-        long last = curve.length() - 1;
+        long last = horizon - 1;
         if (curve.segments().size() == 1) {
             var segment = curve.segments().getFirst();
             if (segment.from().compareTo(segment.to()) == 0) {

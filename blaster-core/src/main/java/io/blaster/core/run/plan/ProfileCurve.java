@@ -59,6 +59,25 @@ record ProfileCurve(List<Segment> segments, long length, BigDecimal area) {
         return new ProfileCurve(List.copyOf(segments), offset, area);
     }
 
+    long repeatedLength(long count) {
+        if (count < 1) {
+            throw new IllegalArgumentException("Repeat count must be positive");
+        }
+        try {
+            return Math.multiplyExact(length, count);
+        } catch (ArithmeticException overflow) {
+            throw new IllegalArgumentException("Repeated duration exceeds the supported range", overflow);
+        }
+    }
+
+    static long horizon(Duration duration) {
+        long nanos = io.blaster.core.internal.time.NanoClock.toNanos(duration);
+        if (nanos == 0) {
+            throw new IllegalArgumentException("Repeat duration must be positive");
+        }
+        return nanos;
+    }
+
     Segment segmentAt(long offset) {
         int low = 0;
         int high = segments.size() - 1;
