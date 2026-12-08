@@ -13,7 +13,7 @@ public final class OrderApplication {
     public static void main(String[] args) {
         var client = "orders";
         var scenarios = ScenarioRegistry.registered(new ScenarioRegistry.Registration(
-                OrderScenario.plan("create-and-confirm", client), List.of(client)));
+                OrderScenario.plan("create-and-confirm", client), List.of(client), OrderScenario.class));
         System.exit(new Launcher(scenarios, new Bootstrap()).execute(args, System.out, System.err));
     }
 }

@@ -14,9 +14,14 @@ import io.blaster.core.run.plan.ScheduledRun;
 /** Explicit application registrations for scenario keys in YAML. */
 public final class ScenarioRegistry {
     /** A scenario and the named clients it needs before any setup or iteration runs. */
-    public record Registration(ScenarioPlan scenario, List<String> requiredClients) {
+    public record Registration(ScenarioPlan scenario, List<String> requiredClients, Class<?> implementation) {
+        public Registration(ScenarioPlan scenario, List<String> requiredClients) {
+            this(scenario, requiredClients, scenario.scenario().getClass());
+        }
+
         public Registration {
             Objects.requireNonNull(scenario, "scenario");
+            Objects.requireNonNull(implementation, "implementation");
             requiredClients = List.copyOf(requiredClients);
             if (requiredClients.stream().anyMatch(String::isBlank)) {
                 throw new IllegalArgumentException("Required client names must not be blank");
@@ -81,7 +86,7 @@ public final class ScenarioRegistry {
                         : ScenarioSchedule.openGroup(group.weights(), model.open());
                 members.forEach(member -> schedules.put(member.scenarioId(), member));
             } catch (IllegalArgumentException invalid) {
-                throw config.error(ConfigException.Kind.SEMANTIC, "/groups/" + i + "/members", invalid.getMessage());
+                throw config.scheduleError(ConfigException.Kind.SEMANTIC, "/groups/" + i + "/members", invalid.getMessage());
             }
         }
         return RunPlan.scheduled(catalog, catalog.stream().map(scenario -> schedules.get(scenario.id())).toList(),
@@ -89,10 +94,8 @@ public final class ScenarioRegistry {
     }
 
     private ScenarioPlan bind(ClosedConfig config, ClosedConfig.Entry entry, int index) {
-        var registration = scenarios.get(entry.scenario());
-        if (registration == null) {
-            throw config.error(ConfigException.Kind.SEMANTIC, "/scenarios/" + index + "/scenario", "Unknown scenario registration");
-        }
+        var path = "/scenarios/" + index + (config.profile() == null ? "/scenario" : "/path");
+        var registration = lookup(config, entry.scenario(), path);
         for (var name : registration.requiredClients()) {
             if (!config.clients().containsKey(name)) {
                 throw config.error(ConfigException.Kind.SEMANTIC, "/clients/" + RunYaml.escape(name),
@@ -101,5 +104,20 @@ public final class ScenarioRegistry {
         }
         var scenario = registration.scenario();
         return new ScenarioPlan(entry.name(), scenario.scenario(), scenario.lifecycle(), scenario.users());
+    }
+
+    private Registration lookup(ClosedConfig config, String key, String path) {
+        if (config.profile() != null) {
+            var matches = scenarios.values().stream().filter(entry -> entry.implementation().getName().equals(key)).toList();
+            if (matches.size() == 1) {
+                return matches.getFirst();
+            }
+            if (matches.size() > 1) {
+                throw config.scheduleError(ConfigException.Kind.SEMANTIC, path, "Ambiguous registered scenario class");
+            }
+        } else if (scenarios.containsKey(key)) {
+            return scenarios.get(key);
+        }
+        throw config.scheduleError(ConfigException.Kind.SEMANTIC, path, "Unknown scenario registration");
     }
 }

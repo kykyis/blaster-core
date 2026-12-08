@@ -1,6 +1,7 @@
 package io.blaster.config;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.StringReader;
 import java.math.BigDecimal;
 import java.nio.ByteBuffer;
@@ -33,8 +34,17 @@ import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.SequenceNode;
 import org.yaml.snakeyaml.nodes.Tag;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.json.JsonMapper;
+
 public final class RunYaml {
     private static final Map<?, ?> SCHEMA = loadSchema();
+    private static final JsonMapper JSON = JsonMapper.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS, DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .build();
     private static final int MAX_BYTES = 1_048_576;
     private static final Pattern DURATION = Pattern.compile("([0-9]+)(ns|us|ms|s|m|h)");
 
@@ -61,6 +71,38 @@ public final class RunYaml {
         validate(root, SCHEMA, "");
         var run = mapping(root, "");
         int cap = positive(run.get("maxActiveUsers"), "/maxActiveUsers");
+        if (run.containsKey("profile") == run.containsKey("scenarios")
+                || run.containsKey("profile") && run.containsKey("groups")) {
+            throw error(Kind.STRUCTURE, "/profile", "Expected exactly one of inline scenarios or an external profile");
+        }
+        var clients = new LinkedHashMap<String, ClosedConfig.Client>();
+        if (run.containsKey("clients")) {
+            mapping(run.get("clients"), "/clients").forEach((name, client) -> {
+                var path = "/clients/" + escape(name);
+                var fields = mapping(client, path);
+                clients.put(name, client(fields, path));
+            });
+        }
+        if (!run.containsKey("profile")) {
+            var entries = entries(run, "scenario", cap);
+            return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients);
+        }
+        var reference = string(run.get("profile"), "/profile");
+        try (var input = openProfile(reference)) {
+            var origin = new RunYaml(input.source(), environment);
+            var rootProfile = origin.document(input.stream(), true);
+            origin.validate(rootProfile, schemaDefinition("jsonProfile"), "");
+            var profile = origin.mapping(rootProfile, "");
+            var entries = origin.entries(profile, "path", cap);
+            var groups = origin.groups(profile.get("groups"), entries, cap);
+            return new ClosedConfig(source, cap, entries, groups, positions, clients,
+                    new ClosedConfig.Origin(input.source(), origin.positions));
+        } catch (IOException failure) {
+            throw error(Kind.STRUCTURE, "/profile", "Cannot read external profile");
+        }
+    }
+
+    private List<ClosedConfig.Entry> entries(Map<String, Node> run, String key, int cap) {
         var entries = new ArrayList<ClosedConfig.Entry>();
         var names = new java.util.HashSet<String>();
         var scenarios = ((SequenceNode) run.get("scenarios")).getValue();
@@ -71,18 +113,49 @@ public final class RunYaml {
             if (!names.add(name)) {
                 throw error(Kind.SEMANTIC, path + "/name", "Duplicate scenario name");
             }
-            entries.add(new ClosedConfig.Entry(name, string(scenario.get("scenario"), path + "/scenario"),
+            entries.add(new ClosedConfig.Entry(name, string(scenario.get(key), path + "/" + key),
                     scenario.containsKey("model") ? model(scenario.get("model"), path + "/model", cap) : null));
         }
-        var clients = new LinkedHashMap<String, ClosedConfig.Client>();
-        if (run.containsKey("clients")) {
-            mapping(run.get("clients"), "/clients").forEach((name, client) -> {
-                var path = "/clients/" + escape(name);
-                var fields = mapping(client, path);
-                clients.put(name, client(fields, path));
-            });
+        return entries;
+    }
+
+    private record ProfileInput(Path source, InputStream stream) implements AutoCloseable {
+        public void close() throws IOException {
+            stream.close();
         }
-        return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients);
+    }
+
+    private ProfileInput openProfile(String reference) throws IOException {
+        if (reference.startsWith("classpath:")) {
+            var resource = reference.substring("classpath:".length());
+            if (!resource.endsWith(".json") || resource.startsWith("/") || resource.contains("\\")
+                    || java.util.Arrays.asList(resource.split("/", -1)).stream()
+                        .anyMatch(part -> part.isEmpty() || part.equals("..") || part.equals("."))) {
+                throw error(Kind.STRUCTURE, "/profile", "Expected a classpath JSON resource name");
+            }
+            var matches = RunYaml.class.getClassLoader().getResources(resource);
+            if (!matches.hasMoreElements()) {
+                throw error(Kind.STRUCTURE, "/profile", "Classpath profile was not found");
+            }
+            var location = matches.nextElement();
+            if (matches.hasMoreElements()) {
+                throw error(Kind.STRUCTURE, "/profile", "Classpath profile is ambiguous");
+            }
+            if (!location.getProtocol().equals("file") && !location.getProtocol().equals("jar")) {
+                throw error(Kind.STRUCTURE, "/profile", "Unsupported classpath resource protocol");
+            }
+            return new ProfileInput(Path.of("classpath", resource), location.openStream());
+        }
+        try {
+            var relative = Path.of(reference);
+            if (relative.isAbsolute() || reference.contains(":") || !reference.endsWith(".json")) {
+                throw error(Kind.STRUCTURE, "/profile", "Expected a YAML-relative JSON file or classpath resource");
+            }
+            var file = source.toAbsolutePath().getParent().resolve(relative).normalize();
+            return new ProfileInput(file, Files.newInputStream(file));
+        } catch (java.nio.file.InvalidPathException invalid) {
+            throw error(Kind.STRUCTURE, "/profile", "Invalid profile path");
+        }
     }
 
     private ClosedConfig.Client client(Map<String, Node> fields, String path) {
@@ -237,33 +310,48 @@ public final class RunYaml {
     }
 
     private Node document() {
+        try (var input = Files.newInputStream(source)) {
+            return document(input, false);
+        } catch (IOException failure) {
+            throw error(Kind.STRUCTURE, "", "Cannot read YAML as UTF-8 (" + failure.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private Node document(InputStream input, boolean json) throws IOException {
         var settings = new LoaderOptions();
         settings.setNestingDepthLimit(64);
         settings.setMaxAliasesForCollections(0);
-        try (var input = Files.newInputStream(source)) {
+        try {
             var bytes = input.readNBytes(MAX_BYTES + 1);
             if (bytes.length > MAX_BYTES) {
                 throw error(Kind.STRUCTURE, "", "Document exceeds 1048576 bytes");
             }
             var content = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+            if (json) {
+                JSON.readTree(content);
+            }
             var yaml = new Yaml(settings);
-            rejectAnchorsAndAliases(yaml, content);
+            if (!json) {
+                rejectAnchorsAndAliases(yaml, content);
+            }
             var documents = yaml.composeAll(new StringReader(content)).iterator();
             if (!documents.hasNext()) {
-                throw error(Kind.STRUCTURE, "", "Expected one YAML document");
+                throw error(Kind.STRUCTURE, "", "Expected one document");
             }
             var root = documents.next();
             if (documents.hasNext()) {
-                throw error(Kind.STRUCTURE, "", "Expected one YAML document");
+                throw error(Kind.STRUCTURE, "", "Expected one document");
             }
             mark("", root);
             return root;
+        } catch (JacksonException invalid) {
+            var location = invalid.getLocation();
+            throw new ConfigException(Kind.STRUCTURE, source, "", location == null ? 1 : location.getLineNr(),
+                    location == null ? 1 : location.getColumnNr(), "Invalid JSON profile");
         } catch (MarkedYAMLException failure) {
-            throw syntaxError(failure.getProblemMark(), "Invalid YAML");
+            throw syntaxError(failure.getProblemMark(), json ? "Invalid JSON profile" : "Invalid YAML");
         } catch (YAMLException failure) {
-            throw error(Kind.STRUCTURE, "", "Invalid YAML structure");
-        } catch (IOException failure) {
-            throw error(Kind.STRUCTURE, "", "Cannot read YAML as UTF-8 (" + failure.getClass().getSimpleName() + ")");
+            throw error(Kind.STRUCTURE, "", "Invalid document structure");
         }
     }
 
@@ -299,10 +387,18 @@ public final class RunYaml {
         }
     }
 
+    private static Map<?, ?> schemaDefinition(String key) {
+        return (Map<?, ?>) ((Map<?, ?>) SCHEMA.get("$defs")).get(key);
+    }
+
     // Only the keywords used in the bundled schema are needed for this slice.
     private void validate(Node node, Map<?, ?> schema, String path) {
         mark(path, node);
-        if (schema.get("oneOf") instanceof List<?> alternatives) {
+        if (schema.get("$ref") instanceof String ref) {
+            validate(node, schemaDefinition(ref.substring("#/$defs/".length())), path);
+            return;
+        }
+        if (!schema.containsKey("type") && schema.get("oneOf") instanceof List<?> alternatives) {
             validate(node, variant(node, path, alternatives), path);
             return;
         }

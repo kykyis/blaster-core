@@ -12,12 +12,23 @@ import io.blaster.core.run.plan.OpenProfile;
 
 /** Unbound configuration for a scheduled run. */
 public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries, List<Group> groups,
-                           Map<String, Position> positions, Map<String, Client> clients) {
+                           Map<String, Position> positions, Map<String, Client> clients, Origin profile) {
     public ClosedConfig {
         entries = List.copyOf(entries);
         groups = List.copyOf(groups);
         positions = Map.copyOf(positions);
         clients = Collections.unmodifiableMap(new LinkedHashMap<>(clients));
+    }
+
+    public record Origin(Path source, Map<String, Position> positions) {
+        public Origin {
+            positions = Map.copyOf(positions);
+        }
+    }
+
+    public ClosedConfig(Path source, int cap, List<Entry> entries, List<Group> groups,
+                        Map<String, Position> positions, Map<String, Client> clients) {
+        this(source, cap, entries, groups, positions, clients, null);
     }
 
     public ClosedConfig(Path source, String name, String scenario, int users, int maxActiveUsers, Duration duration,
@@ -60,6 +71,14 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
     }
 
     public record Position(int line, int column) {}
+
+    ConfigException scheduleError(ConfigException.Kind kind, String pointer, String message) {
+        if (profile == null) {
+            return error(kind, pointer, message);
+        }
+        var position = profile.positions().getOrDefault(pointer, new Position(1, 1));
+        return new ConfigException(kind, profile.source(), pointer, position.line(), position.column(), message);
+    }
 
     ConfigException error(ConfigException.Kind kind, String pointer, String message) {
         var position = positions.getOrDefault(pointer, new Position(1, 1));

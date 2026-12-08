@@ -22,6 +22,28 @@ class RunYamlTest {
     @TempDir Path temp;
 
     @Test
+    void resolvesExternalProfileRelativeToYamlAndUsesItsDiagnosticSource() throws Exception {
+        var path = Files.createDirectory(temp.resolve("profiles")).resolve("orders.json");
+        var json = """
+                {"schemaVersion":1,"scenarios":[{"name":"imported","path":"%s",
+                 "model":{"type":"open","usersPerSecond":2.5,"duration":"1s"}}]}
+                """.formatted(RunYamlTest.class.getName());
+        Files.writeString(path, json);
+        var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profiles/orders.json\n");
+        var registry = ScenarioRegistry.registered(new ScenarioRegistry.Registration(
+                new io.blaster.core.run.plan.ScenarioPlan("work", user -> fail()), java.util.List.of(), RunYamlTest.class));
+        assertEquals(2, registry.resolvePlan(RunYaml.read(file)).openProfile().total());
+        Files.writeString(path, json.replace(RunYamlTest.class.getName(), "unknown.Type"));
+        var unknown = assertThrows(ConfigException.class, () -> registry.resolvePlan(RunYaml.read(file)));
+        assertEquals(path, unknown.source());
+        assertEquals("/scenarios/0/path", unknown.pointer());
+        Files.writeString(path, json.replace("\"name\":\"imported\"", "\"name\":\"imported\",\"name\":\"duplicate\""));
+        assertEquals(path, assertThrows(ConfigException.class, () -> RunYaml.read(file)).source());
+        reject(VALID + "profile: profiles/orders.json\n", "/profile");
+        reject("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: https://example.invalid/profile.json\n", "/profile");
+    }
+
+    @Test
     void resolvesAnEntireEnvironmentReferenceOnceAndMasksItsValue() throws Exception {
         var yaml = VALID + "clients: {orders: {protocol: http, baseUrl: '${ORDERS_URL}'}}\n";
         var file = write(yaml);
