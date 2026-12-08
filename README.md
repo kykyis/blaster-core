@@ -4,7 +4,7 @@ Blaster Core is a local load-testing engine for Java 25. A scenario runs as a ch
 
 The current runner supports fixed user groups, iteration limits and time windows, named checks, failure recovery, and setup and teardown at run, scenario, and user scope.
 
-The Netty HTTP/1.1 transport supports GET and byte-array POST, connection reuse, HTTPS with JDK TLS, and configurable exchange deadlines and response size limits. Use `HttpClient` with a `NettyHttpTransport` to build deferred actions such as `client.get(uri).send().asText()`. Keep the transport open until the run's cleanup stage completes. The JFR profiling command is planned for later work.
+The Netty HTTP/1.1 transport supports GET and byte-array POST, connection reuse, HTTPS with JDK TLS, and configurable exchange deadlines and response size limits. Use `HttpClient` with a `NettyHttpTransport` to build deferred actions such as `client.get(uri).send().asText()`. Keep the transport open until the run's cleanup stage completes.
 
 Name HTTP actions with a stable business label such as `client.post(uri).named("confirmOrder").send().asText()`.
 The default label is the HTTP method. Action samples carry the scenario ID and action name, so consumers can group them
@@ -177,6 +177,27 @@ server holds the first response until the one-second exchange deadline expires. 
 `fallback-order` within the five-second virtual-user budget. Each mode prints the run report and received
 request paths. The launcher exits with 0 for an expected result, 1 for an unexpected result or startup failure,
 and 2 for invalid arguments.
+
+## Profile the local order scenario
+
+```sh
+./gradlew :examples:http:profile
+```
+
+The profile uses four virtual users, four server threads, and up to four HTTP/1.1 connections.
+A separate five-second warmup uses the same loopback server and a fresh run and transport.
+JFR records the 15-second measured run through the end of its admitted iterations and runtime cleanup.
+
+The task prints the measured run's artifact directory under `examples/http/build/reports/jfr/<run-id>/`.
+
+- `profile.jfr` is the recording. Run `jfr summary <path-to-profile.jfr>` to inspect it.
+- `console.txt` is the console report for the measured run.
+- `run.properties` records the source commit, JDK, Netty, host, JVM, JFR settings, and workload parameters.
+
+For Core Engine acceptance, run `./gradlew check assemble`, the three demo commands above, and the profile
+command from a clean checkout. The Core verification workflow runs the standard checks on Linux x64,
+Windows x64, and macOS ARM64. The root check requires reports from the provider JAR smoke, stop and deferred
+cleanup, TLS and keep-alive, and the order demo and short JFR checks.
 
 ## HTTP run report
 

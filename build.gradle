@@ -4,6 +4,27 @@ plugins {
     id 'base'
 }
 
+def coreAcceptanceSuites = [
+    ':blaster-core': [
+        'io.blaster.core.run.DeferredCleanupTest',
+        'io.blaster.core.run.ForcedStopTest',
+    ],
+    ':blaster-bootstrap': [
+        'io.blaster.bootstrap.BootstrapTest',
+    ],
+    ':blaster-http-netty': [
+        'io.blaster.http.netty.internal.client.ConcurrentTransportCloseTest',
+        'io.blaster.http.netty.internal.client.KeepAliveTest',
+        'io.blaster.http.netty.internal.client.TlsTest',
+    ],
+    ':examples:http': [
+        'io.blaster.example.http.ControlledOrderTimeoutTest',
+        'io.blaster.example.http.OrderDemoTest',
+        'io.blaster.example.http.OrderProfileTest',
+        'io.blaster.example.http.PackagedProviderTest',
+    ],
+]
+
 subprojects {
     plugins.withId('java') {
         java {
@@ -29,16 +50,24 @@ subprojects {
         def unitTest = tasks.named('test', Test)
         def results = unitTest.map { it.reports.junitXml.outputLocation.get() }
         def testReports = files(results).asFileTree.matching { include 'TEST-*.xml' }
+        def requiredSuites = coreAcceptanceSuites.getOrDefault(project.path, [])
         tasks.register('verifyUnitTests') {
             dependsOn unitTest
             inputs.files(testReports)
+            inputs.property('requiredSuites', requiredSuites)
             doLast {
                 if (testReports.empty) {
                     throw new GradleException("No unit test reports generated for ${path}")
                 }
                 def suites = testReports.collect { new XmlSlurper().parse(it) }
-                if (!suites.any { it.@tests.toInteger() > it.@skipped.toInteger() }) {
+                def executed = suites.findAll { it.@tests.toInteger() > it.@skipped.toInteger() }
+                        .collect { it.@name.text() }.toSet()
+                if (executed.empty) {
                     throw new GradleException("No unit tests executed for ${path}")
+                }
+                def missing = requiredSuites - executed
+                if (!missing.empty) {
+                    throw new GradleException("Required acceptance suites did not execute for ${path}: ${missing.join(', ')}")
                 }
             }
         }
