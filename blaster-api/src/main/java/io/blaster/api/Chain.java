@@ -17,15 +17,15 @@ public final class Chain<T> implements Iteration {
     }
 
     public static <T> Chain<T> chain(Action<T> first) {
-        return new Chain<>(null, new FixedStep(first), false);
+        return new Chain<>(null, new FixedStep(first, false), false);
     }
 
     public <R> Chain<R> then(Action<R> next) {
-        return new Chain<>(this, new FixedStep(next), continuesOnFailure);
+        return new Chain<>(this, new FixedStep(next, false), continuesOnFailure);
     }
 
     public <R> Chain<R> thenWithResult(NextAction<? super T, R> factory) {
-        return new Chain<>(this, new DependentStep<T>(factory), continuesOnFailure);
+        return new Chain<>(this, new DependentStep<T>(factory, false), continuesOnFailure);
     }
 
     /** Continues independent steps after a failure while retaining the first required failure. */
@@ -35,6 +35,15 @@ public final class Chain<T> implements Iteration {
 
     public boolean continuesOnFailure() {
         return continuesOnFailure;
+    }
+
+    /** Marks the last step in this chain as optional for the iteration outcome. */
+    public Chain<T> optional() {
+        var optionalStep = switch (step) {
+            case FixedStep fixed -> new FixedStep(fixed.action(), true);
+            case DependentStep<?> dependent -> new DependentStep<>(dependent.factory(), true);
+        };
+        return new Chain<>(previous, optionalStep, continuesOnFailure);
     }
 
     public List<Step> steps() {
@@ -54,10 +63,12 @@ public final class Chain<T> implements Iteration {
     public sealed interface Step permits FixedStep, DependentStep {
         boolean requiresInput();
 
+        boolean optional();
+
         Action<?> build(ActionOutcome<?> previous) throws Exception;
     }
 
-    private record FixedStep(Action<?> action) implements Step {
+    private record FixedStep(Action<?> action, boolean optional) implements Step {
         private FixedStep {
             Objects.requireNonNull(action, "action");
         }
@@ -73,7 +84,7 @@ public final class Chain<T> implements Iteration {
         }
     }
 
-    private record DependentStep<T>(NextAction<? super T, ?> factory) implements Step {
+    private record DependentStep<T>(NextAction<? super T, ?> factory, boolean optional) implements Step {
         private DependentStep {
             Objects.requireNonNull(factory, "factory");
         }

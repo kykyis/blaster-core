@@ -95,6 +95,11 @@ iteration line reports zero successes and two failures. Use `iterationCounts()` 
 results, and define a separate acceptance criterion for CI when appropriate. Action durations measure the body and
 checks up to the preliminary outcome. Time spent in `onFailure` belongs to iteration time.
 
+Use `chain(first).continueOnFailure().then(next)` to run independent steps after a required failure. The first
+required failure remains the iteration result. Use `chain(first).then(next).optional()` to mark only the
+`next` occurrence as optional. Its failure still appears in Action results. A dependent factory is skipped
+when its predecessor has no value, and virtual-user cancellation ends the chain under either policy.
+
 `RunHandle.stop()` closes admission and returns the same completion stage as `outcome()`. If work outlives the stop deadline, the runner can publish a partial result while resources remain open. Wait on `cleanup()` to observe resource closure.
 
 The runner prepares every scenario definition in the plan in declaration order. The scenario ID in `RunSettings`

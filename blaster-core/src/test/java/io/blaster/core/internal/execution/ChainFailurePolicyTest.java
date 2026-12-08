@@ -61,6 +61,61 @@ class ChainFailurePolicyTest {
     }
 
     @Test
+    void treatsTheSameActionAsOptionalOrRequiredAtEachOccurrence() {
+        var cause = new ActionFailureException("REJECTED", "Order rejected");
+        var reusable = action("reusable", context -> { throw cause; });
+        var independent = action("independent", context -> "checked");
+        var required = chain(reusable);
+        var optional = required.optional()
+                .thenWithResult(value -> fail("Dependent factory must be skipped"))
+                .then(independent);
+
+        var survived = executor.execute(context -> optional, user);
+        var stopped = executor.execute(context -> required.then(action("unreached", active -> fail())), user);
+
+        assertEquals(Status.SUCCESS, survived.status());
+        assertEquals(Status.FAILED, stopped.status());
+        assertSame(cause, stopped.failure().cause());
+        assertSame(cause, records.get(0).outcome().failure().cause());
+        assertEquals(records.get(0).outcome(), records.get(2).outcome());
+        assertEquals(List.of("reusable", "independent", "reusable"),
+                records.stream().map(ActionResult::name).toList());
+    }
+
+    @Test
+    void supportsOptionalDependentOccurrencesWithoutSuppressingLaterRequiredFailures() {
+        var requiredCause = new ActionFailureException("REQUIRED", "Required step failed");
+        var steps = chain(action("input", context -> 42))
+                .thenWithResult(value -> action("optional", context -> {
+                    assertEquals(42, value);
+                    throw new IllegalStateException();
+                })).optional()
+                .then(action("required", context -> { throw requiredCause; }))
+                .then(action("unreached", context -> fail()));
+
+        var result = executor.execute(context -> steps, user);
+        assertEquals(Status.FAILED, result.status());
+        assertSame(requiredCause, result.failure().cause());
+        assertEquals(List.of("input", "optional", "required"), records.stream().map(ActionResult::name).toList());
+        assertEquals("IllegalStateException", records.get(1).outcome().failure().reason());
+    }
+
+    @Test
+    void optionalStepCannotSuppressVirtualUserCancellation() {
+        var cancel = action("optional", context -> {
+            control.cancel("VU_DEADLINE");
+            return null;
+        });
+        var steps = chain(cancel).optional().then(action("unreached", context -> fail()));
+
+        var result = executor.execute(context -> steps, user);
+        assertEquals(Status.CANCELLED, result.status());
+        assertEquals("VU_DEADLINE", result.failure().reason());
+        assertEquals(List.of("optional"), records.stream().map(ActionResult::name).toList());
+        assertTrue(records.getFirst().cancelled());
+    }
+
+    @Test
     void cancelsTheChainEvenWhenIndependentStepsCouldContinue() {
         var cancel = action("cancel", context -> {
             control.cancel("RUN_STOP");

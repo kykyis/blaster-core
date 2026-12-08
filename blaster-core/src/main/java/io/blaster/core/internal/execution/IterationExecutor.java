@@ -83,7 +83,13 @@ public final class IterationExecutor {
             outcome = actions.execute(action, user);
             if (outcome.failure() != null) {
                 var failure = iterationResult(outcome);
-                if (failure.status() == Status.CANCELLED || !chain.continuesOnFailure()) {
+                if (failure.status() == Status.CANCELLED) {
+                    return failure;
+                }
+                if (step.optional()) {
+                    continue;
+                }
+                if (!chain.continuesOnFailure()) {
                     return failure;
                 }
                 if (firstFailure == null) {
