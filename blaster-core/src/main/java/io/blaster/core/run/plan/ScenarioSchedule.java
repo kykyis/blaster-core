@@ -37,6 +37,14 @@ public final class ScenarioSchedule {
         return new ScenarioSchedule(id, null, profile);
     }
 
+    /** Compiles the caller's definition before any runtime resources are acquired. */
+    public static ScenarioSchedule custom(String id, CustomProfile profile) {
+        return switch (Objects.requireNonNull(profile.define(), "Custom profile definition")) {
+            case CustomProfile.Closed closed -> closed(id, new ClosedProfile(closed.initialUsers(), closed.parts()));
+            case CustomProfile.Open open -> open(id, new OpenProfile(open.initialRate(), open.rateUnit(), open.parts()));
+        };
+    }
+
     /** Divides a single closed profile, using member map iteration order to break ties. */
     public static List<ScenarioSchedule> closedGroup(Map<String, Integer> weights, ClosedProfile profile) {
         return group(weights, profile, null);
