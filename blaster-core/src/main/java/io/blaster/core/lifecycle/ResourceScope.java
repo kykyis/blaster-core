@@ -6,12 +6,17 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 import io.blaster.core.internal.lifecycle.CleanupFailures;
+import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 
 /**
  * Owns resources registered during one lifecycle. Registration is serialized with
  * handoff and close. A scope passed to a runner accepts registrations until handoff.
  */
 public final class ResourceScope implements AutoCloseable {
+    static {
+        ResourceScopeAccess.install(ResourceScope::closeWithDiagnostics, Ownership::closeWithDiagnostics);
+    }
+
     private enum State {
         OPEN, TRANSFERRED, CLOSED
     }
@@ -66,8 +71,7 @@ public final class ResourceScope implements AutoCloseable {
         }
     }
 
-    /** Closes the scope and records every close failure in lifecycle order. */
-    public void close(CleanupFailures failures, Consumer<Error> onFatal) {
+    private void closeWithDiagnostics(CleanupFailures failures, Consumer<Error> onFatal) {
         Objects.requireNonNull(failures, "failures");
         Objects.requireNonNull(onFatal, "onFatal");
         close(detach(false), failures, onFatal);
@@ -82,7 +86,7 @@ public final class ResourceScope implements AutoCloseable {
             closeAndThrow(true);
         }
 
-        public void close(CleanupFailures failures, Consumer<Error> onFatal) {
+        private void closeWithDiagnostics(CleanupFailures failures, Consumer<Error> onFatal) {
             Objects.requireNonNull(failures, "failures");
             Objects.requireNonNull(onFatal, "onFatal");
             ResourceScope.close(detach(true), failures, onFatal);

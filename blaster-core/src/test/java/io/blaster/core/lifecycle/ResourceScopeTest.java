@@ -6,6 +6,7 @@ import java.util.List;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
+import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.failure.Failure.Phase.BODY;
@@ -30,8 +31,8 @@ class ResourceScopeTest {
         });
         var primary = new Failure("BROKEN", BODY, null);
 
-        scope.close(cleanup, error -> fail(error));
-        scope.close(cleanup, error -> fail(error));
+        ResourceScopeAccess.close(scope, cleanup, error -> fail(error));
+        ResourceScopeAccess.close(scope, cleanup, error -> fail(error));
         assertEquals(List.of(2, 1), order);
         assertSame(primary, cleanup.primary(primary));
         assertEquals(List.of(second, first), cleanup.all().stream().map(Failure::cause).toList());
@@ -70,8 +71,8 @@ class ResourceScopeTest {
 
         var owner = scope.transferToRun();
         var cleanup = new CleanupFailures();
-        owner.close(cleanup, error -> { throw reporting; });
-        owner.close(cleanup, error -> fail(error));
+        ResourceScopeAccess.close(owner, cleanup, error -> { throw reporting; });
+        ResourceScopeAccess.close(owner, cleanup, error -> fail(error));
         assertEquals(List.of(2, 1), order);
         assertEquals(List.of(failure, reporting), cleanup.all().stream().map(Failure::cause).toList());
     }

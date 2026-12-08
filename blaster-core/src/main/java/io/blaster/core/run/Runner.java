@@ -15,6 +15,7 @@ import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
+import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.lifecycle.ScopeContext;
@@ -90,7 +91,7 @@ public final class Runner {
             return handle;
         } catch (RuntimeException | Error failure) {
             var cleanup = new CleanupFailures();
-            ownership.close(cleanup, error -> {});
+            ResourceScopeAccess.close(ownership, cleanup, error -> {});
             for (var item : cleanup.all()) {
                 if (item.cause() != failure) {
                     failure.addSuppressed(item.cause());
@@ -186,7 +187,7 @@ public final class Runner {
                     scenario.close(scenarioResult, cleanup, onFatal);
                 }
                 scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
-                ownership.close(cleanup, onFatal);
+                ResourceScopeAccess.close(ownership, cleanup, onFatal);
             }
         }
         return control.finish(cleanup.all());

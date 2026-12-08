@@ -40,6 +40,6 @@ public final class LifecycleScope<C, R> {
                 failures.captureInterrupt();
             }
         }
-        resources.close(failures, onFatal);
+        ResourceScopeAccess.close(resources, failures, onFatal);
     }
 }
