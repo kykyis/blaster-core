@@ -25,6 +25,25 @@ class RunYamlTest {
     private static final class DisabledExample {}
 
     @Test
+    void appliesTypedJavaDefaultsBeforeFilesAndExplicitOverridesAfterFiles() throws Exception {
+        var registry = ScenarioRegistry.registered(new ScenarioRegistry.Registration(
+                new io.blaster.core.run.plan.ScenarioPlan("create-and-confirm", user -> fail()),
+                java.util.List.of(), RunYamlTest.class, ModelSettings.closed(1, Duration.ofSeconds(2))));
+        var file = write(VALID.replace("type: closed, vus: 2, duration: 30s", "vus: 2"));
+        var bootstrap = new io.blaster.bootstrap.Bootstrap();
+        var prepared = RunConfiguration.prepare(file, registry, bootstrap, key -> null,
+                java.util.Map.of("orders", ModelSettings.duration(Duration.ofSeconds(3))));
+        assertEquals(2, prepared.plan().settings().users());
+        assertEquals(Duration.ofSeconds(3), prepared.plan().profileDuration());
+        Files.writeString(file, VALID.replace("type: closed, vus: 2", "type: open, usersPerSecond: 4"));
+        var incompatible = new ModelSettings(null, 2, null, null, null, null, null);
+        var failure = assertThrows(ConfigException.class, () -> RunConfiguration.prepare(file, registry, bootstrap,
+                key -> null, java.util.Map.of("orders", incompatible)));
+        assertEquals("/scenarios/0/model/vus", failure.pointer());
+        assertTrue(failure.getMessage().contains("Java override"));
+    }
+
+    @Test
     void inheritsModelFieldsAndReplacesSegmentsAsAWhole() throws Exception {
         var profile = temp.resolve("profile.json");
         var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");

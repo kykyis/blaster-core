@@ -54,12 +54,17 @@ public final class RunYaml {
     private final Function<String, String> environment;
     private final Path source;
     private final ScenarioRegistry registry;
+    private final Map<String, ModelSettings> overrides;
+    private final Map<String, String> javaOrigins = new LinkedHashMap<>();
+    private final Map<Node, String> javaNodes = new java.util.IdentityHashMap<>();
     private final Map<String, String> exclusions = new LinkedHashMap<>();
     private final Map<String, Position> positions = new LinkedHashMap<>();
 
-    private RunYaml(Path source, Function<String, String> environment, ScenarioRegistry registry) {
+    private RunYaml(Path source, Function<String, String> environment, ScenarioRegistry registry,
+                    Map<String, ModelSettings> overrides) {
         this.source = source;
         this.registry = registry;
+        this.overrides = Map.copyOf(overrides);
         this.environment = java.util.Objects.requireNonNull(environment, "environment");
     }
 
@@ -68,11 +73,12 @@ public final class RunYaml {
     }
 
     public static ClosedConfig read(Path source, Function<String, String> environment) {
-        return read(source, environment, null);
+        return read(source, environment, null, Map.of());
     }
 
-    static ClosedConfig read(Path source, Function<String, String> environment, ScenarioRegistry registry) {
-        return new RunYaml(source, environment, registry).read();
+    static ClosedConfig read(Path source, Function<String, String> environment, ScenarioRegistry registry,
+                             Map<String, ModelSettings> overrides) {
+        return new RunYaml(source, environment, registry, overrides).read();
     }
 
     private ClosedConfig read() {
@@ -98,7 +104,7 @@ public final class RunYaml {
         }
         var reference = string(run.get("profile"), "/profile");
         try (var input = openProfile(reference)) {
-            var origin = new RunYaml(input.source(), environment, registry);
+            var origin = new RunYaml(input.source(), environment, registry, overrides);
             var rootProfile = origin.document(input.stream(), true);
             origin.validate(rootProfile, schemaDefinition("jsonProfile"), "");
             var profile = origin.mapping(rootProfile, "");
@@ -132,14 +138,24 @@ public final class RunYaml {
             }
             var modelPath = path + "/model";
             var modelNode = scenario.get("model");
-            if (key.equals("path") && !grouped.contains(name)) {
-                modelNode = overlay(common, modelNode, modelPath);
+            if (!grouped.contains(name)) {
+                var defaults = registry == null ? null : registry.defaults(registration, key.equals("path"));
+                var base = settingsNode(defaults, "Java defaults", modelPath);
+                modelNode = overlay(overlay(base, common, modelPath), modelNode, modelPath);
+                modelNode = overlay(modelNode, settingsNode(overrides.get(name), "Java override", modelPath), modelPath);
+            } else if (overrides.containsKey(name)) {
+                throw error(Kind.SEMANTIC, modelPath, "Java model overrides require an independent scenario");
             }
             if (modelNode != null) {
                 validate(modelNode, schemaDefinition("model"), modelPath);
             }
             entries.add(new ClosedConfig.Entry(name, registration,
                     modelNode == null ? null : model(modelNode, modelPath, cap), i));
+        }
+        for (var override : overrides.keySet()) {
+            if (!names.contains(override)) {
+                throw error(Kind.SEMANTIC, "/scenarios", "Java override names an unknown scenario '" + override + "'");
+            }
         }
         if (entries.isEmpty()) {
             throw error(Kind.SEMANTIC, "/scenarios", "No enabled scenarios: " + exclusions);
@@ -180,6 +196,70 @@ public final class RunYaml {
         }
         combined.addAll(((MappingNode) upper).getValue());
         return new MappingNode(Tag.MAP, combined, DumperOptions.FlowStyle.BLOCK);
+    }
+
+    private Node settingsNode(ModelSettings settings, String origin, String path) {
+        if (settings == null) {
+            return null;
+        }
+        try {
+            var fields = new ArrayList<NodeTuple>();
+            addSetting(fields, "type", Tag.STR, settings.type() == null ? null
+                    : settings.type().name().toLowerCase(java.util.Locale.ROOT), origin);
+            addSetting(fields, "vus", Tag.INT, settings.vus(), origin);
+            addSetting(fields, "usersPerSecond", Tag.FLOAT, settings.usersPerSecond(), origin);
+            addSetting(fields, "duration", Tag.STR, settings.duration() == null ? null
+                    : settings.duration().toNanos() + "ns", origin);
+            addSetting(fields, "startVus", Tag.INT, settings.startVus(), origin);
+            addSetting(fields, "startUsersPerSecond", Tag.FLOAT, settings.startUsersPerSecond(), origin);
+            if (settings.segments() != null) {
+                var parts = settings.segments().stream().map(part -> partNode(part, settings, origin)).toList();
+                var segments = new SequenceNode(Tag.SEQ, parts, DumperOptions.FlowStyle.BLOCK);
+                javaNodes.put(segments, origin);
+                fields.add(new NodeTuple(scalar(Tag.STR, "segments"), segments));
+            }
+            var node = new MappingNode(Tag.MAP, fields, DumperOptions.FlowStyle.BLOCK);
+            javaNodes.put(node, origin);
+            return node;
+        } catch (ArithmeticException overflow) {
+            throw error(Kind.SEMANTIC, path, origin + " duration exceeds the supported range");
+        }
+    }
+
+    private Node partNode(ProfilePart part, ModelSettings settings, String origin) {
+        var fields = new ArrayList<NodeTuple>();
+        var target = settings.type() == ModelSettings.Type.CLOSED || settings.startVus() != null ? "toVus" : "toUsersPerSecond";
+        var tag = target.equals("toVus") ? Tag.INT : Tag.FLOAT;
+        switch (part) {
+            case ProfilePart.Hold hold -> {
+                addSetting(fields, "kind", Tag.STR, "hold", origin);
+                addSetting(fields, "duration", Tag.STR, hold.duration().toNanos() + "ns", origin);
+            }
+            case ProfilePart.Step step -> {
+                addSetting(fields, "kind", Tag.STR, "step", origin);
+                addSetting(fields, target, tag, step.target().stripTrailingZeros().toPlainString(), origin);
+            }
+            case ProfilePart.Ramp ramp -> {
+                addSetting(fields, "kind", Tag.STR, "ramp", origin);
+                addSetting(fields, target, tag, ramp.target().stripTrailingZeros().toPlainString(), origin);
+                addSetting(fields, "duration", Tag.STR, ramp.duration().toNanos() + "ns", origin);
+            }
+        }
+        var result = new MappingNode(Tag.MAP, fields, DumperOptions.FlowStyle.BLOCK);
+        javaNodes.put(result, origin);
+        return result;
+    }
+
+    private void addSetting(List<NodeTuple> fields, String name, Tag tag, Object value, String origin) {
+        if (value != null) {
+            var node = scalar(tag, value.toString());
+            javaNodes.put(node, origin);
+            fields.add(new NodeTuple(scalar(Tag.STR, name), node));
+        }
+    }
+
+    private static ScalarNode scalar(Tag tag, String value) {
+        return new ScalarNode(tag, value, null, null, DumperOptions.ScalarStyle.PLAIN);
     }
 
     private record ProfileInput(Path source, InputStream stream) implements AutoCloseable {
@@ -645,14 +725,19 @@ public final class RunYaml {
 
     private void mark(String path, Node node) {
         var mark = node.getStartMark();
-        if (mark != null) {
+        if (javaNodes.containsKey(node)) {
+            javaOrigins.put(path, javaNodes.get(node));
+        } else if (mark != null) {
+            javaOrigins.remove(path);
             positions.put(path, new Position(mark.getLine() + 1, mark.getColumn() + 1));
         }
     }
 
     private ConfigException error(Kind kind, String path, String message) {
         var position = positions.getOrDefault(path, new Position(1, 1));
-        return new ConfigException(kind, source, path, position.line(), position.column(), message);
+        var origin = javaOrigins.get(path);
+        var detail = origin == null ? message : origin + ": " + message;
+        return new ConfigException(kind, source, path, position.line(), position.column(), detail);
     }
 
     static String escape(String text) {

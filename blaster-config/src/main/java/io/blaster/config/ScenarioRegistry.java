@@ -15,9 +15,13 @@ import io.blaster.core.run.plan.ScheduledRun;
 /** Explicit application registrations for scenario keys in YAML. */
 public final class ScenarioRegistry {
     /** A scenario and the named clients it needs before any setup or iteration runs. */
-    public record Registration(ScenarioPlan scenario, List<String> requiredClients, Class<?> implementation) {
+    public record Registration(ScenarioPlan scenario, List<String> requiredClients, Class<?> implementation, ModelSettings defaults) {
         public Registration(ScenarioPlan scenario, List<String> requiredClients) {
             this(scenario, requiredClients, scenario.scenario().getClass());
+        }
+
+        public Registration(ScenarioPlan scenario, List<String> requiredClients, Class<?> implementation) {
+            this(scenario, requiredClients, implementation, null);
         }
 
         public Registration {
@@ -114,6 +118,11 @@ public final class ScenarioRegistry {
         }
         var annotation = matches.getFirst().implementation().getAnnotation(Disabled.class);
         return annotation == null ? null : annotation.value();
+    }
+
+    ModelSettings defaults(String key, boolean external) {
+        var matches = matching(key, external);
+        return matches.size() == 1 ? matches.getFirst().defaults() : null;
     }
 
     private List<Registration> matching(String key, boolean external) {

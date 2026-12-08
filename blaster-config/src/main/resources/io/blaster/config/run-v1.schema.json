@@ -56,7 +56,7 @@
             "minLength": 1
           },
           "model": {
-            "$ref": "#/$defs/model"
+            "$ref": "#/$defs/partialModel"
           }
         }
       }

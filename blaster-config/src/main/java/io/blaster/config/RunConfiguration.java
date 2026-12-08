@@ -3,6 +3,7 @@ package io.blaster.config;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Map;
 import java.util.function.Function;
 
 import io.blaster.bootstrap.Bootstrap;
@@ -20,7 +21,12 @@ public final class RunConfiguration {
 
     public static Bootstrap.PreparedRun prepare(Path file, ScenarioRegistry registry, Bootstrap bootstrap,
                                                 Function<String, String> environment) {
-        var config = RunYaml.read(file, environment, registry);
+        return prepare(file, registry, bootstrap, environment, Map.of());
+    }
+
+    public static Bootstrap.PreparedRun prepare(Path file, ScenarioRegistry registry, Bootstrap bootstrap,
+                                                Function<String, String> environment, Map<String, ModelSettings> overrides) {
+        var config = RunYaml.read(file, environment, registry, overrides);
         var plan = registry.resolvePlan(config);
         var clients = new ArrayList<ClientSpec<?, ?>>();
         config.clients().forEach((name, client) -> {
