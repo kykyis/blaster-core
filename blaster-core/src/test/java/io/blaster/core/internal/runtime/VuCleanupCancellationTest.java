@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.blaster.api.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
+import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
@@ -40,7 +41,7 @@ class VuCleanupCancellationTest {
             teardown.countDown();
             throw new InterruptedException("teardown failure");
         });
-        var executor = new IterationExecutor(new ActionExecutor(clock, state, result -> {}));
+        var executor = new IterationExecutor(new ActionExecutor(clock, state.lock(), state::currentCancellation, result -> {}, ActionObserver.NONE));
         var work = new VuWork(executor, context -> action("wait", active -> {
             started.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));

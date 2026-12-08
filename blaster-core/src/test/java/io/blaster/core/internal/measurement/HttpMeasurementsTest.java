@@ -24,7 +24,7 @@ class HttpMeasurementsTest {
     void groupsByNameAndOnlyCountsExecutedActions() {
         var lock = new Object();
         var measurements = new HttpMeasurements(lock);
-        var executor = new IterationExecutor(new ActionExecutor(NanoClock.system(), new VuControl(lock),
+        var executor = new IterationExecutor(new ActionExecutor(NanoClock.system(), lock, new VuControl(lock)::currentCancellation,
                 result -> {}, measurements));
         var user = new UserContext(UUID.randomUUID(), "orders", 1);
 
@@ -50,7 +50,7 @@ class HttpMeasurementsTest {
     void countsOneAttemptWhenAFailedExchangeRecovers() {
         var lock = new Object();
         var measurements = new HttpMeasurements(lock);
-        var executor = new ActionExecutor(NanoClock.system(), new VuControl(lock), result -> {}, measurements);
+        var executor = new ActionExecutor(NanoClock.system(), lock, new VuControl(lock)::currentCancellation, result -> {}, measurements);
         var user = new UserContext(UUID.randomUUID(), "orders", 1);
         var action = Action.<String>measuredProtocolAction("http", "create", (context, invocation) -> {
             invocation.attempt().run();

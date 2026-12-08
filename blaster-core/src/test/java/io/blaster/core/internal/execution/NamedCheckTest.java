@@ -22,7 +22,7 @@ class NamedCheckTest {
     private final UserContext user = new UserContext(UUID.randomUUID(), "orders", 1);
     private final List<ActionResult<?>> records = new ArrayList<>();
     private final VuControl control = new VuControl(new Object());
-    private final ActionExecutor actions = new ActionExecutor(NanoClock.system(), control, records::add);
+    private final ActionExecutor actions = new ActionExecutor(NanoClock.system(), control.lock(), control::currentCancellation, records::add, ActionObserver.NONE);
 
     @Test
     void checksValuesInOrderAndStopsAtTheFirstFailure() {

@@ -20,7 +20,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ActionCancellationTest {
     private final VuControl control = new VuControl(new Object());
     private final List<ActionResult<?>> records = new ArrayList<>();
-    private final ActionExecutor actions = new ActionExecutor(NanoClock.system(), control, records::add);
+    private final ActionExecutor actions = new ActionExecutor(NanoClock.system(), control.lock(), control::currentCancellation, records::add, ActionObserver.NONE);
     private final UserContext user = new UserContext(UUID.randomUUID(), "orders", 1);
 
     @Test

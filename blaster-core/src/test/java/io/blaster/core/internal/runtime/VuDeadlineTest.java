@@ -7,6 +7,7 @@ import java.util.UUID;
 import io.blaster.api.ActionFailureException;
 import io.blaster.api.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
+import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;
@@ -21,7 +22,7 @@ class VuDeadlineTest {
             var control = new VuControl(new Object(), timer.clock, 0, Duration.ofNanos(10));
             var user = new UserContext(UUID.randomUUID(), "orders", 1, resource -> fail(), control::remainingBudget);
             var results = new ArrayList<ActionResult<?>>();
-            var actions = new ActionExecutor(timer.clock, control, results::add);
+            var actions = new ActionExecutor(timer.clock, control.lock(), control::currentCancellation, results::add, ActionObserver.NONE);
             control.arm(Thread.currentThread(), timer);
             var step = action("exchange", context -> {
                 assertEquals(Duration.ofNanos(10), context.remainingBudget().orElseThrow());

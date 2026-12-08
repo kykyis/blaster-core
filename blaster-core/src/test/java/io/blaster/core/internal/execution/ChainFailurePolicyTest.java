@@ -21,7 +21,7 @@ class ChainFailurePolicyTest {
     private final List<ActionResult<?>> records = new ArrayList<>();
     private final VuControl control = new VuControl(new Object());
     private final IterationExecutor executor = new IterationExecutor(
-            new ActionExecutor(new NanoClock(() -> 0), control, records::add));
+            new ActionExecutor(new NanoClock(() -> 0), control.lock(), control::currentCancellation, records::add, ActionObserver.NONE));
 
     @Test
     void skipsDependentFactoryAndKeepsTheFirstFailureAfterIndependentWork() {

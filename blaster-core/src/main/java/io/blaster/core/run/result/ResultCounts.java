@@ -1,7 +1,5 @@
 package io.blaster.core.run.result;
 
-import io.blaster.core.internal.runtime.ResultCounter;
-
 /** Counts finalized operations independently of any retained diagnostic sample. */
 public record ResultCounts(long succeeded, long failed, long cancelled) {
     public long total() {
@@ -9,10 +7,16 @@ public record ResultCounts(long succeeded, long failed, long cancelled) {
     }
 
     static ResultCounts ofIterations(Iterable<IterationResult> iterations) {
-        var counter = new ResultCounter();
+        long succeeded = 0;
+        long failed = 0;
+        long cancelled = 0;
         for (var iteration : iterations) {
-            counter.record(iteration);
+            switch (iteration.status()) {
+                case SUCCESS -> succeeded++;
+                case FAILED -> failed++;
+                case CANCELLED -> cancelled++;
+            }
         }
-        return counter.snapshot();
+        return new ResultCounts(succeeded, failed, cancelled);
     }
 }

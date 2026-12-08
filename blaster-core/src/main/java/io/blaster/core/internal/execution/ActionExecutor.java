@@ -15,7 +15,6 @@ import io.blaster.api.UserContext;
 import io.blaster.core.internal.execution.ActionObserver.Measurement;
 import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.run.result.ActionResult;
-import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 
 import static io.blaster.api.Failure.Phase.BODY;
@@ -33,17 +32,8 @@ public final class ActionExecutor {
         this(clock, new Object(), cancellationReason, results, ActionObserver.NONE);
     }
 
-    public ActionExecutor(NanoClock clock, VuControl control, Consumer<ActionResult<?>> results) {
-        this(clock, control.lock(), control::currentCancellation, results, ActionObserver.NONE);
-    }
-
-    public ActionExecutor(NanoClock clock, VuControl control, Consumer<ActionResult<?>> results,
-                          ActionObserver observer) {
-        this(clock, control.lock(), control::currentCancellation, results, observer);
-    }
-
-    ActionExecutor(NanoClock clock, Object lock, Supplier<String> cancellationReason,
-                   Consumer<ActionResult<?>> results, ActionObserver observer) {
+    public ActionExecutor(NanoClock clock, Object lock, Supplier<String> cancellationReason,
+                          Consumer<ActionResult<?>> results, ActionObserver observer) {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.lock = lock;
         this.cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
