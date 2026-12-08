@@ -1,8 +1,16 @@
 package io.blaster.config;
 
+import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+import io.blaster.bootstrap.Bootstrap;
+import io.blaster.core.run.plan.ProfilePart;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.ScenarioPlan;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,6 +31,61 @@ class RunYamlTest {
 
     @io.blaster.api.Disabled("Maintenance")
     private static final class DisabledExample {}
+
+    @Test
+    void replacesClosedSegmentsUsingTheTypeInheritedFromYamlAndJson() throws Exception {
+        var patch = new ModelSettings(null, null, null, null, null, null,
+                List.of(new ProfilePart.Ramp(3, Duration.ofSeconds(2))));
+        var file = write(VALID.replace("vus: 2, duration: 30s",
+                "startVus: 1, segments: [{kind: hold, duration: 30s}, {kind: step, toVus: 4}, {kind: hold, duration: 10s}]"));
+        var yamlPlan = prepareSegments(file, patch);
+        assertEquals(2, yamlPlan.closedProfile().targetAt(1_000_000_000L));
+        assertEquals(3, yamlPlan.closedProfile().peakUsers());
+        assertEquals(Duration.ofSeconds(2), yamlPlan.profileDuration());
+
+        Files.writeString(temp.resolve("profile.json"), """
+                {"schemaVersion":1,"scenarios":[{"name":"orders","path":"%s"}],
+                 "model":{"type":"closed","startVus":1,"segments":[{"kind":"hold","duration":"30s"}]}}
+                """.formatted(RunYamlTest.class.getName()));
+        write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");
+        assertEquals(yamlPlan.closedProfile(), prepareSegments(file, patch).closedProfile());
+
+        var fractional = new ModelSettings(null, null, null, null, null, null,
+                List.of(new ProfilePart.Ramp(new BigDecimal("2.5"), Duration.ofSeconds(2))));
+        var failure = assertThrows(ConfigException.class, () -> prepareSegments(file, fractional));
+        assertEquals("/scenarios/0/model/segments/0/toVus", failure.pointer());
+        assertTrue(failure.getMessage().contains("Java override"));
+    }
+
+    @Test
+    void usesOpenRateUnitsForInheritedAndExplicitlySwitchedSegmentTypes() throws Exception {
+        var parts = List.<ProfilePart>of(new ProfilePart.Ramp(new BigDecimal("2.5"), Duration.ofSeconds(2)));
+        var file = write(VALID.replace("type: closed, vus: 2, duration: 30s",
+                "type: open, startUsersPerSecond: 0.5, segments: [{kind: hold, duration: 30s}]"));
+        var inherited = new ModelSettings(null, null, null, null, null, null, parts);
+        var inheritedPlan = prepareSegments(file, inherited);
+        assertEquals(3, inheritedPlan.openProfile().total());
+        assertEquals(Duration.ofSeconds(2), inheritedPlan.profileDuration());
+
+        write(VALID.replace("vus: 2, duration: 30s", "startVus: 1, segments: [{kind: hold, duration: 30s}]"));
+        var switchToOpen = new ModelSettings(ModelSettings.Type.OPEN, null, null, null, null, new BigDecimal("0.5"), parts);
+        assertEquals(inheritedPlan.openProfile().offsetOf(0), prepareSegments(file, switchToOpen).openProfile().offsetOf(0));
+
+        Files.writeString(temp.resolve("profile.json"), """
+                {"schemaVersion":1,"scenarios":[{"name":"orders","path":"%s","tph":3600}],
+                 "model":{"type":"open","startPercent":100,"segments":[{"kind":"hold","duration":"30s"}]}}
+                """.formatted(RunYamlTest.class.getName()));
+        write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");
+        var percent = new ModelSettings(null, null, null, null, null, null,
+                List.of(new ProfilePart.Ramp(300, Duration.ofSeconds(1))));
+        assertEquals(2, prepareSegments(file, percent).openProfile().total());
+    }
+
+    private RunPlan prepareSegments(Path file, ModelSettings patch) {
+        var registry = ScenarioRegistry.registered(new ScenarioRegistry.Registration(
+                new ScenarioPlan("create-and-confirm", user -> fail()), List.of(), RunYamlTest.class));
+        return RunConfiguration.prepare(file, registry, new Bootstrap(), key -> null, Map.of("orders", patch)).plan();
+    }
 
     @Test
     void compilesPercentageProfilesFromEachScenariosExactHourlyRate() throws Exception {

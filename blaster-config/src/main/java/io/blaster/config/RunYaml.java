@@ -140,9 +140,9 @@ public final class RunYaml {
             var modelNode = scenario.get("model");
             if (!grouped.contains(name)) {
                 var defaults = registry == null ? null : registry.defaults(registration, key.equals("path"));
-                var base = settingsNode(defaults, "Java defaults", modelPath);
+                var base = settingsNode(defaults, null, "Java defaults", modelPath);
                 modelNode = overlay(overlay(base, common, modelPath), modelNode, modelPath);
-                modelNode = overlay(modelNode, settingsNode(overrides.get(name), "Java override", modelPath), modelPath);
+                modelNode = overlay(modelNode, settingsNode(overrides.get(name), modelNode, "Java override", modelPath), modelPath);
             } else if (overrides.containsKey(name)) {
                 throw error(Kind.SEMANTIC, modelPath, "Java model overrides require an independent scenario");
             }
@@ -206,7 +206,7 @@ public final class RunYaml {
         return new MappingNode(Tag.MAP, combined, DumperOptions.FlowStyle.BLOCK);
     }
 
-    private Node settingsNode(ModelSettings settings, String origin, String path) {
+    private Node settingsNode(ModelSettings settings, Node inherited, String origin, String path) {
         if (settings == null) {
             return null;
         }
@@ -221,7 +221,8 @@ public final class RunYaml {
             addSetting(fields, "startVus", Tag.INT, settings.startVus(), origin);
             addSetting(fields, "startUsersPerSecond", Tag.FLOAT, settings.startUsersPerSecond(), origin);
             if (settings.segments() != null) {
-                var parts = settings.segments().stream().map(part -> partNode(part, settings, origin)).toList();
+                var target = segmentTarget(settings, inherited, path);
+                var parts = settings.segments().stream().map(part -> partNode(part, target, origin)).toList();
                 var segments = new SequenceNode(Tag.SEQ, parts, DumperOptions.FlowStyle.BLOCK);
                 javaNodes.put(segments, origin);
                 fields.add(new NodeTuple(scalar(Tag.STR, "segments"), segments));
@@ -234,9 +235,22 @@ public final class RunYaml {
         }
     }
 
-    private Node partNode(ProfilePart part, ModelSettings settings, String origin) {
+    private String segmentTarget(ModelSettings settings, Node inherited, String path) {
+        var fields = inherited == null ? Map.<String, Node>of() : mapping(inherited, path);
+        var inheritedType = fields.containsKey("type") ? string(fields.get("type"), path + "/type") : null;
+        var type = settings.type() == null ? inheritedType : settings.type().name().toLowerCase(java.util.Locale.ROOT);
+        if ("closed".equals(type) || type == null && settings.startVus() != null) {
+            return "toVus";
+        }
+        if ("open".equals(inheritedType) && fields.containsKey("startPercent")
+                && settings.startUsersPerSecond() == null) {
+            return "toPercent";
+        }
+        return "toUsersPerSecond";
+    }
+
+    private Node partNode(ProfilePart part, String target, String origin) {
         var fields = new ArrayList<NodeTuple>();
-        var target = settings.type() == ModelSettings.Type.CLOSED || settings.startVus() != null ? "toVus" : "toUsersPerSecond";
         var tag = target.equals("toVus") ? Tag.INT : Tag.FLOAT;
         switch (part) {
             case ProfilePart.Hold hold -> {
