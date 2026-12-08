@@ -85,7 +85,7 @@ public final class Runner {
                     settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings,
                     settings.scheduledClosed() || plan.openProfile() != null ? 32 : Integer.MAX_VALUE);
             if (plan.openProfile() != null) {
-                control.configureOpen(plan.openProfile());
+                control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
             }
             var handle = new RunHandle(runId, control::stop);
             published = handle;

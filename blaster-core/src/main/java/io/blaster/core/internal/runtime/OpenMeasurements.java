@@ -1,5 +1,6 @@
 package io.blaster.core.internal.runtime;
 
+import java.time.Duration;
 import java.util.EnumMap;
 
 import io.blaster.core.internal.measurement.LatencyAccumulator;
@@ -11,6 +12,7 @@ import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
 /** Counters owned by the run state lock. No arrival history grows with the profile. */
 final class OpenMeasurements {
     private final OpenProfile profile;
+    private final OpenPressure pressure;
     private final LatencyAccumulator startDelay = new LatencyAccumulator();
     private final ResultCounter iterations = new ResultCounter();
     private final EnumMap<DropReason, Long> dropped = new EnumMap<>(DropReason.class);
@@ -21,12 +23,27 @@ final class OpenMeasurements {
     private long iterationsStarted;
 
     OpenMeasurements(OpenProfile profile) {
+        this(profile, null);
+    }
+
+    OpenMeasurements(OpenProfile profile, Duration delayThreshold) {
         this.profile = profile;
+        pressure = new OpenPressure(profile, delayThreshold);
+    }
+
+    void schedulerLate(long first, long end, long observedAt) {
+        drop(DropReason.SCHEDULER_LATE, end - first);
+        pressure.late(first, end, observedAt);
+    }
+
+    void capacityBlocked(long dueAt, long observedAt) {
+        pressure.capacityBlocked(dueAt, observedAt);
     }
 
     void started(long dueAt, long startedAt) {
         started++;
         startDelay.record(startedAt - dueAt);
+        pressure.started(dueAt, startedAt);
     }
 
     void drop(DropReason reason, long count) {
@@ -56,6 +73,7 @@ final class OpenMeasurements {
         long due = profile.dueBy(elapsed);
         long pending = due - started - droppedCount - startFailed - cancelled;
         return new SchedulingSnapshot(profile.total(), due, started, dropped, startFailed,
-                cancelled + (stopped ? pending : 0), stopped ? 0 : pending, iterationsStarted, iterations.snapshot(), startDelay.snapshot());
+                cancelled + (stopped ? pending : 0), stopped ? 0 : pending, iterationsStarted, iterations.snapshot(),
+                startDelay.snapshot(), pressure.snapshot(elapsed));
     }
 }

@@ -132,7 +132,7 @@ public final class UserDrive {
             }
 
             long newest = dueCount - 1;
-            control.openDrop(DropReason.SCHEDULER_LATE, newest - cursor);
+            control.openSchedulerLate(cursor, newest);
             cursor = newest;
 
             long due = profile.offsetOf(cursor);
@@ -145,6 +145,7 @@ public final class UserDrive {
                 }
                 control.openDrop(DropReason.QUEUE_EXPIRED, 1);
             } else if (status == VuAdmission.Status.AT_CAPACITY) {
+                control.openCapacityBlocked(due);
                 if (wait == null) {
                     control.openDrop(DropReason.NO_VU_SLOT, 1);
                 } else if (elapsed() >= arrival.expiresAt() && elapsed() < end) {
@@ -158,7 +159,7 @@ public final class UserDrive {
             cursor++;
         }
         if (!control.stopped()) {
-            control.openDrop(DropReason.SCHEDULER_LATE, profile.total() - cursor);
+            control.openSchedulerLate(cursor, profile.total());
             control.openDrop(DropReason.WINDOW_ENDED, pending.size());
         }
     }

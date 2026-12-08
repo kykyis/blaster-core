@@ -106,8 +106,8 @@ public final class RunControl {
         this.interruptWaitNanos = interruptWaitNanos;
     }
 
-    public synchronized void configureOpen(OpenProfile profile) {
-        open = new OpenMeasurements(profile);
+    public synchronized void configureOpen(OpenProfile profile, Duration startDelayThreshold) {
+        open = new OpenMeasurements(profile, startDelayThreshold);
     }
 
     synchronized void openStarted(long due, long actual) {
@@ -119,6 +119,18 @@ public final class RunControl {
     synchronized void openDrop(DropReason reason, long count) {
         if (snapshot == null && !stopped) {
             open.drop(reason, count);
+        }
+    }
+
+    synchronized void openSchedulerLate(long first, long end) {
+        if (snapshot == null && !stopped && end > first) {
+            open.schedulerLate(first, end, NanoClock.elapsed(windowStart, clock.now()));
+        }
+    }
+
+    synchronized void openCapacityBlocked(long dueAt) {
+        if (snapshot == null && !stopped) {
+            open.capacityBlocked(dueAt, NanoClock.elapsed(windowStart, clock.now()));
         }
     }
 

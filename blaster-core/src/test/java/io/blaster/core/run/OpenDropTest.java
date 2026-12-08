@@ -44,7 +44,8 @@ class OpenDropTest {
                 }
             });
             var handle = runner.start(RunPlan.open(scenario, 1,
-                    new OpenProfile(BigDecimal.valueOf(4), Duration.ofSeconds(1))));
+                    new OpenProfile(BigDecimal.valueOf(4), Duration.ofSeconds(1)))
+                    .withStartDelayThreshold(Duration.ofMillis(4)));
             try {
                 assertEquals(1_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
                 assertEquals(125_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
@@ -69,6 +70,10 @@ class OpenDropTest {
             assertEquals(1, result.droppedByReason().get(DropReason.NO_VU_SLOT));
             assertEquals(0, result.pending());
             assertEquals(1, visits.get());
+            var pressure = result.recentPressure().getFirst();
+            assertEquals(1, pressure.capacityBlocked());
+            assertEquals(2, pressure.schedulerLate());
+            assertEquals(1, pressure.delayedStarts());
         }
     }
 }

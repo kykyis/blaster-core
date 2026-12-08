@@ -1,15 +1,18 @@
 package io.blaster.core.run.plan;
 
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
 
 public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
-                      Lifecycle<ScopeContext, ScopeResult> lifecycle, ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait) {
+                      Lifecycle<ScopeContext, ScopeResult> lifecycle, ClosedProfile closedProfile, OpenProfile openProfile,
+                      ArrivalWait arrivalWait, Duration startDelayThreshold) {
     public RunPlan {
         scenarios = List.copyOf(scenarios);
         Objects.requireNonNull(settings, "settings");
@@ -27,6 +30,9 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
         if (arrivalWait != null && openProfile == null) {
             throw new IllegalArgumentException("Only open arrivals can wait for capacity");
         }
+        if (startDelayThreshold != null && (openProfile == null || NanoClock.toNanos(startDelayThreshold) == 0)) {
+            throw new IllegalArgumentException("Start delay threshold must be positive and requires an open profile");
+        }
         var ids = new HashSet<String>();
         for (var scenario : scenarios) {
             if (!ids.add(scenario.id())) {
@@ -36,6 +42,17 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
         if (!ids.contains(settings.scenarioId())) {
             throw new IllegalArgumentException("Unknown scenario ID: " + settings.scenarioId());
         }
+    }
+
+    public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,
+                   ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait) {
+        this(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait, null);
+    }
+
+    /** Enables the pressure signal for starts delayed beyond the given threshold. */
+    public RunPlan withStartDelayThreshold(Duration threshold) {
+        return new RunPlan(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait,
+                Objects.requireNonNull(threshold, "threshold"));
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,

@@ -14,6 +14,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class OpenMeasurementsTest {
     @Test
+    void assignsPlanAndDelayedStartToTheirOwnBucketsAndKeepsBoundedHistory() {
+        var metrics = new OpenMeasurements(new OpenProfile(BigDecimal.ONE, Duration.ofMinutes(2)), Duration.ofMillis(50));
+        metrics.started(500_000_000L, 2_000_000_000L);
+        var pressure = metrics.snapshot(2_000_000_000L, false).recentPressure();
+        assertEquals(1, pressure.get(0).plannedDue());
+        assertEquals(0, pressure.get(0).started());
+        assertEquals(0, pressure.get(1).delayedStarts());
+        assertEquals(1, pressure.get(2).started());
+        assertEquals(1, pressure.get(2).delayedStarts());
+        metrics.schedulerLate(1, 100, 100_000_000_000L);
+        var later = metrics.snapshot(100_000_000_000L, false);
+        assertEquals(99, later.dropped());
+        assertEquals(16, later.recentPressure().size());
+        assertEquals(1, later.recentPressure().getFirst().schedulerLate());
+        assertEquals(0, later.recentPressure().getLast().delayedStarts());
+    }
+
+    @Test
     void distinguishesPlannedDueStartedAndPendingAndFreezesEachSnapshot() {
         var metrics = new OpenMeasurements(new OpenProfile(BigDecimal.valueOf(4), Duration.ofSeconds(1)));
         assertEquals(4, metrics.snapshot(-1, false).plannedSlots());
