@@ -9,7 +9,7 @@ import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
 
 public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
-                      Lifecycle<ScopeContext, ScopeResult> lifecycle, ClosedProfile closedProfile) {
+                      Lifecycle<ScopeContext, ScopeResult> lifecycle, ClosedProfile closedProfile, OpenProfile openProfile) {
     public RunPlan {
         scenarios = List.copyOf(scenarios);
         Objects.requireNonNull(settings, "settings");
@@ -18,6 +18,11 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
                 || closedProfile.peakUsers() > settings.maxActiveUsers()
                 || !closedProfile.duration().equals(settings.iterations().window()))) {
             throw new IllegalArgumentException("Closed profile must fit the run cap and iteration window");
+        }
+        if (openProfile != null && (closedProfile != null || settings.scheduledClosed()
+                || settings.iterations().maxIterations() != 1
+                || !openProfile.duration().equals(settings.iterations().window()))) {
+            throw new IllegalArgumentException("Open arrivals require one iteration in the profile window");
         }
         var ids = new HashSet<String>();
         for (var scenario : scenarios) {
@@ -31,12 +36,17 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle) {
-        this(scenarios, settings, lifecycle, null);
+        this(scenarios, settings, lifecycle, null, null);
     }
 
     public static RunPlan closed(ScenarioPlan scenario, int cap, ClosedProfile profile) {
         var settings = RunSettings.constantClosed(scenario.id(), Math.max(1, profile.peakUsers()), cap, profile.duration());
-        return new RunPlan(List.of(scenario), settings, Lifecycle.none(), profile);
+        return new RunPlan(List.of(scenario), settings, Lifecycle.none(), profile, null);
+    }
+
+    public static RunPlan open(ScenarioPlan scenario, int cap, OpenProfile profile) {
+        var settings = new RunSettings(scenario.id(), 1, cap, new IterationPolicy(1, profile.duration()));
+        return new RunPlan(List.of(scenario), settings, Lifecycle.none(), null, profile);
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings) {

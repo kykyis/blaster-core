@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
@@ -12,9 +13,11 @@ import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.ClosedProfile;
+import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.VuResult;
+import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
 
 import static io.blaster.api.failure.Failure.Phase.BODY;
 import static io.blaster.api.failure.Failure.Phase.START_VU;
@@ -45,7 +48,9 @@ public final class UserDrive {
         control.wakeDriverOnStop(() -> notifications.offer(WAKE));
         try {
             var settings = plan.settings();
-            if (settings.scheduledClosed()) {
+            if (plan.openProfile() != null) {
+                runOpen(plan.openProfile());
+            } else if (settings.scheduledClosed()) {
                 var curve = plan.closedProfile() == null
                         ? new ClosedProfile(settings.users(), settings.users(), settings.iterations().window())
                         : plan.closedProfile();
@@ -103,6 +108,31 @@ public final class UserDrive {
         }
     }
 
+    private void runOpen(OpenProfile profile) {
+        long cursor = 0;
+        long end = profile.duration().toNanos();
+        timer.schedule(origin + end, control::completeUserAdmission);
+        while (!control.stopped() && elapsed() < end) {
+            if (cursor >= profile.total()) {
+                awaitAt(end);
+                continue;
+            }
+            long due = profile.offsetOf(cursor);
+            if (elapsed() < due) {
+                awaitAt(due);
+                continue;
+            }
+            var status = launch(() -> elapsed() < end, false, startedAt -> control.openStarted(due, startedAt));
+            if (status == VuAdmission.Status.AT_CAPACITY) {
+                control.openDrop(DropReason.NO_VU_SLOT, 1);
+            }
+            cursor++;
+        }
+        if (!control.stopped()) {
+            control.openDrop(DropReason.SCHEDULER_LATE, profile.total() - cursor);
+        }
+    }
+
     private long elapsed() {
         return NanoClock.elapsed(origin, clock.now());
     }
@@ -120,6 +150,10 @@ public final class UserDrive {
     }
 
     private VuAdmission.Status launch(BooleanSupplier eligible, boolean lastFixed) {
+        return launch(eligible, lastFixed, ignored -> {});
+    }
+
+    private VuAdmission.Status launch(BooleanSupplier eligible, boolean lastFixed, LongConsumer onStarted) {
         var settings = plan.settings();
         var scenario = plan.selectedScenario();
         var launch = control.slots().launch(scenario.id(), eligible, (user, reservedAt) -> {
@@ -136,12 +170,16 @@ public final class UserDrive {
                 control.completeUserAdmission();
             }
             return vu;
-        });
+        }, onStarted);
         if (launch.status() == VuAdmission.Status.STARTED) {
             active.put(launch.id(), launch.user());
         } else {
             control.discard(launch.id());
-            if (launch.status() != VuAdmission.Status.ADMISSION_CLOSED && failure == null) {
+            if (plan.openProfile() != null && launch.status() == VuAdmission.Status.START_FAILED) {
+                control.openStartFailed();
+            }
+            if (launch.status() != VuAdmission.Status.ADMISSION_CLOSED && failure == null
+                    && (plan.openProfile() == null || launch.cause() instanceof Error)) {
                 failure = new Failure(launch.status().name(), START_VU, launch.cause());
                 if (launch.cause() instanceof Error error && !(error instanceof AssertionError)) {
                     control.abort(failure, null);

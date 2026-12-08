@@ -120,9 +120,14 @@ public final class VuWork {
 
     private VuResult executeIterations(List<IterationResult> iterations, ResultCounter counts) {
         var history = run.history();
-        while (run.admit(() -> !control.retiring() && control.currentCancellation() == null
-                && counts.total() < policy.maxIterations()
-                && (window == null || window.contains(clock.now())))) {
+        while (run.admit(() -> {
+            boolean admitted = !control.retiring() && control.currentCancellation() == null
+                    && counts.total() < policy.maxIterations() && (window == null || window.contains(clock.now()));
+            if (admitted) {
+                run.openIterationStarted();
+            }
+            return admitted;
+        })) {
             var iteration = executor.execute(scenario, user).numbered(counts.total() + 1);
             counts.record(iteration);
             run.recordIteration(iteration);

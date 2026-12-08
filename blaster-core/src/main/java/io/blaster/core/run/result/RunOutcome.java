@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import io.blaster.api.failure.Failure;
@@ -11,7 +12,7 @@ import io.blaster.api.failure.Failure;
 public record RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
                          Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
                          PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
-                         HttpMetricsSnapshot httpMetrics, VuHistory vuHistory) {
+                         HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling) {
     public enum Status {
         COMPLETED, STOPPED, FAILED, STOP_INCOMPLETE, ABORTED
     }
@@ -37,6 +38,14 @@ public record RunOutcome(UUID runId, Status status, Window window, Failure failu
                       HttpMetricsSnapshot httpMetrics) {
         this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
                 actionCounts, iterationCounts, httpMetrics, VuHistory.of(users.values()));
+    }
+
+    public RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
+                      Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+                      PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
+                      HttpMetricsSnapshot httpMetrics, VuHistory vuHistory) {
+        this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
+                actionCounts, iterationCounts, httpMetrics, vuHistory, Optional.empty());
     }
 
     public RunOutcome {

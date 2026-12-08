@@ -8,6 +8,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
+import java.util.function.LongConsumer;
 
 import io.blaster.api.context.UserContext;
 import io.blaster.core.run.result.VuResult;
@@ -55,6 +56,11 @@ public final class VuAdmission {
     }
 
     Result launch(String scenarioId, BooleanSupplier eligible, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory) {
+        return launch(scenarioId, eligible, factory, ignored -> {});
+    }
+
+    Result launch(String scenarioId, BooleanSupplier eligible, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory,
+                  LongConsumer onStarted) {
         long id;
         long reservedAt;
         synchronized (lock) {
@@ -78,9 +84,13 @@ public final class VuAdmission {
                 active.put(id, vu);
                 vu.start();
                 started = true;
+                onStarted.accept(clock.now());
             }
             return new Result(Status.STARTED, vu, null, id);
         } catch (RuntimeException | Error failure) {
+            if (started) {
+                throw failure;
+            }
             return new Result(Status.START_FAILED, null, failure, id);
         } finally {
             if (!started) {

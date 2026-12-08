@@ -83,7 +83,10 @@ public final class Runner {
             var settings = plan.settings();
             var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
                     settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings,
-                    settings.scheduledClosed() ? 32 : Integer.MAX_VALUE);
+                    settings.scheduledClosed() || plan.openProfile() != null ? 32 : Integer.MAX_VALUE);
+            if (plan.openProfile() != null) {
+                control.configureOpen(plan.openProfile());
+            }
             var handle = new RunHandle(runId, control::stop);
             published = handle;
             control.attach(handle::publish);

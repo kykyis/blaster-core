@@ -19,9 +19,12 @@ import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.plan.HistorySettings;
+import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.result.HttpMetricsSnapshot;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.RunOutcome;
+import io.blaster.core.run.result.SchedulingSnapshot;
+import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
 import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.result.VuResult;
 import io.blaster.core.run.result.VuHistory;
@@ -61,6 +64,8 @@ public final class RunControl {
     private Long lastWorkEnd;
     private boolean admissionsComplete;
     private boolean stopped;
+    private long stoppedAt;
+    private OpenMeasurements open;
     private boolean finished;
     private Long forceAt;
     private Long resultAt;
@@ -99,6 +104,43 @@ public final class RunControl {
         this.timer = timer;
         this.graceNanos = graceNanos;
         this.interruptWaitNanos = interruptWaitNanos;
+    }
+
+    public synchronized void configureOpen(OpenProfile profile) {
+        open = new OpenMeasurements(profile);
+    }
+
+    synchronized void openStarted(long due, long actual) {
+        if (snapshot == null) {
+            open.started(due, NanoClock.elapsed(windowStart, actual));
+        }
+    }
+
+    synchronized void openDrop(DropReason reason, long count) {
+        if (snapshot == null && !stopped) {
+            open.drop(reason, count);
+        }
+    }
+
+    synchronized void openStartFailed() {
+        if (snapshot == null) {
+            open.failedStart();
+        }
+    }
+
+    synchronized void openIterationStarted() {
+        if (open != null && snapshot == null) {
+            open.iterationStarted();
+        }
+    }
+
+    private Optional<SchedulingSnapshot> scheduling(long boundary) {
+        if (open == null) {
+            return Optional.empty();
+        }
+        long elapsed = window == RunOutcome.Window.NOT_STARTED ? -1
+                : NanoClock.elapsed(windowStart, stopped ? stoppedAt : boundary);
+        return Optional.of(open.snapshot(elapsed, stopped));
     }
 
     public NamedClients clients() {
@@ -247,6 +289,9 @@ public final class RunControl {
         freezeIfDue();
         if (snapshot == null) {
             iterationCounts.record(iteration);
+            if (open != null) {
+                open.iterationFinished(iteration);
+            }
         }
     }
 
@@ -316,7 +361,8 @@ public final class RunControl {
     private void setStopBoundaries(long grace) {
         stopped = true;
         slots.close();
-        forceAt = clock.now() + grace;
+        stoppedAt = clock.now();
+        forceAt = stoppedAt + grace;
         resultAt = forceAt + interruptWaitNanos;
         wakeDriver.run();
     }
@@ -348,7 +394,7 @@ public final class RunControl {
             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
             publish(new RunOutcome(runId, status, window, fatal == null ? workFailure : fatal,
                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory()));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(), scheduling(resultAt)));
         }
     }
 
@@ -418,7 +464,7 @@ public final class RunControl {
                     : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
             publish(new RunOutcome(runId, status, window, primary,
                     cleanupFailures, confirmed, actions, List.of(), null,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(clock.now()), vuHistory()));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(clock.now()), vuHistory(), scheduling(clock.now())));
         }
         return List.copyOf(cleanupFailures);
     }
