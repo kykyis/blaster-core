@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 import io.blaster.core.run.result.LatencySummary.Limit;
 import io.blaster.core.run.result.LatencySummary.Value;
 import io.blaster.core.run.result.RunOutcome.PendingStage;

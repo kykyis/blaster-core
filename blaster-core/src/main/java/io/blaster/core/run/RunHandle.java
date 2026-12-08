@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 import io.blaster.core.run.result.RunOutcome;
 
 public final class RunHandle {

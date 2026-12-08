@@ -2,8 +2,8 @@ package io.blaster.http.response;
 
 import java.util.Objects;
 
-import io.blaster.api.Check;
-import io.blaster.api.CheckResult;
+import io.blaster.api.check.Check;
+import io.blaster.api.check.CheckResult;
 import tools.jackson.databind.JsonNode;
 
 import static io.blaster.http.response.JsonLookup.Status.FOUND;

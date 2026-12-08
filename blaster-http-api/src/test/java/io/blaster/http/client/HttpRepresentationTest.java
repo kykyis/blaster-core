@@ -3,7 +3,7 @@ package io.blaster.http.client;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import org.junit.jupiter.api.Test;

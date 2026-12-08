@@ -1,4 +1,4 @@
-package io.blaster.api;
+package io.blaster.api.failure;
 
 @FunctionalInterface
 public interface FailureHandler<T> {

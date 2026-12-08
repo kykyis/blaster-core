@@ -30,7 +30,7 @@ class HttpActionNamingTest {
         });
         var scenario = new ScenarioPlan("checkout", user -> client.post("http://localhost/orders/" + user.vuId())
                 .query("secret", "variant" + user.vuId()).named("confirmOrder").send().asText()
-                .check("status", response -> io.blaster.api.CheckResult.pass())
+                .check("status", response -> io.blaster.api.check.CheckResult.pass())
                 .onFailure((failure, draft) -> fail()));
         var plan = new RunPlan(List.of(scenario), new RunSettings("checkout", 2));
         var result = new Runner().start(plan).outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);

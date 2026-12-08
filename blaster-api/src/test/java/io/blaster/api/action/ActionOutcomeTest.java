@@ -1,9 +1,11 @@
-package io.blaster.api;
+package io.blaster.api.action;
+
+import io.blaster.api.failure.Failure;
 
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.ActionOutcome.Status.*;
-import static io.blaster.api.Failure.Phase.BODY;
+import static io.blaster.api.action.ActionOutcome.Status.*;
+import static io.blaster.api.failure.Failure.Phase.BODY;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ActionOutcomeTest {

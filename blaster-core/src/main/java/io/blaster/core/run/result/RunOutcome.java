@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 
 public record RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
                          Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,

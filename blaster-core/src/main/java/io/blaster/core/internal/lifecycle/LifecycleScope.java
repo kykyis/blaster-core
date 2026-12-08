@@ -5,7 +5,7 @@ import java.util.function.Consumer;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ResourceScope;
 
-import static io.blaster.api.Failure.Phase.TEARDOWN;
+import static io.blaster.api.failure.Failure.Phase.TEARDOWN;
 
 public final class LifecycleScope<C, R> {
     private final C context;

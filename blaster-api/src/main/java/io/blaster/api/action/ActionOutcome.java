@@ -1,6 +1,8 @@
-package io.blaster.api;
+package io.blaster.api.action;
 
 import java.util.Objects;
+
+import io.blaster.api.failure.Failure;
 
 public record ActionOutcome<T>(Status status, boolean hasValue, T value, Failure failure) {
     public enum Status {

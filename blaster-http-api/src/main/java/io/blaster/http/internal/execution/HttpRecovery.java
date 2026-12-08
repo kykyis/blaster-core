@@ -3,9 +3,9 @@ package io.blaster.http.internal.execution;
 import java.util.Objects;
 import java.util.function.Function;
 
-import io.blaster.api.Failure;
-import io.blaster.api.FailureDraft;
-import io.blaster.api.FailureHandler;
+import io.blaster.api.failure.Failure;
+import io.blaster.api.failure.FailureDraft;
+import io.blaster.api.failure.FailureHandler;
 import io.blaster.http.failure.HttpFailure;
 import io.blaster.http.failure.HttpFailureDraft;
 import io.blaster.http.failure.HttpFailureHandler;

@@ -1,6 +1,8 @@
-package io.blaster.api;
+package io.blaster.api.action;
 
 import java.util.Objects;
+
+import io.blaster.api.failure.Failure;
 
 /** Per-invocation access to the runner's cancellation boundary. */
 public final class ActionInvocation {

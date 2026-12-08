@@ -10,8 +10,8 @@ import io.blaster.core.run.plan.ScenarioPlan;
 
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
-import static io.blaster.api.Chain.chain;
+import static io.blaster.api.action.Action.action;
+import static io.blaster.api.action.Chain.chain;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RunHistoryTest {

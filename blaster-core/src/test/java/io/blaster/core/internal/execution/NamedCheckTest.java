@@ -6,16 +6,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import io.blaster.api.Check;
-import io.blaster.api.CheckResult;
-import io.blaster.api.UserContext;
+import io.blaster.api.check.Check;
+import io.blaster.api.check.CheckResult;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
-import static io.blaster.api.Failure.Phase.CHECK;
+import static io.blaster.api.action.Action.action;
+import static io.blaster.api.failure.Failure.Phase.CHECK;
 import static org.junit.jupiter.api.Assertions.*;
 
 class NamedCheckTest {

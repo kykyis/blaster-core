@@ -6,15 +6,15 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.blaster.api.ActionFailureException;
-import io.blaster.api.UserContext;
+import io.blaster.api.failure.ActionFailureException;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
-import static io.blaster.api.Chain.chain;
-import static io.blaster.api.Failure.Phase.BUILD_NEXT_ACTION;
+import static io.blaster.api.action.Action.action;
+import static io.blaster.api.action.Chain.chain;
+import static io.blaster.api.failure.Failure.Phase.BUILD_NEXT_ACTION;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChainTest {

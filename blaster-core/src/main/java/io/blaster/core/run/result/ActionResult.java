@@ -1,7 +1,7 @@
 package io.blaster.core.run.result;
 
-import io.blaster.api.ActionOutcome;
-import io.blaster.api.Failure;
+import io.blaster.api.action.ActionOutcome;
+import io.blaster.api.failure.Failure;
 
 public record ActionResult<T>(String name, ActionOutcome<T> outcome, long durationNanos, boolean cancelled,
                               String scenarioId) {

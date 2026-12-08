@@ -4,15 +4,15 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.UUID;
 
-import io.blaster.api.ActionFailureException;
-import io.blaster.api.UserContext;
+import io.blaster.api.failure.ActionFailureException;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
+import static io.blaster.api.action.Action.action;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VuDeadlineTest {

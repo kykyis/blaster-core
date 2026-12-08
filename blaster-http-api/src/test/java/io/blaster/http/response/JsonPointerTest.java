@@ -2,11 +2,11 @@ package io.blaster.http.response;
 
 import java.util.List;
 
-import io.blaster.api.ActionOutcome;
+import io.blaster.api.action.ActionOutcome;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
-import static io.blaster.api.Chain.chain;
+import static io.blaster.api.action.Action.action;
+import static io.blaster.api.action.Chain.chain;
 import static io.blaster.http.response.JsonPointer.jsonPointer;
 import static org.junit.jupiter.api.Assertions.*;
 

@@ -1,4 +1,6 @@
-package io.blaster.api;
+package io.blaster.api.action;
+
+import io.blaster.api.context.UserContext;
 
 @FunctionalInterface
 public interface ActionBody<T> {

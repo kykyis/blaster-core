@@ -7,9 +7,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import io.blaster.api.Action;
-import io.blaster.api.ActionOutcome;
-import io.blaster.api.UserContext;
+import io.blaster.api.action.Action;
+import io.blaster.api.action.ActionOutcome;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ResourceScope;

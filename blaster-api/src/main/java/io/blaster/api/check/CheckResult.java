@@ -1,4 +1,4 @@
-package io.blaster.api;
+package io.blaster.api.check;
 
 public record CheckResult(boolean passed, Object detail) {
     public static CheckResult pass() {

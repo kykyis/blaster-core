@@ -3,7 +3,7 @@ package io.blaster.core.lifecycle;
 import java.util.Objects;
 import java.util.UUID;
 
-import io.blaster.api.NamedClients;
+import io.blaster.api.context.NamedClients;
 
 public record ScopeContext(UUID runId, String scenarioId, ResourceScope resources, NamedClients clients) {
     public ScopeContext(UUID runId, String scenarioId, ResourceScope resources) {

@@ -2,7 +2,7 @@ package io.blaster.http.failure;
 
 import java.util.Objects;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 import io.blaster.http.response.RawResponse;
 import io.blaster.http.transport.TransportFailure;
 

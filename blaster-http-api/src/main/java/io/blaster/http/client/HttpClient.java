@@ -6,11 +6,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
-import io.blaster.api.Action;
-import io.blaster.api.Check;
-import io.blaster.api.CheckResult;
-import io.blaster.api.Failure;
-import io.blaster.api.FailureHandler;
+import io.blaster.api.action.Action;
+import io.blaster.api.check.Check;
+import io.blaster.api.check.CheckResult;
+import io.blaster.api.failure.Failure;
+import io.blaster.api.failure.FailureHandler;
 import io.blaster.http.failure.HttpFailureHandler;
 import io.blaster.http.internal.execution.HttpActionExecution;
 import io.blaster.http.internal.execution.HttpRecovery;

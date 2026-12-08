@@ -5,11 +5,11 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
-import io.blaster.api.Action;
-import io.blaster.api.ActionOutcome;
-import io.blaster.api.CheckResult;
-import io.blaster.api.Failure;
-import io.blaster.api.UserContext;
+import io.blaster.api.action.Action;
+import io.blaster.api.action.ActionOutcome;
+import io.blaster.api.check.CheckResult;
+import io.blaster.api.failure.Failure;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.time.NanoClock;
 import org.junit.jupiter.api.Test;
 

@@ -7,7 +7,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import io.blaster.api.UserContext;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.execution.IterationExecutor;
@@ -19,8 +19,8 @@ import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.result.VuResult;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
-import static io.blaster.api.Failure.Phase.TEARDOWN;
+import static io.blaster.api.action.Action.action;
+import static io.blaster.api.failure.Failure.Phase.TEARDOWN;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VuCleanupCancellationTest {

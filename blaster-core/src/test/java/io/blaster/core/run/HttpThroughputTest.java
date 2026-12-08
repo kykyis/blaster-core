@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 
-import io.blaster.api.Action;
-import io.blaster.api.ActionOutcome;
+import io.blaster.api.action.Action;
+import io.blaster.api.action.ActionOutcome;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ScopeContext;
@@ -18,7 +18,7 @@ import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.RunOutcome;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Chain.chain;
+import static io.blaster.api.action.Chain.chain;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpThroughputTest {

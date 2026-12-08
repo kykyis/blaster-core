@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
+import static io.blaster.api.action.Action.action;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ForcedStopTest {

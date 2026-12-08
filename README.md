@@ -26,10 +26,15 @@ On Windows, run `.\gradlew.bat check assemble`. The checks do not require Docker
 
 ## Java package imports
 
-Existing scenarios that imported classes from `io.blaster.core` or `io.blaster.http` need the new imports.
+Use these imports when migrating a scenario from the earlier flat Java packages.
 
 | Types | Package |
 | --- | --- |
+| `Scenario` | `io.blaster.api` |
+| `Action`, `Chain`, `Iteration`, action bodies and outcomes | `io.blaster.api.action` |
+| `Check`, `CheckResult` | `io.blaster.api.check` |
+| `UserContext`, named clients and user variables | `io.blaster.api.context` |
+| `Failure`, failure handlers and recovery drafts | `io.blaster.api.failure` |
 | `Runner`, `RunHandle` | `io.blaster.core.run` |
 | `RunPlan`, `ScenarioPlan`, run settings and policies | `io.blaster.core.run.plan` |
 | `RunOutcome`, iteration and action results, counts | `io.blaster.core.run.result` |
@@ -96,7 +101,7 @@ when the create request times out. A complete response without `orderId` fails e
 import io.blaster.api.Scenario;
 import io.blaster.http.client.HttpClient;
 
-import static io.blaster.api.Chain.chain;
+import static io.blaster.api.action.Chain.chain;
 
 class OrderScenario {
     static Scenario orders() {

@@ -1,4 +1,4 @@
-package io.blaster.api;
+package io.blaster.api.check;
 
 @FunctionalInterface
 public interface Check<T> {

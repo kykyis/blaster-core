@@ -4,15 +4,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import io.blaster.api.Action;
+import io.blaster.api.action.Action;
 import io.blaster.api.Scenario;
-import io.blaster.api.UserContext;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
-import static io.blaster.api.Failure.Phase.BUILD_ITERATION;
+import static io.blaster.api.action.Action.action;
+import static io.blaster.api.failure.Failure.Phase.BUILD_ITERATION;
 import static org.junit.jupiter.api.Assertions.*;
 
 class IterationExecutorTest {

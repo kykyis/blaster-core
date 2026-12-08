@@ -4,16 +4,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import io.blaster.api.ActionFailureException;
-import io.blaster.api.UserContext;
+import io.blaster.api.failure.ActionFailureException;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.IterationResult.Status;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
-import static io.blaster.api.Chain.chain;
+import static io.blaster.api.action.Action.action;
+import static io.blaster.api.action.Chain.chain;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ChainFailurePolicyTest {

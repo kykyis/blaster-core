@@ -3,7 +3,7 @@ package io.blaster.core.internal.lifecycle;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-import io.blaster.api.NamedClients;
+import io.blaster.api.context.NamedClients;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;

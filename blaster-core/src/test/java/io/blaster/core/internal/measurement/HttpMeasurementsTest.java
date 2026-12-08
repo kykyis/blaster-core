@@ -5,10 +5,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import io.blaster.api.Action;
-import io.blaster.api.ActionOutcome;
-import io.blaster.api.Failure;
-import io.blaster.api.UserContext;
+import io.blaster.api.action.Action;
+import io.blaster.api.action.ActionOutcome;
+import io.blaster.api.failure.Failure;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.internal.execution.IterationExecutor;
@@ -16,7 +16,7 @@ import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Chain.chain;
+import static io.blaster.api.action.Chain.chain;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpMeasurementsTest {

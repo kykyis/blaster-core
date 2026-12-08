@@ -13,8 +13,8 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
-import io.blaster.api.Failure;
-import io.blaster.api.NamedClients;
+import io.blaster.api.failure.Failure;
+import io.blaster.api.context.NamedClients;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.run.result.ActionResult;

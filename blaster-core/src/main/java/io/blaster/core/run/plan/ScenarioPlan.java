@@ -3,7 +3,7 @@ package io.blaster.core.run.plan;
 import java.util.Objects;
 
 import io.blaster.api.Scenario;
-import io.blaster.api.UserContext;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;

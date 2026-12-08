@@ -6,7 +6,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
-import io.blaster.api.UserContext;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.internal.runtime.RunControl;
@@ -21,7 +21,7 @@ import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.result.VuResult;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
+import static io.blaster.api.action.Action.action;
 import static io.blaster.core.run.RunFixtures.await;
 import static io.blaster.core.run.RunFixtures.result;
 import static org.junit.jupiter.api.Assertions.*;

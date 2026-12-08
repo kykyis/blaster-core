@@ -7,7 +7,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-import io.blaster.api.UserContext;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.time.NanoClock;
@@ -16,7 +16,7 @@ import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.VuResult;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
+import static io.blaster.api.action.Action.action;
 import static org.junit.jupiter.api.Assertions.*;
 
 class VuLifecycleTest {

@@ -2,7 +2,7 @@ package io.blaster.core.run.result;
 
 import java.util.List;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 
 public record VuResult(Status status, Failure failure, List<IterationResult> iterations,
                        List<Failure> cleanupFailures, String detail, ResultCounts iterationCounts) {

@@ -4,12 +4,12 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Failure.Phase.BODY;
-import static io.blaster.api.Failure.Phase.RESOURCE_CLOSE;
+import static io.blaster.api.failure.Failure.Phase.BODY;
+import static io.blaster.api.failure.Failure.Phase.RESOURCE_CLOSE;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ResourceScopeTest {

@@ -1,6 +1,6 @@
 package io.blaster.core.run.result;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 
 public record IterationResult(Status status, Failure failure, boolean buildFailed, long number) {
     public enum Status {

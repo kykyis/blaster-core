@@ -4,22 +4,22 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import io.blaster.api.Action;
-import io.blaster.api.ActionFailureException;
-import io.blaster.api.ActionInvocation;
-import io.blaster.api.ActionOutcome;
-import io.blaster.api.Failure.CheckDiagnostic;
-import io.blaster.api.Failure;
-import io.blaster.api.FailureDraft;
-import io.blaster.api.UserContext;
+import io.blaster.api.action.Action;
+import io.blaster.api.failure.ActionFailureException;
+import io.blaster.api.action.ActionInvocation;
+import io.blaster.api.action.ActionOutcome;
+import io.blaster.api.failure.Failure.CheckDiagnostic;
+import io.blaster.api.failure.Failure;
+import io.blaster.api.failure.FailureDraft;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.execution.ActionObserver.Measurement;
 import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.internal.time.NanoClock;
 
-import static io.blaster.api.Failure.Phase.BODY;
-import static io.blaster.api.Failure.Phase.CHECK;
-import static io.blaster.api.Failure.Phase.ON_FAILURE;
+import static io.blaster.api.failure.Failure.Phase.BODY;
+import static io.blaster.api.failure.Failure.Phase.CHECK;
+import static io.blaster.api.failure.Failure.Phase.ON_FAILURE;
 
 public final class ActionExecutor {
     private final NanoClock clock;

@@ -8,13 +8,13 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import io.blaster.core.run.RunFixtures;
-import io.blaster.api.UserContext;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
+import static io.blaster.api.action.Action.action;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ActionCancellationTest {

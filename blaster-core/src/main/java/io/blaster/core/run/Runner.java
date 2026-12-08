@@ -11,8 +11,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
 
-import io.blaster.api.Failure;
-import io.blaster.api.NamedClients;
+import io.blaster.api.failure.Failure;
+import io.blaster.api.context.NamedClients;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
 import io.blaster.core.lifecycle.ResourceScope;
@@ -32,9 +32,9 @@ import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.VuResult;
 
-import static io.blaster.api.Failure.Phase.BODY;
-import static io.blaster.api.Failure.Phase.SETUP;
-import static io.blaster.api.Failure.Phase.START_VU;
+import static io.blaster.api.failure.Failure.Phase.BODY;
+import static io.blaster.api.failure.Failure.Phase.SETUP;
+import static io.blaster.api.failure.Failure.Phase.START_VU;
 
 public final class Runner {
     private final NanoClock clock;

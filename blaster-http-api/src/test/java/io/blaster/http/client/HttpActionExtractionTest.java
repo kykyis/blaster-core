@@ -1,6 +1,6 @@
 package io.blaster.http.client;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 import io.blaster.http.response.JsonChecks;
 import org.junit.jupiter.api.Test;
 

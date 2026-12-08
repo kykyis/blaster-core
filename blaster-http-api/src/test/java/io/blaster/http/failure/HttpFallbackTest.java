@@ -4,9 +4,9 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.blaster.api.Action;
-import io.blaster.api.CheckResult;
-import io.blaster.api.Failure;
+import io.blaster.api.action.Action;
+import io.blaster.api.check.CheckResult;
+import io.blaster.api.failure.Failure;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.plan.RunPlan;
@@ -15,8 +15,8 @@ import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.response.Response;
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.api.Action.action;
-import static io.blaster.api.Chain.chain;
+import static io.blaster.api.action.Action.action;
+import static io.blaster.api.action.Chain.chain;
 import static io.blaster.http.HttpFixtures.withResponse;
 import static io.blaster.http.HttpFixtures.raw;
 import static org.junit.jupiter.api.Assertions.*;
@@ -82,9 +82,9 @@ class HttpFallbackTest {
         assertEquals(1, calls.get());
     }
 
-    private static List<io.blaster.api.ActionOutcome<?>> run(Action<?> step) throws Exception {
+    private static List<io.blaster.api.action.ActionOutcome<?>> run(Action<?> step) throws Exception {
         return outcome(new ScenarioPlan("orders", user -> step)).actions().stream()
-                .<io.blaster.api.ActionOutcome<?>>map(io.blaster.core.run.result.ActionResult::outcome).toList();
+                .<io.blaster.api.action.ActionOutcome<?>>map(io.blaster.core.run.result.ActionResult::outcome).toList();
     }
 
     private static io.blaster.core.run.result.RunOutcome outcome(ScenarioPlan scenario) throws Exception {

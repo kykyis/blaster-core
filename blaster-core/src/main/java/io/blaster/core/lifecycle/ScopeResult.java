@@ -1,6 +1,6 @@
 package io.blaster.core.lifecycle;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 
 public record ScopeResult(Status status, Failure failure) {
     public enum Status {

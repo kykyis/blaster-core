@@ -1,4 +1,4 @@
-package io.blaster.api;
+package io.blaster.api.action;
 
 import java.util.ArrayList;
 import java.util.Collections;

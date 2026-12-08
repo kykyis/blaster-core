@@ -6,7 +6,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ThreadFactory;
 import java.util.function.Supplier;
 
-import io.blaster.api.UserContext;
+import io.blaster.api.context.UserContext;
 
 public final class VirtualUser<T> {
     private final CompletableFuture<T> outcome = new CompletableFuture<>();

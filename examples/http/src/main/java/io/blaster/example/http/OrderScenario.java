@@ -15,7 +15,7 @@ import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.client.HttpClient;
 import io.blaster.http.client.HttpClientSettings;
 
-import static io.blaster.api.Chain.chain;
+import static io.blaster.api.action.Chain.chain;
 
 final class OrderScenario {
     static final String NAME = "orders";

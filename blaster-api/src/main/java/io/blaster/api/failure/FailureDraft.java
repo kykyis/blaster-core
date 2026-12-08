@@ -1,4 +1,6 @@
-package io.blaster.api;
+package io.blaster.api.failure;
+
+import io.blaster.api.action.ActionOutcome;
 
 /** Proposed outcome for a single action invocation. */
 public final class FailureDraft<T> {

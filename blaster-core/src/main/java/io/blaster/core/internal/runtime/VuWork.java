@@ -3,9 +3,9 @@ package io.blaster.core.internal.runtime;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.blaster.api.Failure;
+import io.blaster.api.failure.Failure;
 import io.blaster.api.Scenario;
-import io.blaster.api.UserContext;
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
@@ -17,7 +17,7 @@ import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.VuResult;
 
-import static io.blaster.api.Failure.Phase.SETUP;
+import static io.blaster.api.failure.Failure.Phase.SETUP;
 
 public final class VuWork {
     private final IterationExecutor executor;
