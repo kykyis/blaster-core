@@ -4,7 +4,7 @@ import java.nio.file.Path;
 
 /** A configuration error located by a JSON Pointer and a source position. */
 public final class ConfigException extends IllegalArgumentException {
-    public enum Kind { STRUCTURE, SEMANTIC }
+    public enum Kind { STRUCTURE, SEMANTIC, PREFLIGHT }
 
     private final Kind kind;
     private final Path source;

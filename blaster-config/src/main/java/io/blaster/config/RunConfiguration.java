@@ -53,8 +53,14 @@ public final class RunConfiguration {
             if (client.environmentVariable() != null && invalid.field() == Bootstrap.Field.SETTINGS) {
                 path += "/baseUrl";
             }
-            var detail = client.environmentVariable() == null ? ": " + invalid.getMessage() : environmentSource(client);
-            throw config.error(ConfigException.Kind.SEMANTIC, path, "Client preflight failed" + detail);
+            var cause = invalid.getCause();
+            boolean rejected = cause instanceof IllegalArgumentException;
+            var kind = rejected ? ConfigException.Kind.SEMANTIC : ConfigException.Kind.PREFLIGHT;
+            boolean containsEnvironment = config.clients().values().stream()
+                    .anyMatch(settings -> settings.environmentVariable() != null);
+            var detail = rejected && !containsEnvironment
+                    ? ": " + invalid.getMessage() : " (" + cause.getClass().getName() + ")" + environmentSource(client);
+            throw config.error(kind, path, "Client preflight failed" + detail);
         }
     }
 

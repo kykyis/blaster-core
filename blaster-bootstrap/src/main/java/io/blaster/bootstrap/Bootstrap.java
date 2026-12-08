@@ -101,12 +101,12 @@ public final class Bootstrap {
             ProtocolProvider<?, ?> provider;
             try {
                 provider = catalog.require(spec.providerId());
-            } catch (IllegalArgumentException failure) {
+            } catch (RuntimeException | LinkageError | AssertionError failure) {
                 throw new ClientValidationException(spec.name(), Field.PROVIDER, failure);
             }
             try {
                 validate(provider, spec);
-            } catch (IllegalArgumentException failure) {
+            } catch (RuntimeException | LinkageError | AssertionError failure) {
                 throw new ClientValidationException(spec.name(), Field.SETTINGS, failure);
             }
             selections.put(spec.name(), new Selection(spec, provider));
@@ -138,7 +138,7 @@ public final class Bootstrap {
         private final String client;
         private final Field field;
 
-        private ClientValidationException(String client, Field field, IllegalArgumentException cause) {
+        private ClientValidationException(String client, Field field, Throwable cause) {
             super(cause.getMessage(), cause);
             this.client = client;
             this.field = field;

@@ -5,6 +5,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Objects;
+import java.util.function.Function;
 
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.config.ConfigException;
@@ -16,10 +17,16 @@ public final class Launcher {
     private static final Duration SHUTDOWN_BUDGET = Duration.ofSeconds(12);
     private final ScenarioRegistry scenarios;
     private final Bootstrap bootstrap;
+    private final Function<String, String> environment;
 
     public Launcher(ScenarioRegistry scenarios, Bootstrap bootstrap) {
+        this(scenarios, bootstrap, System::getenv);
+    }
+
+    Launcher(ScenarioRegistry scenarios, Bootstrap bootstrap, Function<String, String> environment) {
         this.scenarios = Objects.requireNonNull(scenarios, "scenarios");
         this.bootstrap = Objects.requireNonNull(bootstrap, "bootstrap");
+        this.environment = Objects.requireNonNull(environment, "environment");
     }
 
     public int execute(String[] args, PrintStream out, PrintStream err) {
@@ -28,7 +35,7 @@ public final class Launcher {
             return 2;
         }
         try {
-            var prepared = RunConfiguration.prepare(Path.of(args[1]), scenarios, bootstrap);
+            var prepared = RunConfiguration.prepare(Path.of(args[1]), scenarios, bootstrap, environment);
             if (args[0].equals("run")) {
                 return run(prepared, out, err);
             }
@@ -36,11 +43,14 @@ public final class Launcher {
                     out.println("Excluded scenario " + name + " (" + reason + ")"));
             out.println("Configuration valid: " + prepared.plan().settings().scenarioId());
             return 0;
-        } catch (ConfigException | InvalidPathException invalid) {
+        } catch (ConfigException invalid) {
+            err.println(invalid.getMessage());
+            return invalid.kind() == ConfigException.Kind.PREFLIGHT ? 3 : 2;
+        } catch (InvalidPathException invalid) {
             err.println(invalid.getMessage());
             return 2;
-        } catch (RuntimeException failure) {
-            err.println("Cannot prepare the run: " + failure);
+        } catch (RuntimeException | LinkageError | AssertionError failure) {
+            err.println("Cannot prepare the run: " + failure.getClass().getName());
             return 3;
         }
     }

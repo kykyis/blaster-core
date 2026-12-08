@@ -11,6 +11,8 @@ import io.blaster.bootstrap.Bootstrap;
 import io.blaster.config.ScenarioRegistry;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.http.client.HttpClient;
+import io.blaster.http.client.HttpClientSettings;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;
@@ -86,6 +88,53 @@ class LauncherTest {
         }
         assertEquals(0, providerCalls.get());
         assertEquals(0, scenarioCalls.get());
+    }
+
+    @Test
+    void masksEnvironmentValuesInProviderRejectionsAndUnexpectedPreflightFailures() throws Exception {
+        var path = Files.writeString(temp.resolve("launch.yaml"), """
+                schemaVersion: 1
+                maxActiveUsers: 1
+                scenarios:
+                  - name: orders
+                    scenario: work
+                    model: {type: closed, vus: 1, duration: 10ms}
+                clients: {orders: {protocol: http, baseUrl: '${ORDERS_URL}'}}
+                """);
+        var url = "https://example.invalid/private-orders-fixture/";
+        var validations = new AtomicInteger();
+        var opens = new AtomicInteger();
+        for (boolean rejected : List.of(true, false)) {
+            var provider = new ProtocolProvider<HttpClient, HttpClientSettings>() {
+                public String id() { return "http"; }
+                public Class<HttpClient> clientType() { return HttpClient.class; }
+                public Class<HttpClientSettings> settingsType() { return HttpClientSettings.class; }
+                public void validate(HttpClientSettings settings) {
+                    validations.incrementAndGet();
+                    assertEquals(url, settings.baseUrl().toString());
+                    var message = "Provider failed for " + settings.baseUrl();
+                    throw rejected ? new IllegalArgumentException(message) : new IllegalStateException(message);
+                }
+                public TransportScope<HttpClient, HttpClientSettings> openTransport() {
+                    opens.incrementAndGet();
+                    return fail("Preflight failure must prevent transport opening");
+                }
+            };
+            var registry = new ScenarioRegistry(List.of(new ScenarioPlan("work", user -> fail())));
+            var launcher = new Launcher(registry, new Bootstrap(new Runner(), ProviderCatalog.of(provider)),
+                    name -> "ORDERS_URL".equals(name) ? url : null);
+            var validation = invoke(launcher, "validate", path.toString());
+            assertEquals(validation, invoke(launcher, "run", path.toString()));
+            assertEquals(rejected ? 2 : 3, validation.code(), validation.err());
+            assertTrue(validation.out().isEmpty());
+            assertTrue(validation.err().contains(path.toString()));
+            assertTrue(validation.err().contains("/clients/orders/baseUrl"));
+            assertTrue(validation.err().contains("ORDERS_URL"));
+            assertTrue(validation.err().contains(rejected ? "IllegalArgumentException" : "IllegalStateException"));
+            assertFalse(validation.err().contains(url));
+        }
+        assertEquals(4, validations.get());
+        assertEquals(0, opens.get());
     }
 
     private static Output invoke(Launcher launcher, String... args) {
