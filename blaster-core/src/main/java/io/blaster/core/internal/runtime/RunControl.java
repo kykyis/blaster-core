@@ -2,10 +2,12 @@ package io.blaster.core.internal.runtime;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -38,6 +40,7 @@ public final class RunControl {
     private final ResultCounter actionCounts = new ResultCounter();
     private final ResultCounter iterationCounts = new ResultCounter();
 
+    private final Set<Long> working = new HashSet<>();
     private final Map<Long, VuControl> users = new LinkedHashMap<>();
     private final List<ActionResult<?>> actions = new ArrayList<>();
     private final Map<Long, VuResult> confirmed = new LinkedHashMap<>();
@@ -49,6 +52,9 @@ public final class RunControl {
     private Failure workFailure;
     private Failure fatal;
     private long windowStart;
+    private Long windowEnd;
+    private Long lastWorkEnd;
+    private boolean admissionsComplete;
     private boolean stopped;
     private boolean finished;
     private Long forceAt;
@@ -103,6 +109,7 @@ public final class RunControl {
 
     public synchronized void register(long id, VuControl user) {
         users.put(id, user);
+        working.add(id);
     }
 
     public synchronized boolean openWindow() {
@@ -120,10 +127,39 @@ public final class RunControl {
     }
 
     public synchronized void discard(long id) {
+        working.remove(id);
         var user = users.remove(id);
         if (user != null) {
             user.discard();
         }
+    }
+
+    public synchronized void completeUserAdmission() {
+        admissionsComplete = true;
+        if (working.isEmpty()) {
+            closeWindowIfDrained(clock.now());
+        }
+    }
+
+    synchronized void workEnded(long id) {
+        if (working.remove(id)) {
+            long now = clock.now();
+            lastWorkEnd = now;
+            closeWindowIfDrained(now);
+        }
+    }
+
+    private void closeWindowIfDrained(long now) {
+        if (admissionsComplete && working.isEmpty() && window == RunOutcome.Window.PARTIAL
+                && snapshot == null && (resultAt == null || NanoClock.elapsed(resultAt, now) < 0)) {
+            closeWindow(lastWorkEnd == null ? now : lastWorkEnd);
+        }
+    }
+
+    private void closeWindow(long end) {
+        windowEnd = end;
+        window = RunOutcome.Window.COMPLETE;
+        stage = RunOutcome.PendingStage.CLEANUP;
     }
 
     public synchronized ScopeResult scopeResult(Failure failure) {
@@ -147,11 +183,7 @@ public final class RunControl {
                 workFailure = result.failure();
             }
         }
-        if (slots.activeIds().isEmpty()) {
-            httpSnapshot(clock.now());
-            window = RunOutcome.Window.COMPLETE;
-            stage = RunOutcome.PendingStage.CLEANUP;
-        }
+        workEnded(id);
     }
 
     public synchronized void record(ActionResult<?> action, UnaryOperator<ActionResult<?>> summarize) {
@@ -177,8 +209,7 @@ public final class RunControl {
             workFailure = failure;
         }
         if (window == RunOutcome.Window.PARTIAL) {
-            httpSnapshot(clock.now());
-            window = RunOutcome.Window.COMPLETE;
+            closeWindow(clock.now());
         }
         stage = RunOutcome.PendingStage.CLEANUP;
     }
@@ -252,9 +283,10 @@ public final class RunControl {
         }
     }
 
-    private HttpMetricsSnapshot httpSnapshot(long windowEnd) {
+    private HttpMetricsSnapshot httpSnapshot(long boundary) {
+        long end = windowEnd == null ? boundary : windowEnd;
         var duration = window == RunOutcome.Window.NOT_STARTED ? Optional.<Duration>empty()
-                : Optional.of(Duration.ofNanos(NanoClock.elapsed(windowStart, windowEnd)));
+                : Optional.of(Duration.ofNanos(NanoClock.elapsed(windowStart, end)));
         return httpMeasurements.freeze(duration);
     }
 

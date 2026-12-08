@@ -95,11 +95,16 @@ public final class VuControl {
     }
 
     public String enterCleanup() {
+        return enterCleanup(() -> {});
+    }
+
+    String enterCleanup(Runnable workEnded) {
         InterruptDelivery signal;
         String reason;
         synchronized (lock) {
             reason = currentCancellation();
             discard();
+            workEnded.run();
             signal = pendingSignal;
         }
         if (signal != null) {

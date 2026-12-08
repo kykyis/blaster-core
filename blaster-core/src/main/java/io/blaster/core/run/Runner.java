@@ -201,6 +201,7 @@ public final class Runner {
         long startedAt = control.windowStart();
         Failure failure = null;
         for (int i = 0; i < settings.users(); i++) {
+            boolean last = i + 1 == settings.users();
             var launch = slots.launch(scenario.id(), (user, reservedAt) -> {
                 var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
                 control.register(user.vuId(), state);
@@ -211,6 +212,9 @@ public final class Runner {
                         settings.iterations(), clock, startedAt, control, state);
                 var vu = new VirtualUser<>(user, work::run, () -> readyToJoin.add(user.vuId()));
                 state.arm(vu.thread(), timer);
+                if (last) {
+                    control.completeUserAdmission();
+                }
                 return vu;
             });
             if (launch.status() != VuAdmission.Status.STARTED) {
@@ -225,6 +229,8 @@ public final class Runner {
             }
             active.put(launch.id(), launch.user());
         }
+
+        control.completeUserAdmission();
 
         boolean interrupted = false;
         while (!active.isEmpty()) {

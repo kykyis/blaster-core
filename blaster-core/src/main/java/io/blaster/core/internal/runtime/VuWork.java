@@ -91,7 +91,7 @@ public final class VuWork {
             run.abort(failure, control);
             result = new VuResult(VuResult.Status.FAILED, failure, iterations, List.of(), null, counts.snapshot());
         } finally {
-            String cancellation = control.enterCleanup();
+            String cancellation = control.enterCleanup(() -> run.workEnded(user.vuId()));
             if (!fatal && cancellation != null) {
                 var previous = result.failure();
                 var cause = previous == null ? null : previous.cause();
