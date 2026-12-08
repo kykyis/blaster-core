@@ -17,7 +17,7 @@ import io.blaster.http.client.HttpClientSettings;
 
 import static io.blaster.api.action.Chain.chain;
 
-final class OrderScenario {
+public final class OrderScenario {
     static final String NAME = "orders";
     private static final String CLIENT = "order-service";
 
@@ -39,8 +39,17 @@ final class OrderScenario {
     }
 
     static ScenarioPlan plan(Consumer<String> onConfirm) {
-        return new ScenarioPlan(NAME, user -> {
-            var http = user.client(CLIENT, HttpClient.class);
+        return plan(NAME, CLIENT, onConfirm);
+    }
+
+    /** Registers the order chain against the named HTTP client used by an application. */
+    public static ScenarioPlan plan(String name, String clientName) {
+        return plan(name, clientName, id -> {});
+    }
+
+    private static ScenarioPlan plan(String name, String clientName, Consumer<String> onConfirm) {
+        return new ScenarioPlan(name, user -> {
+            var http = user.client(clientName, HttpClient.class);
             var create = http.post("/orders").named("createOrder").send().checkStatus("created", 201)
                     .extract().jsonPointer("/orderId", String.class).onFailure((failure, draft) -> {
                         if (failure.reason().equals("TIMEOUT")) {

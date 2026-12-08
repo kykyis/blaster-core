@@ -38,6 +38,8 @@ class LauncherTest {
         var rejected = invoke(launcher, "validate", invalid.toString());
         assertEquals(2, rejected.code());
         assertTrue(rejected.err().contains("/scenarios/0/scenario"));
+        var rejectedRun = invoke(launcher, "run", invalid.toString());
+        assertEquals(rejected, rejectedRun);
     }
 
     private static Output invoke(Launcher launcher, String... args) {
