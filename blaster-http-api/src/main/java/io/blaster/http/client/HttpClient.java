@@ -11,9 +11,9 @@ import io.blaster.api.Check;
 import io.blaster.api.CheckResult;
 import io.blaster.api.Failure;
 import io.blaster.api.FailureHandler;
-import io.blaster.http.failure.HttpFailureDraft;
 import io.blaster.http.failure.HttpFailureHandler;
 import io.blaster.http.internal.execution.HttpActionExecution;
+import io.blaster.http.internal.execution.HttpRecovery;
 import io.blaster.http.internal.request.HttpUri;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.response.JsonExtraction;
@@ -150,7 +150,7 @@ public final class HttpClient {
 
         private <T> Action<Response<T>> responseAction(Class<T> type, Function<RawResponse, Response<T>> read,
                                                        Failure.Phase phase, HttpFailureHandler<Response<T>> handler) {
-            return action(read, phase, HttpFailureDraft.responseHandler(type, read, handler));
+            return action(read, phase, HttpRecovery.responseHandler(type, read, handler));
         }
 
         public Extract extract() {
@@ -180,7 +180,7 @@ public final class HttpClient {
 
             public Action<T> onFailure(HttpFailureHandler<T> handler) {
                 return SentRequest.this.action(extraction::read, Failure.Phase.EXTRACT,
-                        HttpFailureDraft.extractionHandler(handler));
+                        HttpRecovery.extractionHandler(handler));
             }
         }
 
