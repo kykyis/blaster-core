@@ -16,10 +16,13 @@ application {
     mainClass = 'io.blaster.cli.OrderApplication'
 }
 
+def acceptanceReports = layout.buildDirectory.dir('reports/cli-acceptance')
 def archive = tasks.named('distZip', Zip).flatMap { it.archiveFile }
 tasks.named('test', Test) {
     inputs.file(archive)
+    outputs.dir(acceptanceReports)
     jvmArgumentProviders.add({
-        ["-Dblaster.cli.archive=${archive.get().asFile.absolutePath}"]
+        ["-Dblaster.cli.archive=${archive.get().asFile.absolutePath}",
+         "-Dblaster.cli.reports=${acceptanceReports.get().asFile.absolutePath}"]
     } as CommandLineArgumentProvider)
 }

@@ -1,11 +1,15 @@
 package io.blaster.example.http;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.jar.JarFile;
+import java.util.regex.Pattern;
 import java.util.zip.ZipInputStream;
 
 import org.junit.jupiter.api.Test;
@@ -14,6 +18,8 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class StandaloneCliTest {
+    private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
+    private static final Pattern RUN_ID = Pattern.compile("^Run ID: ([0-9a-f-]{36})$", Pattern.MULTILINE);
     @Test
     void runsFromTheUnpackedDistributionOutsideTheSourceTree(@TempDir Path temp) throws Exception {
         var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
@@ -27,11 +33,13 @@ class StandaloneCliTest {
         try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
             var yaml = OrderCliTest.config(outside, server);
             var validation = launch(installation, outside, "validate", yaml);
+            retain("closed-validate", validation);
             assertEquals(0, validation.exit(), validation.output());
             assertTrue(validation.output().contains("Configuration valid: orders"));
             assertTrue(server.requests().isEmpty());
 
             var run = launch(installation, outside, "run", yaml);
+            retain("closed-run", run);
             assertEquals(0, run.exit(), run.output());
             assertTrue(run.output().contains("Run status=COMPLETED"), run.output());
             assertTrue(server.requests().contains(new OrderServer.Request("POST", "/orders/demo-order/confirm")));
@@ -56,6 +64,7 @@ class StandaloneCliTest {
             var validYaml = Files.readString(yaml);
             Files.writeString(yaml, validYaml.replace("  orders: {", "  unrelated: {"));
             var invalid = launch(installation, outside, "validate", yaml);
+            retain("invalid-configuration", invalid);
             assertEquals(2, invalid.exit(), invalid.output());
             assertTrue(invalid.output().contains("/clients/orders: Missing required client 'orders'"));
             assertEquals(invalid, launch(installation, outside, "run", yaml));
@@ -75,6 +84,7 @@ class StandaloneCliTest {
         var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
         var home = temp.resolve("starter project");
         var init = launch(installation, temp, "init", home);
+        retain("starter-init", init);
         assertEquals(0, init.exit(), init.output());
         var yaml = Files.readString(home.resolve("run.yaml"));
         var again = launch(installation, temp, "init", home);
@@ -87,10 +97,160 @@ class StandaloneCliTest {
             var args = new ArrayList<>(command);
             args.addAll(List.of(mode, "run.yaml"));
             var result = launchProcess(args, home);
+            retain("starter-" + mode, result);
             assertEquals(0, result.exit(), result.output());
             assertTrue(result.output().contains(mode.equals("validate") ? "Configuration valid: starter"
                     : "Run status=COMPLETED"), result.output());
         }
+    }
+
+    @Test
+    void runsAPercentJsonProfileAndReportsCapacityDrops(@TempDir Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        var outside = Files.createDirectory(temp.resolve("working directory"));
+        var profiles = Files.createDirectory(temp.resolve("profiles"));
+        Files.writeString(profiles.resolve("load.json"), """
+                {"schemaVersion":1,"scenarios":[
+                  {"name":"primary","path":"io.blaster.example.http.OrderScenario","tph":14400},
+                  {"name":"secondary","path":"io.blaster.example.http.OrderScenario","tph":7200}],
+                 "model":{"type":"open","startPercent":100,
+                    "segments":[{"kind":"ramp","toPercent":200,"duration":"1s"}]}}
+                """);
+        try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
+            var yaml = externalConfig(temp, server, 4);
+            var validation = launch(installation, outside, "validate", yaml);
+            retain("percent-validate", validation);
+            assertEquals(0, validation.exit(), validation.output());
+            assertTrue(server.requests().isEmpty());
+            var result = launch(installation, outside, "run", yaml);
+            retain("percent-run", result);
+            assertEquals(0, result.exit(), result.output());
+            assertTrue(result.output().contains("OPEN planned=9 due=9"), result.output());
+            assertTrue(result.output().contains("SCENARIO \"primary\" mode=open"), result.output());
+            assertTrue(result.output().contains("SCENARIO \"secondary\" mode=open"), result.output());
+            assertHttpAttempts(result, server);
+        }
+        try (var server = new OrderServer(OrderServer.Mode.TIMEOUT_RECOVERY)) {
+            var yaml = externalConfig(temp, server, 1);
+            try (var run = start(installation, outside, "saturated-run", "run", yaml.toString())) {
+                assertTrue(server.awaitCreate(Duration.ofSeconds(15)), () -> "No request received: " + run.output());
+                var result = run.result();
+                assertEquals(0, result.exit(), result.output());
+                assertTrue(result.output().contains("OPEN planned=9 due=9 started=1 dropped=8"), result.output());
+                assertTrue(result.output().contains("NO_VU_SLOT="), result.output());
+                assertHttpAttempts(result, server);
+            }
+        }
+    }
+
+    @Test
+    void stopsOnlyTheSelectedProcessAndRejectsAnAbandonedRegistration(@TempDir Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        var root = temp.resolve("local state");
+        try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
+            var yaml = stoppableConfig(temp, server);
+            try (var first = start(installation, temp, "stop-run-a", "run", yaml.toString(), "--state-dir", root.toString())) {
+                var firstId = first.awaitId();
+                try (var second = start(installation, temp, "stop-run-b", "run", yaml.toString(), "--state-dir", root.toString())) {
+                    var secondId = second.awaitId();
+                    assertNotEquals(firstId, secondId);
+                    assertTrue(server.awaitCreate(Duration.ofSeconds(15)));
+                    assertStop(installation, temp, root, firstId, 0, "stop-command-a");
+                    assertStopped(first);
+                    assertTrue(second.process().isAlive(), second::output);
+                    assertFalse(Files.exists(root.resolve(secondId.toString()).resolve("stop.request")));
+                    assertStop(installation, temp, root, firstId, 2, "stop-after-exit");
+                    assertStop(installation, temp, root, secondId, 0, "stop-command-b");
+                    assertStopped(second);
+                    assertFalse(Files.exists(root.resolve(firstId.toString())));
+                    assertFalse(Files.exists(root.resolve(secondId.toString())));
+                }
+            }
+
+            try (var abandoned = start(installation, temp, "abandoned-run", "run", yaml.toString(), "--state-dir", root.toString())) {
+                var id = abandoned.awaitId();
+                abandoned.kill();
+                var entry = root.resolve(id.toString());
+                assertTrue(Files.isRegularFile(entry.resolve("owner.lock")));
+                assertStop(installation, temp, root, id, 2, "stop-after-crash");
+                assertFalse(Files.exists(entry.resolve("stop.request")));
+            }
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.DisabledOnOs(org.junit.jupiter.api.condition.OS.WINDOWS)
+    void reportsOneGracefulOutcomeAfterTerminatingTheUnixLauncher(@TempDir Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
+            var yaml = stoppableConfig(temp, server);
+            var root = temp.resolve("state");
+            try (var run = start(installation, temp, "signal-run", "run", yaml.toString(), "--state-dir", root.toString())) {
+                run.awaitId();
+                assertTrue(server.awaitCreate(Duration.ofSeconds(15)));
+                run.process().destroy();
+                var result = run.result();
+                assertEquals(1, result.output().lines().filter(line -> line.startsWith("Run status=STOPPED ")).count(),
+                        result.output());
+            }
+        }
+    }
+
+    private static Path stoppableConfig(Path directory, OrderServer server) throws IOException {
+        return Files.writeString(directory.resolve("long.yaml"), """
+                schemaVersion: 1
+                maxActiveUsers: 1
+                scenarios:
+                  - {name: orders, scenario: create-and-confirm, model: {type: open, usersPerSecond: 2, duration: 2m}}
+                clients:
+                  orders: {protocol: http, baseUrl: '%s'}
+                """.formatted(server.baseUrl()));
+    }
+
+    private static Path externalConfig(Path directory, OrderServer server, int cap) throws IOException {
+        return Files.writeString(directory.resolve("external.yaml"), """
+                schemaVersion: 1
+                maxActiveUsers: %d
+                profile: profiles/load.json
+                clients:
+                  orders: {protocol: http, baseUrl: '%s'}
+                """.formatted(cap, server.baseUrl()));
+    }
+
+    private static void assertHttpAttempts(Result result, OrderServer server) {
+        int attempts = server.requests().size();
+        assertTrue(attempts > 0);
+        assertTrue(result.output().lines().anyMatch(line -> line.startsWith("TOTAL ")
+                && line.contains(" attempts=" + attempts + " ")), result.output());
+    }
+
+    private static void assertStop(Path installation, Path cwd, Path root, UUID id, int expected, String log) throws Exception {
+        try (var command = start(installation, cwd, log, "stop", id.toString(), "--state-dir", root.toString())) {
+            var result = command.result();
+            assertEquals(expected, result.exit(), result.output());
+            assertTrue(result.output().contains((expected == 0 ? "Stop requested: " : "No active run: ") + id), result.output());
+        }
+    }
+
+    private static void assertStopped(Child run) throws InterruptedException {
+        var result = run.result();
+        assertEquals(5, result.exit(), result.output());
+        assertEquals(1, result.output().lines().filter(line -> line.startsWith("Run status=STOPPED ")).count(), result.output());
+    }
+
+    private static Path acceptanceLog(String name) throws IOException {
+        return Files.createDirectories(Path.of(System.getProperty("blaster.cli.reports"))).resolve(name + ".log");
+    }
+
+    private static void retain(String name, Result result) throws IOException {
+        Files.writeString(acceptanceLog(name), result.output());
+    }
+
+    private static Child start(Path installation, Path cwd, String log, String... args) throws IOException {
+        var command = launcher(installation);
+        command.addAll(List.of(args));
+        var output = acceptanceLog(log);
+        return new Child(process(command, cwd, output), output);
     }
 
     private static void assertInvalidYaml(Path installation, Path outside, Path yaml, String document,
@@ -120,28 +280,78 @@ class StandaloneCliTest {
         }
     }
 
+    private static ArrayList<String> launcher(Path home) {
+        var command = new ArrayList<>(WINDOWS ? List.of("cmd.exe", "/d", "/c", "call") : List.of("sh"));
+        command.add(home.resolve(WINDOWS ? "bin/blaster.bat" : "bin/blaster").toString());
+        return command;
+    }
+
     private static Result launch(Path home, Path cwd, String mode, Path config) throws Exception {
-        boolean windows = System.getProperty("os.name").startsWith("Windows");
-        var command = new ArrayList<>(windows ? List.of("cmd.exe", "/d", "/c", "call") : List.of("sh"));
-        command.add(home.resolve(windows ? "bin/blaster.bat" : "bin/blaster").toString());
-        command.add(mode);
-        command.add(config.toString());
+        var command = launcher(home);
+        command.addAll(List.of(mode, config.toString()));
         return launchProcess(command, cwd);
     }
 
     private static Result launchProcess(List<String> command, Path cwd) throws Exception {
         var log = Files.createTempFile(cwd, "blaster", ".log");
+        try (var child = new Child(process(command, cwd, log), log)) {
+            return child.result();
+        }
+    }
+
+    private static Process process(List<String> command, Path cwd, Path log) throws IOException {
         var builder = new ProcessBuilder(command).directory(cwd.toFile()).redirectErrorStream(true)
                 .redirectOutput(log.toFile());
         builder.environment().put("JAVA_HOME", System.getProperty("java.home"));
-        var process = builder.start();
-        try {
-            assertTrue(process.waitFor(25, TimeUnit.SECONDS), "Standalone command did not exit");
-            return new Result(process.exitValue(), Files.readString(log));
-        } finally {
+        return builder.start();
+    }
+
+    private record Child(Process process, Path log) implements AutoCloseable {
+        UUID awaitId() throws InterruptedException {
+            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            do {
+                var match = RUN_ID.matcher(output());
+                if (match.find()) {
+                    return UUID.fromString(match.group(1));
+                }
+                Thread.sleep(Duration.ofMillis(25));
+            } while (process.isAlive() && System.nanoTime() - deadline < 0);
+            return fail("Run did not publish an ID: " + output());
+        }
+
+        String output() {
+            try {
+                return Files.readString(log);
+            } catch (IOException failure) {
+                throw new java.io.UncheckedIOException(failure);
+            }
+        }
+
+        Result result() throws InterruptedException {
+            assertTrue(process.waitFor(30, TimeUnit.SECONDS), () -> "Command did not exit: " + output());
+            return new Result(process.exitValue(), output());
+        }
+
+        void kill() throws InterruptedException {
+            var children = process.descendants().toList();
+            children.forEach(ProcessHandle::destroyForcibly);
             if (process.isAlive()) {
                 process.destroyForcibly();
-                process.waitFor(5, TimeUnit.SECONDS);
+            }
+            assertTrue(process.waitFor(5, TimeUnit.SECONDS));
+            for (var child : children) {
+                try {
+                    child.onExit().get(5, TimeUnit.SECONDS);
+                } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException failure) {
+                    fail("Child process did not exit", failure);
+                }
+            }
+        }
+
+        @Override
+        public void close() throws InterruptedException {
+            if (process.isAlive()) {
+                kill();
             }
         }
     }

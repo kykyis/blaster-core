@@ -59,8 +59,15 @@ final class StateDirectory {
                 } catch (FileAlreadyExistsException existing) {
                     // Existing state directories must already have private permissions.
                 }
-                if (created && WINDOWS && !owner.equals(Files.getOwner(path, NOFOLLOW_LINKS))) {
-                    Files.setOwner(path, owner);
+                if (created && WINDOWS) {
+                    var view = Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS);
+                    if (!view.getOwner().equals(owner)) {
+                        view.setOwner(owner);
+                    }
+                    if (!ownerOnly(view.getAcl(), owner)) {
+                        verifyWindowsCommand("Cannot make the state directory private",
+                                windowsTool("icacls.exe").toString(), path.toString(), "/inheritance:r", "/L", "/Q");
+                    }
                 }
             }
             if (!Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS).isDirectory()
@@ -73,8 +80,7 @@ final class StateDirectory {
                 throw new IOException("State directory must be owned by the current user");
             }
             boolean privateAccess = view instanceof AclFileAttributeView aclView
-                    ? aclView.getAcl().stream().noneMatch(entry -> entry.type() == AclEntryType.ALLOW
-                        && !entry.principal().equals(owner) && !entry.permissions().isEmpty())
+                    ? ownerOnly(aclView.getAcl(), owner)
                     : ((PosixFileAttributeView) view).readAttributes().permissions().equals(permissions);
             if (!privateAccess) {
                 throw new IOException("State directory must be private to the current user");
@@ -83,6 +89,11 @@ final class StateDirectory {
         } catch (UnsupportedOperationException | SecurityException unsupported) {
             throw new IOException("Cannot verify state directory ownership and access", unsupported);
         }
+    }
+
+    private static boolean ownerOnly(List<AclEntry> acl, java.nio.file.attribute.UserPrincipal owner) {
+        return acl.stream().noneMatch(entry -> entry.type() == AclEntryType.ALLOW
+                && !entry.principal().equals(owner) && !entry.permissions().isEmpty());
     }
 
     private static FileAttribute<List<AclEntry>> initialAcl(AclEntry acl) {
@@ -97,22 +108,31 @@ final class StateDirectory {
         if (root.length() != 3 || !root.substring(0, 1).matches("[A-Za-z]") || root.charAt(1) != ':') {
             throw new IOException("State directory must be on a local Windows drive");
         }
-        var systemRoot = System.getenv("SystemRoot");
-        if (systemRoot == null) {
-            throw new IOException("Cannot verify the Windows state drive");
-        }
-        var powershell = Path.of(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        var powershell = windowsTool("WindowsPowerShell", "v1.0", "powershell.exe");
         var command = "$drive = [System.IO.DriveInfo]::new('" + root.substring(0, 1)
                 + "'); if ($drive.DriveType -in @('Fixed', 'Removable', 'Ram')) { exit 0 }; exit 1";
-        var check = new ProcessBuilder(powershell.toString(), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
+        verifyWindowsCommand("State directory must be on a verified local Windows drive",
+                powershell.toString(), "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command);
+    }
+
+    private static Path windowsTool(String... path) throws IOException {
+        var systemRoot = System.getenv("SystemRoot");
+        if (systemRoot == null) {
+            throw new IOException("Cannot locate the Windows system tools");
+        }
+        return Path.of(systemRoot, "System32").resolve(Path.of(path[0], java.util.Arrays.copyOfRange(path, 1, path.length)));
+    }
+
+    private static void verifyWindowsCommand(String message, String... command) throws IOException {
+        var check = new ProcessBuilder(command)
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
         try {
             if (!check.waitFor(5, TimeUnit.SECONDS) || check.exitValue() != 0) {
-                throw new IOException("State directory must be on a verified local Windows drive");
+                throw new IOException(message);
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new IOException("Interrupted while checking the Windows state drive", interrupted);
+            throw new IOException(message, interrupted);
         } finally {
             if (check.isAlive()) {
                 check.destroyForcibly();
