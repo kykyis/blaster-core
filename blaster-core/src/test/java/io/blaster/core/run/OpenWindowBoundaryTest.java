@@ -14,6 +14,7 @@ import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.LatencySummary.Value;
 import io.blaster.core.run.result.SchedulingSnapshot;
 import org.junit.jupiter.api.Test;
 
@@ -72,19 +73,78 @@ class OpenWindowBoundaryTest {
         }
     }
 
+    @Test
+    void reportsQueueFullExactExpiryAndWindowEndSeparately() throws Exception {
+        try (var run = new Fixture(new ArrivalWait(1, Duration.ofMillis(300)))) {
+            run.queueOne();
+            run.deliverAt(625);
+            run.expectTimer(675);
+            run.deliverAt(675);
+            run.expectTimer(875);
+            run.deliverAt(875);
+            run.expectTimer(1000);
+            run.deliverAt(1000);
+            var result = run.finish();
+            assertEquals(1, result.started());
+            assertEquals(0, result.pending());
+            assertEquals(Map.of(QUEUE_FULL, 1L, QUEUE_EXPIRED, 1L, WINDOW_ENDED, 1L), result.droppedByReason());
+        }
+    }
+
+    @Test
+    void startsTheOldestWaitingArrivalWhenTheActiveUserExits() throws Exception {
+        try (var run = new Fixture(new ArrivalWait(2, Duration.ofSeconds(1)), 2000)) {
+            run.queueOne();
+            run.deliverAt(625);
+            run.expectTimer(875);
+            run.advanceTo(1000);
+            run.release.countDown();
+            RunFixtures.await(run.second);
+            var result = run.stopAt(1000);
+            assertEquals(2, result.started());
+            var delay = assertInstanceOf(Value.class, result.startDelay().p95());
+            assertTrue(delay.micros() >= 625_000 && delay.micros() < 626_000, () -> "Unexpected delay: " + delay);
+            assertEquals(4, result.recentPressure().getFirst().plannedDue());
+            assertEquals(1, result.recentPressure().getFirst().started());
+            assertEquals(0, result.recentPressure().getLast().plannedDue());
+            assertEquals(1, result.recentPressure().getLast().started());
+        }
+    }
+
+    @Test
+    void queuedArrivalWithEarlierDeadlineExpiresWithoutTimerDelivery() throws Exception {
+        try (var run = new Fixture(new ArrivalWait(1, Duration.ofMillis(300)))) {
+            run.queueOne();
+            var result = run.stopAt(1100);
+            assertEquals(1, result.started());
+            assertEquals(0, result.pending());
+            assertEquals(Map.of(QUEUE_EXPIRED, 1L, SCHEDULER_LATE, 2L), result.droppedByReason());
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
         private final ManualDeadlineTimer clock = new ManualDeadlineTimer();
         private final LinkedBlockingQueue<Long> scheduled = new LinkedBlockingQueue<>();
         private final CountDownLatch first = new CountDownLatch(1);
+        private final CountDownLatch second = new CountDownLatch(1);
+        private final CountDownLatch releaseSecond = new CountDownLatch(1);
         private final CountDownLatch release = new CountDownLatch(1);
         private final AtomicInteger starts = new AtomicInteger();
         private final RunHandle handle;
 
         Fixture(ArrivalWait wait) throws InterruptedException {
+            this(wait, 1000);
+        }
+
+        Fixture(ArrivalWait wait, long horizon) throws InterruptedException {
             var scenario = new ScenarioPlan("work", user -> action("work", context -> {
-                starts.incrementAndGet();
-                first.countDown();
-                RunFixtures.await(release);
+                if (starts.incrementAndGet() == 1) {
+                    first.countDown();
+                    RunFixtures.await(release);
+                } else {
+                    second.countDown();
+                    RunFixtures.await(releaseSecond);
+                }
                 return true;
             }));
             var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), ignored -> new DeadlineTimer() {
@@ -99,8 +159,8 @@ class OpenWindowBoundaryTest {
                 }
             });
             handle = runner.start(RunPlan.open(scenario, 1,
-                    new OpenProfile(BigDecimal.valueOf(4), Duration.ofSeconds(1)), wait));
-            expectTimer(1000);
+                    new OpenProfile(BigDecimal.valueOf(4), Duration.ofMillis(horizon)), wait));
+            expectTimer(horizon);
             expectTimer(125);
         }
 
@@ -115,7 +175,12 @@ class OpenWindowBoundaryTest {
         SchedulingSnapshot stopAt(long millis) throws Exception {
             advanceTo(millis);
             handle.stop();
+            return finish();
+        }
+
+        SchedulingSnapshot finish() throws Exception {
             release.countDown();
+            releaseSecond.countDown();
             var outcome = RunFixtures.result(handle);
             var result = outcome.scheduling().orElseThrow();
             handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
@@ -148,6 +213,7 @@ class OpenWindowBoundaryTest {
         @Override
         public void close() {
             release.countDown();
+            releaseSecond.countDown();
             clock.close();
         }
     }
