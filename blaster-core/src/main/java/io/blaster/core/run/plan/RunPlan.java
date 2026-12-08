@@ -12,9 +12,10 @@ import io.blaster.core.lifecycle.ScopeResult;
 
 public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
                       Lifecycle<ScopeContext, ScopeResult> lifecycle, ClosedProfile closedProfile, OpenProfile openProfile,
-                      ArrivalWait arrivalWait, Duration startDelayThreshold) {
+                      ArrivalWait arrivalWait, Duration startDelayThreshold, List<ScenarioSchedule> schedules) {
     public RunPlan {
         scenarios = List.copyOf(scenarios);
+        schedules = List.copyOf(schedules);
         Objects.requireNonNull(settings, "settings");
         Objects.requireNonNull(lifecycle, "lifecycle");
         if (closedProfile != null && (!settings.scheduledClosed()
@@ -42,6 +43,39 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
         if (!ids.contains(settings.scenarioId())) {
             throw new IllegalArgumentException("Unknown scenario ID: " + settings.scenarioId());
         }
+        var selected = new HashSet<String>();
+        for (var entry : schedules) {
+            if (!ids.contains(entry.scenarioId()) || !selected.add(entry.scenarioId())) {
+                throw new IllegalArgumentException("Unknown or repeated scheduled scenario: " + entry.scenarioId());
+            }
+            if (entry.closed() != null && entry.closed().peakUsers() > settings.maxActiveUsers()) {
+                throw new IllegalArgumentException("Closed target exceeds the run cap: " + entry.scenarioId());
+            }
+        }
+        if (!schedules.isEmpty() && (closedProfile != null || openProfile != null || settings.scheduledClosed())) {
+            throw new IllegalArgumentException("Select one source of admission schedules");
+        }
+    }
+
+    public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,
+                   ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait, Duration threshold) {
+        this(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait, threshold, List.of());
+    }
+
+    /** Runs the selected independent profiles under one virtual user cap. */
+    public static RunPlan scheduled(List<ScenarioPlan> catalog, List<ScenarioSchedule> schedules, int cap) {
+        if (schedules.isEmpty()) {
+            throw new IllegalArgumentException("At least one scenario schedule is required");
+        }
+        var settings = new RunSettings(schedules.getFirst().scenarioId(), 1, cap, IterationPolicy.ONCE);
+        return new RunPlan(catalog, settings, Lifecycle.none(), null, null, null, null, schedules);
+    }
+
+    public Duration profileDuration() {
+        if (!schedules.isEmpty()) {
+            return schedules.stream().map(ScenarioSchedule::duration).max(Duration::compareTo).orElseThrow();
+        }
+        return settings.scheduledClosed() || openProfile != null ? settings.iterations().window() : null;
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,
@@ -84,11 +118,17 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
 
     /** Scopes that take part in preparation, in execution-plan order. */
     public List<ScenarioPlan> preparedScenarios() {
+        if (!schedules.isEmpty()) {
+            return schedules.stream().map(entry -> scenario(entry.scenarioId())).toList();
+        }
         return openProfile != null || settings.scheduledClosed() ? List.of(selectedScenario()) : scenarios;
     }
 
     public ScenarioPlan selectedScenario() {
-        return scenarios.stream().filter(scenario -> scenario.id().equals(settings.scenarioId()))
-                .findFirst().orElseThrow();
+        return scenario(settings.scenarioId());
+    }
+
+    public ScenarioPlan scenario(String id) {
+        return scenarios.stream().filter(scenario -> scenario.id().equals(id)).findFirst().orElseThrow();
     }
 }

@@ -13,8 +13,11 @@ import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.ClosedProfile;
+import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.ScenarioSchedule;
+import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.VuResult;
 
@@ -47,7 +50,11 @@ public final class UserDrive {
         control.wakeDriverOnStop(() -> notifications.offer(WAKE));
         try {
             var settings = plan.settings();
-            if (plan.openProfile() != null) {
+            if (!plan.schedules().isEmpty()) {
+                long end = plan.profileDuration().toNanos();
+                timer.schedule(origin + end, control::completeUserAdmission);
+                new ScheduledDrive(this, control, plan.schedules()).run(end);
+            } else if (plan.openProfile() != null) {
                 runOpen(plan.openProfile());
             } else if (settings.scheduledClosed()) {
                 var curve = plan.closedProfile() == null
@@ -170,11 +177,11 @@ public final class UserDrive {
         return launch(() -> elapsed() < arrival.expiresAt() && current.getAsBoolean(), false, arrival.dueAt(), queued);
     }
 
-    private long elapsed() {
+    long elapsed() {
         return NanoClock.elapsed(origin, clock.now());
     }
 
-    private VuResult awaitAt(long offset) {
+    VuResult awaitAt(long offset) {
         if (elapsed() >= offset) {
             return null;
         }
@@ -191,8 +198,17 @@ public final class UserDrive {
     }
 
     private VuAdmission.Status launch(BooleanSupplier eligible, boolean lastFixed, long dueAt, boolean queued) {
+        return launch(plan.selectedScenario(), plan.settings().iterations(), eligible, lastFixed, dueAt, queued);
+    }
+
+    VuAdmission.Status launchScheduled(ScenarioSchedule schedule, BooleanSupplier eligible) {
+        var policy = new IterationPolicy(schedule.open() == null ? Long.MAX_VALUE : 1, schedule.duration());
+        return launch(plan.scenario(schedule.scenarioId()), policy, eligible, false, -1, false);
+    }
+
+    private VuAdmission.Status launch(ScenarioPlan scenario, IterationPolicy policy, BooleanSupplier eligible,
+                                      boolean lastFixed, long dueAt, boolean queued) {
         var settings = plan.settings();
-        var scenario = plan.selectedScenario();
         var launch = control.slots().launch(scenario.id(), eligible, (user, reservedAt) -> {
             var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
             control.register(user.vuId(), user.scenarioId(), state);
@@ -200,7 +216,7 @@ public final class UserDrive {
                     result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary),
                     control.actionObserver());
             var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
-                    settings.iterations(), clock, origin, control, state, dueAt);
+                    policy, clock, origin, control, state, dueAt);
             var vu = new VirtualUser<>(user, work::run, () -> notifications.offer(user.vuId()));
             state.arm(vu.thread(), timer);
             if (lastFixed) {
@@ -221,7 +237,8 @@ public final class UserDrive {
         } else {
             control.discard(launch.id());
             if (launch.status() != VuAdmission.Status.ADMISSION_CLOSED && failure == null
-                    && (plan.openProfile() == null || launch.cause() instanceof Error)) {
+                    && (launch.status() == VuAdmission.Status.START_FAILED
+                        || plan.schedules().isEmpty() && plan.openProfile() == null)) {
                 failure = new Failure(launch.status().name(), START_VU, launch.cause());
                 control.failScenario(scenario.id(), failure);
                 if (launch.cause() instanceof Error error && !(error instanceof AssertionError)) {

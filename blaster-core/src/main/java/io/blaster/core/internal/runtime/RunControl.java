@@ -202,9 +202,13 @@ public final class RunControl {
     }
 
     synchronized int retireTo(int target) {
+        return retireTo(null, target);
+    }
+
+    synchronized int retireTo(String scenario, int target) {
         int retained = 0;
-        for (var user : users.values()) {
-            if (!user.retiring()) {
+        for (var entry : users.entrySet()) {
+            if (!entry.getValue().retiring() && belongsTo(entry.getKey(), scenario)) {
                 retained++;
             }
         }
@@ -212,12 +216,16 @@ public final class RunControl {
             if (retained <= target) {
                 break;
             }
-            if (working.contains(entry.getKey()) && !entry.getValue().retiring()) {
+            if (working.contains(entry.getKey()) && belongsTo(entry.getKey(), scenario) && !entry.getValue().retiring()) {
                 entry.getValue().retire();
                 retained--;
             }
         }
         return retained;
+    }
+
+    private boolean belongsTo(long user, String scenario) {
+        return scenario == null || scenario.equals(scenarioByUser.get(user));
     }
 
     public VuAdmission slots() {

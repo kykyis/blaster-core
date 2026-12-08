@@ -83,7 +83,7 @@ public final class Runner {
             var settings = plan.settings();
             var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
                     settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings,
-                    settings.scheduledClosed() || plan.openProfile() != null ? 32 : Integer.MAX_VALUE);
+                    plan.profileDuration() != null ? 32 : Integer.MAX_VALUE);
             if (plan.openProfile() != null) {
                 control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
             }
@@ -174,10 +174,7 @@ public final class Runner {
             } finally {
                 control.endPreparation();
             }
-            var settings = plan.settings();
-            var profileDuration = settings.scheduledClosed() || plan.openProfile() != null
-                    ? settings.iterations().window() : null;
-            windowOpened = control.openWindow(profileDuration);
+            windowOpened = control.openWindow(plan.profileDuration());
             if (windowOpened) {
                 failure = new UserDrive(clock, plan, control, timer).run();
             }
@@ -198,7 +195,7 @@ public final class Runner {
                         new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
                 for (var scenario : scopes.reversed()) {
                     var id = scenario.plan().id();
-                    var scenarioResult = control.scenarioResult(id, windowOpened && id.equals(plan.settings().scenarioId()));
+                    var scenarioResult = control.scenarioResult(id, windowOpened && (!plan.schedules().isEmpty() || id.equals(plan.settings().scenarioId())));
                     int before = cleanup.all().size();
                     scenario.close(scenarioResult, cleanup, onFatal);
                     var failures = cleanup.all();
