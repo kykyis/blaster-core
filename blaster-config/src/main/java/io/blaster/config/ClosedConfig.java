@@ -12,10 +12,11 @@ import io.blaster.core.run.plan.OpenProfile;
 
 /** Unbound configuration for a scheduled run. */
 public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries, List<Group> groups,
-                           Map<String, Position> positions, Map<String, Client> clients, Origin profile) {
+                           Map<String, Position> positions, Map<String, Client> clients, Origin profile, Map<String, String> exclusions) {
     public ClosedConfig {
         entries = List.copyOf(entries);
         groups = List.copyOf(groups);
+        exclusions = Collections.unmodifiableMap(new LinkedHashMap<>(exclusions));
         positions = Map.copyOf(positions);
         clients = Collections.unmodifiableMap(new LinkedHashMap<>(clients));
     }
@@ -28,7 +29,7 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
 
     public ClosedConfig(Path source, int cap, List<Entry> entries, List<Group> groups,
                         Map<String, Position> positions, Map<String, Client> clients) {
-        this(source, cap, entries, groups, positions, clients, null);
+        this(source, cap, entries, groups, positions, clients, null, Map.of());
     }
 
     public ClosedConfig(Path source, String name, String scenario, int users, int maxActiveUsers, Duration duration,
@@ -37,9 +38,13 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
                 positions, clients);
     }
 
-    public record Entry(String name, String scenario, Model model) {}
+    public record Entry(String name, String scenario, Model model, int index) {
+        public Entry(String name, String scenario, Model model) {
+            this(name, scenario, model, 0);
+        }
+    }
 
-    public record Group(String name, Model model, Map<String, Integer> weights) {
+    public record Group(String name, Model model, Map<String, Integer> weights, int index) {
         public Group {
             weights = Collections.unmodifiableMap(new LinkedHashMap<>(weights));
         }

@@ -21,6 +21,35 @@ class RunYamlTest {
 
     @TempDir Path temp;
 
+    @io.blaster.api.Disabled("Maintenance")
+    private static final class DisabledExample {}
+
+    @Test
+    void excludesDisabledClassesBeforeCompilingTheirLoad() throws Exception {
+        var path = temp.resolve("profile.json");
+        var first = """
+                {"name":"off","path":"%s","model":{"type":"closed","vus":99,"duration":"1s"}}
+                """.formatted(DisabledExample.class.getName()).strip();
+        var second = """
+                {"name":"on","path":"%s","model":{"type":"open","usersPerSecond":2,"duration":"1s"}}
+                """.formatted(RunYamlTest.class.getName()).strip();
+        var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");
+        var registry = ScenarioRegistry.registered(
+                new ScenarioRegistry.Registration(new io.blaster.core.run.plan.ScenarioPlan("off", user -> fail()),
+                        java.util.List.of(), DisabledExample.class),
+                new ScenarioRegistry.Registration(new io.blaster.core.run.plan.ScenarioPlan("on", user -> fail()),
+                        java.util.List.of(), RunYamlTest.class));
+        Files.writeString(path, "{\"schemaVersion\":1,\"scenarios\":[" + first + "," + second + "]}");
+        var plan = RunConfiguration.prepare(file, registry, new io.blaster.bootstrap.Bootstrap()).plan();
+        assertEquals(java.util.Map.of("off", "Maintenance"), plan.excludedScenarios());
+        assertEquals("on", plan.selectedScenario().id());
+        Files.writeString(path, "{\"schemaVersion\":1,\"scenarios\":[" + first + "]}");
+        var failure = assertThrows(ConfigException.class,
+                () -> RunConfiguration.prepare(file, registry, new io.blaster.bootstrap.Bootstrap()));
+        assertEquals("/scenarios", failure.pointer());
+        assertTrue(failure.getMessage().contains("No enabled scenarios"));
+    }
+
     @Test
     void resolvesExternalProfileRelativeToYamlAndUsesItsDiagnosticSource() throws Exception {
         var path = Files.createDirectory(temp.resolve("profiles")).resolve("orders.json");

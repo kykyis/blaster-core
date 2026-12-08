@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import io.blaster.api.Disabled;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
@@ -55,7 +56,7 @@ public final class ScenarioRegistry {
             throw new IllegalArgumentException("Expected one scenario");
         }
         var entry = config.entries().getFirst();
-        var scenario = bind(config, entry, 0);
+        var scenario = bind(config, entry);
         if (entry.model().open() != null) {
             return ScheduledRun.open(scenario, config.maxActiveUsers(), entry.model().open());
         }
@@ -65,13 +66,13 @@ public final class ScenarioRegistry {
 
     public RunPlan resolvePlan(ClosedConfig config) {
         if (config.entries().size() == 1 && config.groups().isEmpty()) {
-            return resolve(config).plan();
+            return resolve(config).plan().withExcludedScenarios(config.exclusions());
         }
         var catalog = new ArrayList<ScenarioPlan>();
         var schedules = new LinkedHashMap<String, ScenarioSchedule>();
         for (int i = 0; i < config.entries().size(); i++) {
             var entry = config.entries().get(i);
-            catalog.add(bind(config, entry, i));
+            catalog.add(bind(config, entry));
             var model = entry.model();
             if (model != null) {
                 schedules.put(entry.name(), model.open() == null ? ScenarioSchedule.closed(entry.name(), model.closedCurve())
@@ -86,15 +87,15 @@ public final class ScenarioRegistry {
                         : ScenarioSchedule.openGroup(group.weights(), model.open());
                 members.forEach(member -> schedules.put(member.scenarioId(), member));
             } catch (IllegalArgumentException invalid) {
-                throw config.scheduleError(ConfigException.Kind.SEMANTIC, "/groups/" + i + "/members", invalid.getMessage());
+                throw config.scheduleError(ConfigException.Kind.SEMANTIC, "/groups/" + group.index() + "/members", invalid.getMessage());
             }
         }
         return RunPlan.scheduled(catalog, catalog.stream().map(scenario -> schedules.get(scenario.id())).toList(),
-                config.maxActiveUsers());
+                config.maxActiveUsers()).withExcludedScenarios(config.exclusions());
     }
 
-    private ScenarioPlan bind(ClosedConfig config, ClosedConfig.Entry entry, int index) {
-        var path = "/scenarios/" + index + (config.profile() == null ? "/scenario" : "/path");
+    private ScenarioPlan bind(ClosedConfig config, ClosedConfig.Entry entry) {
+        var path = "/scenarios/" + entry.index() + (config.profile() == null ? "/scenario" : "/path");
         var registration = lookup(config, entry.scenario(), path);
         for (var name : registration.requiredClients()) {
             if (!config.clients().containsKey(name)) {
@@ -106,18 +107,29 @@ public final class ScenarioRegistry {
         return new ScenarioPlan(entry.name(), scenario.scenario(), scenario.lifecycle(), scenario.users());
     }
 
-    private Registration lookup(ClosedConfig config, String key, String path) {
-        if (config.profile() != null) {
-            var matches = scenarios.values().stream().filter(entry -> entry.implementation().getName().equals(key)).toList();
-            if (matches.size() == 1) {
-                return matches.getFirst();
-            }
-            if (matches.size() > 1) {
-                throw config.scheduleError(ConfigException.Kind.SEMANTIC, path, "Ambiguous registered scenario class");
-            }
-        } else if (scenarios.containsKey(key)) {
-            return scenarios.get(key);
+    String disabledReason(String key, boolean external) {
+        var matches = matching(key, external);
+        if (matches.size() != 1) {
+            return null;
         }
-        throw config.scheduleError(ConfigException.Kind.SEMANTIC, path, "Unknown scenario registration");
+        var annotation = matches.getFirst().implementation().getAnnotation(Disabled.class);
+        return annotation == null ? null : annotation.value();
+    }
+
+    private List<Registration> matching(String key, boolean external) {
+        if (external) {
+            return scenarios.values().stream().filter(entry -> entry.implementation().getName().equals(key)).toList();
+        }
+        var registration = scenarios.get(key);
+        return registration == null ? List.of() : List.of(registration);
+    }
+
+    private Registration lookup(ClosedConfig config, String key, String path) {
+        var matches = matching(key, config.profile() != null);
+        if (matches.size() == 1) {
+            return matches.getFirst();
+        }
+        var reason = matches.isEmpty() ? "Unknown scenario registration" : "Ambiguous registered scenario class";
+        throw config.scheduleError(ConfigException.Kind.SEMANTIC, path, reason);
     }
 }

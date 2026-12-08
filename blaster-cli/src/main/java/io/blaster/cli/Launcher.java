@@ -32,6 +32,8 @@ public final class Launcher {
             if (args[0].equals("run")) {
                 return run(prepared, out, err);
             }
+            prepared.plan().excludedScenarios().forEach((name, reason) ->
+                    out.println("Excluded scenario " + name + " (" + reason + ")"));
             out.println("Configuration valid: " + prepared.plan().settings().scenarioId());
             return 0;
         } catch (ConfigException | InvalidPathException invalid) {

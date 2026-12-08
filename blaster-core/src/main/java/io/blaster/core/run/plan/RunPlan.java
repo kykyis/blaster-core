@@ -3,6 +3,7 @@ package io.blaster.core.run.plan;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import io.blaster.core.internal.time.NanoClock;
@@ -12,10 +13,11 @@ import io.blaster.core.lifecycle.ScopeResult;
 
 public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
                       Lifecycle<ScopeContext, ScopeResult> lifecycle, ClosedProfile closedProfile, OpenProfile openProfile,
-                      ArrivalWait arrivalWait, Duration startDelayThreshold, List<ScenarioSchedule> schedules) {
+                      ArrivalWait arrivalWait, Duration startDelayThreshold, List<ScenarioSchedule> schedules, Map<String, String> excludedScenarios) {
     public RunPlan {
         scenarios = List.copyOf(scenarios);
         schedules = List.copyOf(schedules);
+        excludedScenarios = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(excludedScenarios));
         Objects.requireNonNull(settings, "settings");
         Objects.requireNonNull(lifecycle, "lifecycle");
         if (closedProfile != null && (!settings.scheduledClosed()
@@ -58,6 +60,17 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,
+                   ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait, Duration threshold,
+                   List<ScenarioSchedule> schedules) {
+        this(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait, threshold, schedules, Map.of());
+    }
+
+    public RunPlan withExcludedScenarios(Map<String, String> exclusions) {
+        return new RunPlan(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait, startDelayThreshold,
+                schedules, exclusions);
+    }
+
+    public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,
                    ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait, Duration threshold) {
         this(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait, threshold, List.of());
     }
@@ -86,7 +99,7 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
     /** Enables the pressure signal for starts delayed beyond the given threshold. */
     public RunPlan withStartDelayThreshold(Duration threshold) {
         return new RunPlan(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait,
-                Objects.requireNonNull(threshold, "threshold"));
+                Objects.requireNonNull(threshold, "threshold"), schedules, excludedScenarios);
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,

@@ -51,10 +51,13 @@ public final class RunYaml {
     private static final Pattern ENVIRONMENT = Pattern.compile("\\$\\{([A-Za-z_][A-Za-z0-9_]*)}");
     private final Function<String, String> environment;
     private final Path source;
+    private final ScenarioRegistry registry;
+    private final Map<String, String> exclusions = new LinkedHashMap<>();
     private final Map<String, Position> positions = new LinkedHashMap<>();
 
-    private RunYaml(Path source, Function<String, String> environment) {
+    private RunYaml(Path source, Function<String, String> environment, ScenarioRegistry registry) {
         this.source = source;
+        this.registry = registry;
         this.environment = java.util.Objects.requireNonNull(environment, "environment");
     }
 
@@ -63,7 +66,11 @@ public final class RunYaml {
     }
 
     public static ClosedConfig read(Path source, Function<String, String> environment) {
-        return new RunYaml(source, environment).read();
+        return read(source, environment, null);
+    }
+
+    static ClosedConfig read(Path source, Function<String, String> environment, ScenarioRegistry registry) {
+        return new RunYaml(source, environment, registry).read();
     }
 
     private ClosedConfig read() {
@@ -85,18 +92,18 @@ public final class RunYaml {
         }
         if (!run.containsKey("profile")) {
             var entries = entries(run, "scenario", cap);
-            return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients);
+            return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients, null, exclusions);
         }
         var reference = string(run.get("profile"), "/profile");
         try (var input = openProfile(reference)) {
-            var origin = new RunYaml(input.source(), environment);
+            var origin = new RunYaml(input.source(), environment, registry);
             var rootProfile = origin.document(input.stream(), true);
             origin.validate(rootProfile, schemaDefinition("jsonProfile"), "");
             var profile = origin.mapping(rootProfile, "");
             var entries = origin.entries(profile, "path", cap);
             var groups = origin.groups(profile.get("groups"), entries, cap);
             return new ClosedConfig(source, cap, entries, groups, positions, clients,
-                    new ClosedConfig.Origin(input.source(), origin.positions));
+                    new ClosedConfig.Origin(input.source(), origin.positions), origin.exclusions);
         } catch (IOException failure) {
             throw error(Kind.STRUCTURE, "/profile", "Cannot read external profile");
         }
@@ -113,8 +120,17 @@ public final class RunYaml {
             if (!names.add(name)) {
                 throw error(Kind.SEMANTIC, path + "/name", "Duplicate scenario name");
             }
-            entries.add(new ClosedConfig.Entry(name, string(scenario.get(key), path + "/" + key),
-                    scenario.containsKey("model") ? model(scenario.get("model"), path + "/model", cap) : null));
+            var registration = string(scenario.get(key), path + "/" + key);
+            var reason = registry == null ? null : registry.disabledReason(registration, key.equals("path"));
+            if (reason != null) {
+                exclusions.put(name, reason);
+                continue;
+            }
+            entries.add(new ClosedConfig.Entry(name, registration,
+                    scenario.containsKey("model") ? model(scenario.get("model"), path + "/model", cap) : null, i));
+        }
+        if (entries.isEmpty()) {
+            throw error(Kind.SEMANTIC, "/scenarios", "No enabled scenarios: " + exclusions);
         }
         return entries;
     }
@@ -194,6 +210,9 @@ public final class RunYaml {
                 var memberPath = path + "/members";
                 var members = mapping(group.get("members"), memberPath);
                 for (var key : members.keySet()) {
+                    if (exclusions.containsKey(key)) {
+                        continue;
+                    }
                     var itemPath = memberPath + "/" + escape(key);
                     var entry = byName.get(key);
                     if (entry == null || entry.model() != null || !assigned.add(key)) {
@@ -207,16 +226,19 @@ public final class RunYaml {
                         weights.put(key, integer(members.get(key), memberPath + "/" + escape(key), 0));
                     }
                 }
+                if (weights.isEmpty() && !members.isEmpty()) {
+                    continue;
+                }
                 if (weights.values().stream().noneMatch(weight -> weight > 0)) {
                     throw error(Kind.SEMANTIC, memberPath, "At least one weight must be positive");
                 }
-                groups.add(new ClosedConfig.Group(name, model(group.get("model"), path + "/model", cap), weights));
+                groups.add(new ClosedConfig.Group(name, model(group.get("model"), path + "/model", cap), weights, i));
             }
         }
         for (int i = 0; i < entries.size(); i++) {
             var entry = entries.get(i);
             if (entry.model() == null && !assigned.contains(entry.name())) {
-                throw error(Kind.SEMANTIC, "/scenarios/" + i + "/model", "Scenario requires a model or a weight group");
+                throw error(Kind.SEMANTIC, "/scenarios/" + entry.index() + "/model", "Scenario requires a model or a weight group");
             }
         }
         return groups;

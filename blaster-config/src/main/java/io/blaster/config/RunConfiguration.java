@@ -20,7 +20,7 @@ public final class RunConfiguration {
 
     public static Bootstrap.PreparedRun prepare(Path file, ScenarioRegistry registry, Bootstrap bootstrap,
                                                 Function<String, String> environment) {
-        var config = RunYaml.read(file, environment);
+        var config = RunYaml.read(file, environment, registry);
         var plan = registry.resolvePlan(config);
         var clients = new ArrayList<ClientSpec<?, ?>>();
         config.clients().forEach((name, client) -> {
