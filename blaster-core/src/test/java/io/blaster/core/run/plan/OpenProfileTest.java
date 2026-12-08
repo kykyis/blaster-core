@@ -21,6 +21,17 @@ class OpenProfileTest {
     }
 
     @Test
+    void integratesLinearRateAndInvertsCrossingsAtNanosecondPrecision() {
+        var ramp = OpenProfile.linear(BigDecimal.ZERO, BigDecimal.TWO, Duration.ofSeconds(2));
+        assertEquals(2, ramp.total());
+        assertEquals(1_000_000_000, ramp.offsetOf(0));
+        assertEquals(1_732_050_808, ramp.offsetOf(1));
+        assertEquals(1, ramp.dueBy(ramp.offsetOf(1) - 1));
+        assertEquals(2, ramp.dueBy(ramp.offsetOf(1)));
+        assertEquals(0, OpenProfile.linear(BigDecimal.ONE, BigDecimal.ZERO, Duration.ofSeconds(1)).total());
+    }
+
+    @Test
     void countsLongRangesWithoutAccumulatingTimeDrift() {
         var hour = Duration.ofHours(1);
         var tph = new OpenProfile(BigDecimal.valueOf(83), hour, hour);
