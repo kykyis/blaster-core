@@ -39,7 +39,7 @@ final class ScenarioMeasurements {
         var rows = arrivals == null ? Optional.<io.blaster.core.run.result.SchedulingSnapshot>empty()
                 : Optional.of(arrivals.snapshot(admission, stopped));
         int target = schedule.closed() == null || stopped
-                ? 0 : schedule.closed().targetAt(admission);
+                ? 0 : schedule.targetAt(admission);
         long end = Math.min(boundary, Math.max(Math.min(admission, horizon), lastWorkEnd));
         return new ScenarioMetrics(duration, started, peakOccupied, target, occupied, retired,
                 iterationsStarted, iterations.snapshot(), http.freeze(admission < 0

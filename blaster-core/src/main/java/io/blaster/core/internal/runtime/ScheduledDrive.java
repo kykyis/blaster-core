@@ -52,7 +52,7 @@ final class ScheduledDrive {
 
         long update(RunControl run, long now) {
             if (schedule.closed() != null) {
-                retained = run.retireTo(schedule.scenarioId(), schedule.closed().targetAt(now));
+                retained = run.retireTo(schedule.scenarioId(), schedule.targetAt(now));
                 return now < end ? schedule.closed().nextChangeAfter(now) : Long.MAX_VALUE;
             }
             if (now >= end) {
@@ -67,11 +67,11 @@ final class ScheduledDrive {
                 return VuAdmission.Status.ADMISSION_CLOSED;
             }
             if (schedule.closed() != null) {
-                if (retained >= schedule.closed().targetAt(now)) {
+                if (retained >= schedule.targetAt(now)) {
                     return VuAdmission.Status.ADMISSION_CLOSED;
                 }
                 return users.launchScheduled(schedule, -1,
-                        () -> users.elapsed() < end && retained < schedule.closed().targetAt(users.elapsed()));
+                        () -> users.elapsed() < end && retained < schedule.targetAt(users.elapsed()));
             }
             long due = schedule.open().dueBy(now);
             if (due <= cursor) {
