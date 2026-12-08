@@ -49,4 +49,29 @@ public record DataRow(DataSchema schema, List<?> values) {
         }
         return type.cast(values.get(index));
     }
+
+    public long getLong(String column) {
+        return required(column, Long.class);
+    }
+
+    public boolean getBoolean(String column) {
+        return required(column, Boolean.class);
+    }
+
+    /** Converts a decimal to the nearest IEEE 754 double and rejects a non-finite result. */
+    public double getDouble(String column) {
+        double value = required(column, java.math.BigDecimal.class).doubleValue();
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException("Decimal overflows double in column: " + column);
+        }
+        return value;
+    }
+
+    private <T> T required(String column, Class<T> type) {
+        var value = get(column, type);
+        if (value == null) {
+            throw new IllegalStateException("Null value in column: " + column);
+        }
+        return value;
+    }
 }

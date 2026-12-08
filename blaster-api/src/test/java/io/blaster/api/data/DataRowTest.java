@@ -19,6 +19,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class DataRowTest {
     @Test
+    void providesPrimitiveReadsWithExplicitNullTypeAndDecimalRangeChecks() {
+        var schema = new DataSchema(List.of(new DataSchema.Column("count", LONG, true),
+                new DataSchema.Column("valid", BOOLEAN), new DataSchema.Column("amount", DECIMAL)));
+        var row = DataRow.of(schema, 13L, false, new BigDecimal("0.1"));
+        assertEquals(13L, row.getLong("count"));
+        assertFalse(row.getBoolean("valid"));
+        assertEquals(0.1, row.getDouble("amount"));
+        assertThrows(IllegalArgumentException.class, () -> row.getDouble("count"));
+        var outside = DataRow.of(schema, null, true, new BigDecimal("1e400"));
+        assertThrows(IllegalStateException.class, () -> outside.getLong("count"));
+        assertThrows(IllegalArgumentException.class, () -> outside.getDouble("amount"));
+    }
+
+    @Test
     void preservesDeclaredOrderTypesAndNullableValuesWithoutSharingMutableInput() {
         var columns = new ArrayList<>(List.of(new DataSchema.Column("id", LONG), new DataSchema.Column("label", STRING, true),
                 new DataSchema.Column("price", DECIMAL), new DataSchema.Column("ready", BOOLEAN),
