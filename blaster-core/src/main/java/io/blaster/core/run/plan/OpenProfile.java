@@ -9,7 +9,7 @@ import java.util.Objects;
 import io.blaster.core.internal.time.NanoClock;
 
 /** An absolute arrival schedule for one new virtual user per slot. */
-public final class OpenProfile {
+public final class OpenProfile implements ArrivalSlots {
     private static final BigDecimal HALF = new BigDecimal("0.5");
 
     private final BigDecimal twiceUnit;

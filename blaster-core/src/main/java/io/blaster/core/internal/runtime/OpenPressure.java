@@ -4,7 +4,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.blaster.core.run.plan.OpenProfile;
+import io.blaster.core.run.plan.ArrivalSlots;
 import io.blaster.core.run.result.SchedulingSnapshot.PressureBucket;
 
 /** A fixed ring of one-second buckets on the run clock. */
@@ -13,11 +13,11 @@ final class OpenPressure {
     static final int KEEP = 16;
 
     private final Bucket[] history = new Bucket[KEEP];
-    private final OpenProfile profile;
+    private final ArrivalSlots profile;
     private final long horizon;
     private final long threshold;
 
-    OpenPressure(OpenProfile profile, Duration threshold) {
+    OpenPressure(ArrivalSlots profile, Duration threshold) {
         this.profile = profile;
         this.horizon = profile.duration().toNanos();
         this.threshold = threshold == null ? Long.MAX_VALUE : threshold.toNanos();

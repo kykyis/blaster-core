@@ -42,6 +42,11 @@ public final class ScenarioSchedule {
         return group(weights, profile, null);
     }
 
+    /** Assigns each slot to its member before the run attempts to admit it. */
+    public static List<ScenarioSchedule> openGroup(Map<String, Integer> weights, OpenProfile profile) {
+        return group(weights, null, profile);
+    }
+
     private static List<ScenarioSchedule> group(Map<String, Integer> weights, ClosedProfile closed, OpenProfile open) {
         var order = new WeightedOrder(weights);
         return IntStream.range(0, order.members().size())
@@ -64,6 +69,40 @@ public final class ScenarioSchedule {
     public int targetAt(long elapsed) {
         int target = closed.targetAt(elapsed);
         return weights == null ? target : Math.toIntExact(weights.count(member, target));
+    }
+
+    public ArrivalSlots arrivals() {
+        if (weights == null || open == null) {
+            return open;
+        }
+        return new ArrivalSlots() {
+            @Override
+            public Duration duration() {
+                return open.duration();
+            }
+
+            @Override
+            public long total() {
+                return weights.count(member, open.total());
+            }
+
+            @Override
+            public long dueBy(long elapsed) {
+                return weights.count(member, open.dueBy(elapsed));
+            }
+
+            @Override
+            public long offsetOf(long slot) {
+                Objects.checkIndex(slot, total());
+                return open.offsetOf(weights.slot(member, slot));
+            }
+        };
+    }
+
+    /** Tests an already due local slot against the current slot of its complete profile. */
+    public boolean currentArrival(long slot, long elapsed) {
+        long global = weights == null ? slot : weights.slot(member, slot);
+        return global + 1 == open.dueBy(elapsed);
     }
 
     public Duration duration() {

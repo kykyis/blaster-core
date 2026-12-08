@@ -2,6 +2,7 @@ package io.blaster.core.internal.runtime;
 
 import java.util.List;
 
+import io.blaster.core.run.plan.ArrivalSlots;
 import io.blaster.core.run.plan.ScenarioSchedule;
 
 /** Orders independent admission streams on the coordinator that owns the shared VU slots. */
@@ -42,12 +43,14 @@ final class ScheduledDrive {
     private static final class Lane {
         private final ScenarioSchedule schedule;
         private final long end;
+        private final ArrivalSlots arrivals;
         private long cursor;
         private int retained;
 
         Lane(ScenarioSchedule schedule) {
             this.schedule = schedule;
             end = schedule.duration().toNanos();
+            arrivals = schedule.arrivals();
         }
 
         long update(RunControl run, long now) {
@@ -58,8 +61,8 @@ final class ScheduledDrive {
             if (now >= end) {
                 return Long.MAX_VALUE;
             }
-            long due = schedule.open().dueBy(now);
-            return due > cursor ? now : cursor < schedule.open().total() ? schedule.open().offsetOf(cursor) : end;
+            long due = arrivals.dueBy(now);
+            return due > cursor ? now : cursor < arrivals.total() ? arrivals.offsetOf(cursor) : end;
         }
 
         VuAdmission.Status dispatch(UserDrive users, RunControl run, long now) {
@@ -73,16 +76,21 @@ final class ScheduledDrive {
                 return users.launchScheduled(schedule, -1,
                         () -> users.elapsed() < end && retained < schedule.targetAt(users.elapsed()));
             }
-            long due = schedule.open().dueBy(now);
+            long due = arrivals.dueBy(now);
             if (due <= cursor) {
                 return VuAdmission.Status.ADMISSION_CLOSED;
             }
-            run.scheduledLate(schedule.scenarioId(), cursor, due - 1);
-            cursor = due - 1;
-            long dueAt = schedule.open().offsetOf(cursor);
+            boolean current = schedule.currentArrival(due - 1, now);
+            long next = current ? due - 1 : due;
+            run.scheduledLate(schedule.scenarioId(), cursor, next);
+            cursor = next;
+            if (!current) {
+                return VuAdmission.Status.ADMISSION_CLOSED;
+            }
+            long dueAt = arrivals.offsetOf(cursor);
             var status = users.launchScheduled(schedule, dueAt, () -> {
                 long at = users.elapsed();
-                return at < end && schedule.open().dueBy(at) == due;
+                return at < end && schedule.currentArrival(due - 1, at);
             });
             if (status != VuAdmission.Status.ADMISSION_CLOSED) {
                 if (status == VuAdmission.Status.AT_CAPACITY) {

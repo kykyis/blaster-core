@@ -8,7 +8,7 @@ import java.util.TreeMap;
 
 import io.blaster.core.internal.measurement.LatencyAccumulator;
 import io.blaster.core.run.plan.ArrivalWait;
-import io.blaster.core.run.plan.OpenProfile;
+import io.blaster.core.run.plan.ArrivalSlots;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.ResultCounts;
 import io.blaster.core.run.result.SchedulingSnapshot;
@@ -20,7 +20,7 @@ import io.blaster.core.run.result.SchedulingSnapshot.PressureBucket;
 final class OpenMeasurements {
     record Arrival(long dueAt, long expiresAt) {}
 
-    private final OpenProfile profile;
+    private final ArrivalSlots profile;
     private final ArrayDeque<Arrival> queued = new ArrayDeque<>();
     private final OpenPressure pressure;
     private final LatencyAccumulator startDelay = new LatencyAccumulator();
@@ -34,11 +34,11 @@ final class OpenMeasurements {
     private long iterationsStarted;
     private long withoutTimestamp;
 
-    OpenMeasurements(OpenProfile profile) {
+    OpenMeasurements(ArrivalSlots profile) {
         this(profile, null);
     }
 
-    OpenMeasurements(OpenProfile profile, Duration delayThreshold) {
+    OpenMeasurements(ArrivalSlots profile, Duration delayThreshold) {
         this.profile = profile;
         pressure = new OpenPressure(profile, delayThreshold);
     }

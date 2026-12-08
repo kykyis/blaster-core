@@ -66,6 +66,11 @@ final class WeightedOrder {
         return prefix / period * indices.length + remainder;
     }
 
+    long slot(int member, long index) {
+        var indices = positions[member];
+        return index / indices.length * period + indices[(int) (index % indices.length)];
+    }
+
     private static int gcd(int first, int second) {
         while (second != 0) {
             int remainder = first % second;

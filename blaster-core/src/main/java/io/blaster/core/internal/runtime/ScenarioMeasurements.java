@@ -23,7 +23,7 @@ final class ScenarioMeasurements {
 
     ScenarioMeasurements(ScenarioSchedule schedule, Object lock, BooleanSupplier measuring) {
         this.schedule = schedule;
-        arrivals = schedule.open() == null ? null : new OpenMeasurements(schedule.open());
+        arrivals = schedule.open() == null ? null : new OpenMeasurements(schedule.arrivals());
         http = new HttpMeasurements(lock, measuring);
     }
 
