@@ -208,6 +208,45 @@ The open report separates due and started slots, drops by reason, launch delay, 
 covers up to sixteen one-second buckets. HTTP latency still measures the actual exchanges. Dropped
 arrivals have no latency sample, and the report uses no synthetic coordinated-omission correction.
 
+## Create a standalone project
+
+Run `blaster init starter` from an installed distribution to create a new project with one Java
+scenario, its registry, a sample YAML file, and a copy of the local runtime JARs. The target must
+be a new directory with an existing parent.
+
+Build and run the generated project from its directory with JDK 25.
+
+```sh
+cd starter
+sh build.sh validate run.yaml
+sh build.sh run run.yaml
+```
+
+On Windows use `build.bat validate run.yaml` and `build.bat run run.yaml`. Running the script
+without arguments compiles the Java sources. The generated build uses the installed JDK and
+the copied JARs.
+
+## Stop a local run from another terminal
+
+Start the run with an explicit state directory on a local filesystem.
+
+```sh
+blaster run orders.yaml --state-dir /path/to/private-blaster-state
+```
+
+Blaster creates the state directory if needed. An existing directory must already be private
+to the current user. The run prints its UUID after registering. In the second terminal, pass
+that UUID and the same state directory.
+
+```sh
+blaster stop <run-id> --state-dir /path/to/private-blaster-state
+```
+
+`stop` returns 0 when the request is recorded, including a repeated request while that run is
+still registered. It returns 2 for an invalid, unknown, or stale ID and 3 for an I/O failure.
+The run process prints the final report and exits with 5 for `STOPPED` or 6 for `STOP_INCOMPLETE`.
+Ctrl+C uses the same shutdown path.
+
 ## Share the VU cap across scenarios
 
 A configuration can select several instances of one or more registered scenarios. Each instance has its
