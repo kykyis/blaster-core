@@ -25,6 +25,28 @@ class RunYamlTest {
     private static final class DisabledExample {}
 
     @Test
+    void inheritsModelFieldsAndReplacesSegmentsAsAWhole() throws Exception {
+        var profile = temp.resolve("profile.json");
+        var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");
+        var json = """
+                {"schemaVersion":1,"model":{"type":"open","startUsersPerSecond":1,
+                   "segments":[{"kind":"ramp","toUsersPerSecond":4,"duration":"1s"},{"kind":"hold","duration":"2s"}]},
+                 "scenarios":[{"name":"work","path":"example.Work","model":{"startUsersPerSecond":2}}]}
+                """;
+        Files.writeString(profile, json);
+        assertEquals(Duration.ofSeconds(3), RunYaml.read(file).openProfile().duration());
+        Files.writeString(profile, json.replace("\"startUsersPerSecond\":2",
+                "\"segments\":[{\"kind\":\"hold\",\"duration\":\"5s\"}]"));
+        assertEquals(Duration.ofSeconds(5), RunYaml.read(file).openProfile().duration());
+        Files.writeString(profile, json.replace("\"startUsersPerSecond\":2", "\"type\":\"closed\""));
+        var invalid = assertThrows(ConfigException.class, () -> RunYaml.read(file));
+        assertEquals(profile, invalid.source());
+        assertEquals("/scenarios/0/model/vus", invalid.pointer());
+        Files.writeString(profile, json.replace("\"startUsersPerSecond\":2", "\"segments\":[]"));
+        assertEquals("/scenarios/0/model/segments", assertThrows(ConfigException.class, () -> RunYaml.read(file)).pointer());
+    }
+
+    @Test
     void excludesDisabledClassesBeforeCompilingTheirLoad() throws Exception {
         var path = temp.resolve("profile.json");
         var first = """

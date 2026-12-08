@@ -21,6 +21,7 @@ import io.blaster.config.ConfigException.Kind;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.ProfilePart;
+import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.error.Mark;
@@ -30,6 +31,7 @@ import org.yaml.snakeyaml.events.AliasEvent;
 import org.yaml.snakeyaml.events.NodeEvent;
 import org.yaml.snakeyaml.nodes.MappingNode;
 import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.SequenceNode;
 import org.yaml.snakeyaml.nodes.Tag;
@@ -111,6 +113,8 @@ public final class RunYaml {
 
     private List<ClosedConfig.Entry> entries(Map<String, Node> run, String key, int cap) {
         var entries = new ArrayList<ClosedConfig.Entry>();
+        var grouped = groupMembers(run.get("groups"));
+        var common = run.get("model");
         var names = new java.util.HashSet<String>();
         var scenarios = ((SequenceNode) run.get("scenarios")).getValue();
         for (int i = 0; i < scenarios.size(); i++) {
@@ -126,13 +130,56 @@ public final class RunYaml {
                 exclusions.put(name, reason);
                 continue;
             }
+            var modelPath = path + "/model";
+            var modelNode = scenario.get("model");
+            if (key.equals("path") && !grouped.contains(name)) {
+                modelNode = overlay(common, modelNode, modelPath);
+            }
+            if (modelNode != null) {
+                validate(modelNode, schemaDefinition("model"), modelPath);
+            }
             entries.add(new ClosedConfig.Entry(name, registration,
-                    scenario.containsKey("model") ? model(scenario.get("model"), path + "/model", cap) : null, i));
+                    modelNode == null ? null : model(modelNode, modelPath, cap), i));
         }
         if (entries.isEmpty()) {
             throw error(Kind.SEMANTIC, "/scenarios", "No enabled scenarios: " + exclusions);
         }
         return entries;
+    }
+
+    private java.util.Set<String> groupMembers(Node node) {
+        var grouped = new java.util.HashSet<String>();
+        if (node instanceof SequenceNode sequence) {
+            var definitions = sequence.getValue();
+            for (int i = 0; i < definitions.size(); i++) {
+                var path = "/groups/" + i;
+                var group = mapping(definitions.get(i), path);
+                grouped.addAll(mapping(group.get("members"), path + "/members").keySet());
+            }
+        }
+        return grouped;
+    }
+
+    private Node overlay(Node lower, Node upper, String path) {
+        if (lower == null || upper == null) {
+            return upper == null ? lower : upper;
+        }
+        var previous = mapping(lower, path);
+        var local = mapping(upper, path);
+        var type = local.get("type");
+        if (type != null && previous.containsKey("type")
+                && !string(type, path + "/type").equals(string(previous.get("type"), path + "/type"))) {
+            return upper;
+        }
+        var combined = new ArrayList<NodeTuple>();
+        for (var field : ((MappingNode) lower).getValue()) {
+            var name = ((ScalarNode) field.getKeyNode()).getValue();
+            if (!local.containsKey(name)) {
+                combined.add(field);
+            }
+        }
+        combined.addAll(((MappingNode) upper).getValue());
+        return new MappingNode(Tag.MAP, combined, DumperOptions.FlowStyle.BLOCK);
     }
 
     private record ProfileInput(Path source, InputStream stream) implements AutoCloseable {
@@ -598,7 +645,9 @@ public final class RunYaml {
 
     private void mark(String path, Node node) {
         var mark = node.getStartMark();
-        positions.put(path, new Position(mark.getLine() + 1, mark.getColumn() + 1));
+        if (mark != null) {
+            positions.put(path, new Position(mark.getLine() + 1, mark.getColumn() + 1));
+        }
     }
 
     private ConfigException error(Kind kind, String path, String message) {
