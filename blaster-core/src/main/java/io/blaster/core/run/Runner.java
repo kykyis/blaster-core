@@ -214,7 +214,7 @@ public final class Runner {
                     var scenario = scopes.get(id);
                     var result = control.scenarioResult(id, true);
                     earlyCleanup.put(id, CompletableFuture.supplyAsync(() -> {
-                        var findings = new CleanupFailures();
+                        var findings = cleanup.child();
                         closeScenario(scenario, result, findings, control);
                         return findings;
                     }, Thread::startVirtualThread));

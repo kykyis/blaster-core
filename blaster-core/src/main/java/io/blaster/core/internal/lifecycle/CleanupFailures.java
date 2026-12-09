@@ -1,19 +1,38 @@
 package io.blaster.core.internal.lifecycle;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
 
 public final class CleanupFailures {
+    private record Recorded(long order, Failure failure) {}
+
+    private final AtomicLong sequence;
+    private final List<Recorded> failures = new ArrayList<>();
     private boolean interrupted;
-    private final List<Failure> failures = new ArrayList<>();
+
+    public CleanupFailures() {
+        this(new AtomicLong());
+    }
+
+    private CleanupFailures(AtomicLong sequence) {
+        this.sequence = sequence;
+    }
+
+    /** Collects a scope's diagnostics with the same registration order as the run. */
+    public CleanupFailures child() {
+        return new CleanupFailures(sequence);
+    }
 
     void add(Failure.Phase phase, Throwable cause) {
         interrupted |= cause instanceof InterruptedException;
-        failures.add(new Failure(ActionExecutor.exceptionReason(cause), phase, cause));
+        var failure = new Failure(ActionExecutor.exceptionReason(cause), phase, cause);
+        failures.add(new Recorded(sequence.getAndIncrement(), failure));
     }
 
     public void captureInterrupt() {
@@ -45,6 +64,7 @@ public final class CleanupFailures {
 
     public void append(CleanupFailures other) {
         failures.addAll(other.failures);
+        failures.sort(Comparator.comparingLong(Recorded::order));
         interrupted |= other.interrupted;
     }
 
@@ -53,10 +73,10 @@ public final class CleanupFailures {
     }
 
     public Failure primary(Failure workFailure) {
-        return workFailure == null && !failures.isEmpty() ? failures.getFirst() : workFailure;
+        return workFailure == null && !failures.isEmpty() ? failures.getFirst().failure() : workFailure;
     }
 
     public List<Failure> all() {
-        return List.copyOf(failures);
+        return failures.stream().map(Recorded::failure).toList();
     }
 }
