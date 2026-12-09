@@ -362,6 +362,34 @@ A graceful stop lets active work finish. At the forced deadline Blaster interrup
 signals pending reads. If a reader is still active at the result deadline, `STOP_INCOMPLETE` preserves
 the published outcome and `cleanup()` confirms actual resource closure.
 
+## Share orders between two Java scenarios
+
+The CLI ZIP includes [a producer, consumer, and YAML sample](examples/shared-state). From the
+unpacked distribution, compile the example with the bundled JARs and run it using the same Launcher
+as the CLI.
+
+```sh
+mkdir -p example-classes
+javac --release 25 -cp "lib/*" -d example-classes examples/shared-state/SharedStateApplication.java
+java -cp "example-classes:lib/*" SharedStateApplication validate examples/shared-state/run.yaml
+java -cp "example-classes:lib/*" SharedStateApplication run examples/shared-state/run.yaml
+```
+
+On Windows use `mkdir example-classes` and `;` between the classpath entries. The producer
+reads four IDs from a CSV relative to the YAML file and offers each row to a bounded WORKER queue.
+The consumer polls that queue in its own scenario. Both output the IDs in order.
+
+Run hooks can use TEST, WORKER, and GLOBAL state. Scenario hooks also see their SCENARIO namespace,
+and a virtual user can access its USER namespace. `vars().instance()` addresses WORKER and
+`vars().global()` addresses GLOBAL. `vars().local()` still holds ordinary Java objects owned by the
+virtual user. Shared namespaces accept the immutable types declared by `StateType` and support
+versioned variables, counters, maps, queues, and sets.
+
+Declare a CSV source under `data.sources` and reference it by name from `data.pools`. Java registers
+required pool names and schemas through `ScenarioRegistry`. YAML supports `sequential` and `unique`
+with `fail` at exhaustion. `PoolOverride` updates settings of an existing declaration through the same
+preflight for `validate` and `run`.
+
 ## Profile the local order scenario
 
 ```sh

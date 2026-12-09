@@ -18,6 +18,16 @@ application {
     applicationDefaultJvmArgs = ['--enable-native-access=ALL-UNNAMED']
 }
 
+distributions {
+    main {
+        contents {
+            from(rootProject.file('examples/shared-state')) {
+                into 'examples/shared-state'
+            }
+        }
+    }
+}
+
 def acceptanceReports = layout.buildDirectory.dir('reports/cli-acceptance')
 def archive = tasks.named('distZip', Zip).flatMap { it.archiveFile }
 tasks.named('test', Test) {

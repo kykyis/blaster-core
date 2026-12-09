@@ -105,6 +105,75 @@ class StandaloneCliTest {
     }
 
     @Test
+    void compilesAndRunsTheSharedStateApplicationFromTheArchive(@TempDir Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        var outside = Files.createDirectory(temp.resolve("outside working directory"));
+        var classes = Files.createDirectory(outside.resolve("classes"));
+        var example = installation.resolve("examples/shared-state");
+        var javaBin = Path.of(System.getProperty("java.home"), "bin");
+        var jars = installation.resolve("lib").resolve("*").toString();
+        var compile = launchProcess(List.of(javaBin.resolve(WINDOWS ? "javac.exe" : "javac").toString(),
+                "--release", "25", "-cp", jars, "-d", classes.toString(),
+                example.resolve("SharedStateApplication.java").toString()), outside);
+        retain("shared-state-compile", compile);
+        assertEquals(0, compile.exit(), compile.output());
+
+        var command = List.of(javaBin.resolve(WINDOWS ? "java.exe" : "java").toString(), "-cp",
+                classes + java.io.File.pathSeparator + jars, "SharedStateApplication");
+        var yaml = example.resolve("run.yaml");
+        var validation = launchProcess(sharedStateCommand(command, "validate", yaml.toString()), outside);
+        retain("shared-state-validate", validation);
+        assertEquals(0, validation.exit(), validation.output());
+        assertTrue(validation.output().contains("Configuration valid:"), validation.output());
+        assertFalse(validation.output().contains("PRODUCED"), validation.output());
+
+        var run = launchProcess(sharedStateCommand(command, "run", yaml.toString()), outside);
+        retain("shared-state-run", run);
+        assertEquals(0, run.exit(), run.output());
+        assertSharedStateTransfer(run.output());
+        assertTrue(run.output().contains("Run status=COMPLETED"), run.output());
+
+        var stoppable = outside.resolve("stop.yaml");
+        // Resolve the CSV relative to this second YAML file as well.
+        Files.copy(example.resolve("orders.csv"), outside.resolve("orders.csv"));
+        Files.writeString(stoppable, Files.readString(yaml).replace("duration: 1s", "duration: 20s")
+                .replace("duration: 2s", "duration: 20s"));
+        var state = outside.resolve("run state");
+        var output = acceptanceLog("shared-state-stop-run");
+        try (var child = new Child(process(sharedStateCommand(command, "run", stoppable.toString(), "--state-dir",
+                state.toString()), outside, output), output)) {
+            var id = child.awaitId();
+            long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+            while (!child.output().contains("CONSUMED 104") && child.process().isAlive()
+                    && System.nanoTime() - until < 0) {
+                Thread.sleep(Duration.ofMillis(20));
+            }
+            assertTrue(child.output().contains("CONSUMED 104"), child::output);
+            assertStop(installation, outside, state, id, 0, "shared-state-stop-command");
+            assertStopped(child);
+            assertSharedStateTransfer(child.output());
+            assertFalse(Files.exists(state.resolve(id.toString())));
+        }
+    }
+
+    private static ArrayList<String> sharedStateCommand(List<String> base, String... arguments) {
+        var command = new ArrayList<>(base);
+        command.addAll(List.of(arguments));
+        return command;
+    }
+
+    private static void assertSharedStateTransfer(String output) {
+        var ids = List.of("101", "102", "103", "104");
+        for (var prefix : List.of("PRODUCED ", "CONSUMED ")) {
+            assertEquals(ids, output.lines().filter(line -> line.startsWith(prefix))
+                    .map(line -> line.substring(prefix.length())).toList(), output);
+        }
+        assertEquals(1, output.lines().filter(line -> line.equals("SOURCE_EXHAUSTED")).count(), output);
+        assertEquals(1, output.lines().filter(line -> line.equals("PRODUCER_TEARDOWN")).count(), output);
+        assertEquals(1, output.lines().filter(line -> line.equals("CONSUMER_TEARDOWN")).count(), output);
+    }
+
+    @Test
     void runsAPercentJsonProfileAndReportsCapacityDrops(@TempDir Path temp) throws Exception {
         var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
         var outside = Files.createDirectory(temp.resolve("working directory"));
