@@ -17,6 +17,7 @@ import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
 import io.blaster.api.data.NamedDataPools;
 import io.blaster.core.internal.data.PoolCancellation;
+import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
@@ -51,6 +52,7 @@ public final class RunControl {
     private final HistorySettings history;
     private final NamedClients clients;
     private final PoolCancellation poolCancellation = new PoolCancellation();
+    private PoolBindings poolBindings;
     private NamedDataPools pools = NamedDataPools.empty();
     private final HttpMeasurements httpMeasurements = new HttpMeasurements(this, this::acceptingHttpEvents);
     private final int vuSampleLimit;
@@ -303,6 +305,14 @@ public final class RunControl {
 
     public PoolCancellation poolCancellation() {
         return poolCancellation;
+    }
+
+    public synchronized void poolBindings(PoolBindings bindings) {
+        poolBindings = bindings;
+    }
+
+    public synchronized PoolBindings poolBindings() {
+        return poolBindings;
     }
 
     public synchronized void installPools(NamedDataPools pools) {
@@ -754,6 +764,7 @@ public final class RunControl {
         freezeIfDue();
         finished = true;
         pools = NamedDataPools.empty();
+        poolBindings = null;
         cleanupFailures.addAll(cleanup);
         if (snapshot == null) {
             var primary = fatal == null ? workFailure : fatal;

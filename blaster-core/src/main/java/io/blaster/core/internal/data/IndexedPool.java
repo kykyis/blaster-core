@@ -14,6 +14,7 @@ import io.blaster.api.data.PoolResult.Reason;
 import io.blaster.core.run.plan.PoolOptions.Strategy;
 import io.blaster.core.run.plan.TestPool;
 import io.blaster.spi.data.DataCursor;
+import io.blaster.spi.data.DataSeed;
 
 /** Run-owned delivery state over a bounded immutable snapshot. */
 public final class IndexedPool implements DataPool, AutoCloseable {
@@ -28,12 +29,16 @@ public final class IndexedPool implements DataPool, AutoCloseable {
     private boolean closed;
     private boolean repeat;
 
-    public static IndexedPool load(TestPool pool, DataCursor cursor) throws Exception {
+    public static IndexedPool load(TestPool pool, DataSeed seed, DataCursor cursor) throws Exception {
         var options = pool.options();
-        return new IndexedPool(pool, RowSnapshot.load(pool.name(), cursor, pool.schema(), options.maxRows(), options.maxBytes()));
+        return new IndexedPool(pool, RowSnapshot.load(pool.name(), cursor, pool.schema(), options.maxRows(), options.maxBytes()), seed);
     }
 
     IndexedPool(TestPool pool, List<DataRow> rows) {
+        this(pool, rows, pool.seed());
+    }
+
+    private IndexedPool(TestPool pool, List<DataRow> rows, DataSeed seed) {
         name = pool.name();
         schema = pool.schema();
         strategy = pool.options().strategy();
@@ -43,7 +48,7 @@ public final class IndexedPool implements DataPool, AutoCloseable {
         if (key != null) {
             validateKeys(rows, key);
         }
-        random = pool.seed().generator(strategy.name(), pool.options().seed());
+        random = seed.generator(strategy.name(), pool.options().seed());
         shuffled = strategy == Strategy.SHUFFLE
                 ? shuffle(rows.size(), random) : null;
     }

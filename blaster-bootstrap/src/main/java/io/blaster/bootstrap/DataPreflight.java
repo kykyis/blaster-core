@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 import io.blaster.api.data.DataSchema;
+import io.blaster.api.state.StateScope;
 import io.blaster.core.run.plan.PoolOptions;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.TestPool;
@@ -23,9 +24,10 @@ final class DataPreflight {
         }
     }
 
-    record Selection(PoolSpec pool, Source<?> source, DataSeed seed, PoolOptions options) {
+    record Selection(PoolSpec pool, Source<?> source, DataSeed seed, PoolOptions options, Set<String> scenarios) {
         TestPool binding() {
-            return new TestPool(pool.name(), source.schema(), () -> source.open(seed), options, seed);
+            return TestPool.scoped(pool.name(), source.schema(), source::open, options, seed,
+                    StateScope.valueOf(pool.scope().name()), scenarios);
         }
     }
 
@@ -53,9 +55,6 @@ final class DataPreflight {
             if (source == null) {
                 throw new DataValidationException(path + "/source", "Unknown data source: " + pool.source());
             }
-            if (pool.scope() != PoolSpec.Scope.TEST) {
-                throw new DataValidationException(path + "/scope", "Only TEST pools are available");
-            }
             PoolOptions options;
             try {
                 options = pool.options();
@@ -72,13 +71,13 @@ final class DataPreflight {
             if (options.snapshot() && !source.finite()) {
                 throw new DataValidationException(path + "/strategy", "Policy requires a finite source");
             }
-            pools.put(pool.name(), new Selection(pool, source, new DataSeed(data.seed(), pool.name(), "TEST"), options));
+            pools.put(pool.name(), new Selection(pool, source, new DataSeed(data.seed(), pool.name(), pool.scope().name()), options, new LinkedHashSet<>()));
         }
         var needed = new LinkedHashSet<String>();
-        require(data.runRequirements(), "/run/pools", pools, needed);
+        require(data.runRequirements(), "/run/pools", null, pools, needed);
         for (var scenario : plan.preparedScenarios()) {
             var path = scenarioPoolsPath(scenario.id());
-            require(data.scenarioRequirements().getOrDefault(scenario.id(), List.of()), path, pools, needed);
+            require(data.scenarioRequirements().getOrDefault(scenario.id(), List.of()), path, scenario.id(), pools, needed);
         }
         return pools.values().stream().filter(entry -> needed.contains(entry.pool().name())).toList();
     }
@@ -121,7 +120,7 @@ final class DataPreflight {
         }
     }
 
-    private static void require(List<PoolRequirement> requirements, String path, Map<String, Selection> pools,
+    private static void require(List<PoolRequirement> requirements, String path, String scenario, Map<String, Selection> pools,
                                 Set<String> needed) {
         for (var requirement : requirements) {
             var name = requirement.pool();
@@ -129,6 +128,13 @@ final class DataPreflight {
             var selected = pools.get(name);
             if (selected == null) {
                 throw new DataValidationException(itemPath, "Missing required data pool");
+            }
+            var scope = selected.pool().scope();
+            if (scenario == null && (scope == PoolSpec.Scope.SCENARIO || scope == PoolSpec.Scope.USER)) {
+                throw new DataValidationException(itemPath, "Run hooks cannot require this pool scope");
+            }
+            if (scenario != null) {
+                selected.scenarios().add(scenario);
             }
             for (var column : requirement.schema().columns()) {
                 var field = itemPath + "/columns/" + escape(column.name());

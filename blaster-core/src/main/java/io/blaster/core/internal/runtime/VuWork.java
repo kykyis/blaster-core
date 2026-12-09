@@ -11,6 +11,7 @@ import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
+import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.internal.scheduling.ScheduleWindow;
 import io.blaster.core.lifecycle.Lifecycle;
@@ -24,8 +25,9 @@ import static io.blaster.api.failure.Failure.Phase.SETUP;
 public final class VuWork {
     private final IterationExecutor executor;
     private final Scenario scenario;
-    private final UserContext user;
-    private final LifecycleScope<UserContext, VuResult> scope;
+    private final UserContext identity;
+    private final Lifecycle<UserContext, VuResult> hooks;
+    private UserContext user;
     private final IterationPolicy policy;
     private final NanoClock clock;
     private final ScheduleWindow window;
@@ -67,10 +69,8 @@ public final class VuWork {
         this.window = policy.window() == null ? null : new ScheduleWindow(windowStart, policy.window());
         this.executor = executor;
         this.scenario = scenario;
-        var resources = new ResourceScope();
-        this.user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
-                control::remainingBudget, run.clients(), run.pools(), resources.register(new ExclusivePool.Owner())::acquire);
-        this.scope = new LifecycleScope<>(user, hooks, resources);
+        this.identity = identity;
+        this.hooks = hooks;
     }
 
     public VuResult run() {
@@ -79,9 +79,17 @@ public final class VuWork {
         var cleanup = new CleanupFailures();
         var iterations = new ArrayList<IterationResult>();
         var counts = new ResultCounter();
+        var resources = new ResourceScope();
+        LifecycleScope<UserContext, VuResult> scope = null;
         var phase = SETUP;
         try {
             if (run.admit(() -> control.currentCancellation() == null)) {
+                var bindings = run.poolBindings();
+                var pools = bindings == null ? run.pools()
+                        : bindings.prepareUser(identity.scenarioId(), identity.vuId(), resources);
+                user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
+                        control::remainingBudget, run.clients(), pools, resources.register(new ExclusivePool.Owner())::acquire);
+                scope = new LifecycleScope<>(user, hooks, resources);
                 scope.prepare();
                 phase = Failure.Phase.BODY;
                 result = executeIterations(iterations, counts);
@@ -100,7 +108,7 @@ public final class VuWork {
             run.abort(failure, control);
             result = new VuResult(VuResult.Status.FAILED, failure, iterations, List.of(), null, counts.snapshot());
         } finally {
-            String cancellation = control.enterCleanup(() -> run.workEnded(user.vuId()));
+            String cancellation = control.enterCleanup(() -> run.workEnded(identity.vuId()));
             if (!fatal && cancellation != null) {
                 var previous = result.failure();
                 var cause = previous == null ? null : previous.cause();
@@ -110,9 +118,14 @@ public final class VuWork {
             }
             boolean interrupted = Thread.interrupted();
             try {
-                scope.close(result, cleanup, error -> run.abort(new Failure(
-                        ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), control));
-                user.vars().local().clear();
+                java.util.function.Consumer<Error> onFatal = error -> run.abort(new Failure(
+                        ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), control);
+                if (scope == null) {
+                    ResourceScopeAccess.close(resources, cleanup, onFatal);
+                } else {
+                    scope.close(result, cleanup, onFatal);
+                    user.vars().local().clear();
+                }
             } finally {
                 if (interrupted || cleanup.interrupted()) {
                     Thread.currentThread().interrupt();

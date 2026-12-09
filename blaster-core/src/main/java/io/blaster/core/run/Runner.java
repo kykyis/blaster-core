@@ -1,7 +1,6 @@
 package io.blaster.core.run;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -10,13 +9,6 @@ import java.util.concurrent.ThreadFactory;
 import java.util.function.Function;
 import java.util.function.Consumer;
 
-import io.blaster.api.data.DataPool;
-import io.blaster.api.data.NamedDataPools;
-import io.blaster.core.internal.data.ExclusivePool;
-import io.blaster.core.internal.data.IndexedPool;
-import io.blaster.core.internal.data.PrefetchPool;
-import io.blaster.core.internal.data.SequentialPool;
-import io.blaster.core.run.plan.PoolOptions.Strategy;
 import io.blaster.core.run.plan.TestPool;
 import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
@@ -27,6 +19,7 @@ import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
+import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.UserDrive;
@@ -175,6 +168,8 @@ public final class Runner {
     private List<Failure> coordinate(UUID runId, RunPlan plan, ResourceScope.Ownership ownership,
                                      RunControl control, DeadlineTimer timer, List<TestPool> testPools) {
         var poolResources = new ResourceScope();
+        var poolBindings = new PoolBindings(testPools, control, clock, timer);
+        control.poolBindings(poolBindings);
         LifecycleScope<ScopeContext, ScopeResult> scope = null;
         var scopes = new ArrayList<ScenarioScope>();
         var cleanup = new CleanupFailures();
@@ -184,7 +179,7 @@ public final class Runner {
         try {
             try {
                 if (control.beginPreparation()) {
-                    var pools = preparePools(testPools, poolResources, control, timer);
+                    var pools = poolBindings.prepareRun(poolResources);
                     if (testPools.isEmpty() || !control.stopped()) {
                         control.installPools(pools);
                         var resources = new ResourceScope(pools);
@@ -201,7 +196,7 @@ public final class Runner {
                     control.prepareScenario(preparingScenario);
                     var scenarioScope = new ScenarioScope(runId, scenario, control.clients(), control.pools());
                     scopes.add(scenarioScope);
-                    scenarioScope.prepare();
+                    scenarioScope.prepare(poolBindings);
                     preparingScenario = null;
                 }
             } finally {
@@ -243,35 +238,5 @@ public final class Runner {
             }
         }
         return control.finish(cleanup.all());
-    }
-
-    private NamedDataPools preparePools(List<TestPool> pools, ResourceScope resources, RunControl control,
-                                        DeadlineTimer timer) throws Exception {
-        if (pools.isEmpty()) {
-            return NamedDataPools.empty();
-        }
-        var bindings = new LinkedHashMap<String, DataPool>();
-        for (var pool : pools) {
-            if (control.stopped()) {
-                break;
-            }
-            if (bindings.containsKey(pool.name())) {
-                throw new IllegalArgumentException("Duplicate resolved pool: " + pool.name());
-            }
-            var cursor = control.poolCancellation().track(pool.cursor().open());
-            if (pool.options().strategy() == Strategy.EXCLUSIVE) {
-                bindings.put(pool.name(), resources.register(ExclusivePool.load(pool, cursor, clock, timer, control::forceDue)));
-            } else if (pool.options().snapshot()) {
-                bindings.put(pool.name(), resources.register(IndexedPool.load(pool, cursor)));
-            } else if (pool.options().prefetch() != null) {
-                var prefetch = resources.register(new PrefetchPool(pool, cursor));
-                cursor.onCancel(prefetch::stopDelivery);
-                prefetch.start();
-                bindings.put(pool.name(), prefetch);
-            } else {
-                bindings.put(pool.name(), resources.register(new SequentialPool(pool.name(), pool.schema(), cursor)));
-            }
-        }
-        return new NamedDataPools(bindings);
     }
 }

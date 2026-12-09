@@ -5,6 +5,7 @@ import java.util.function.Consumer;
 
 import io.blaster.api.context.NamedClients;
 import io.blaster.api.data.NamedDataPools;
+import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
@@ -12,7 +13,10 @@ import io.blaster.core.run.plan.ScenarioPlan;
 
 public final class ScenarioScope {
     private final ScenarioPlan plan;
-    private final LifecycleScope<ScopeContext, ScopeResult> lifecycle;
+    private final UUID runId;
+    private final NamedClients clients;
+    private final ResourceScope poolResources = new ResourceScope();
+    private LifecycleScope<ScopeContext, ScopeResult> lifecycle;
 
     public ScenarioScope(UUID runId, ScenarioPlan plan) {
         this(runId, plan, NamedClients.empty());
@@ -23,7 +27,13 @@ public final class ScenarioScope {
     }
 
     public ScenarioScope(UUID runId, ScenarioPlan plan, NamedClients clients, NamedDataPools pools) {
+        this.runId = runId;
         this.plan = plan;
+        this.clients = clients;
+        bind(pools);
+    }
+
+    private void bind(NamedDataPools pools) {
         var resources = new ResourceScope(pools);
         var context = new ScopeContext(runId, plan.id(), resources, clients);
         this.lifecycle = new LifecycleScope<>(context, plan.lifecycle(), resources);
@@ -37,7 +47,13 @@ public final class ScenarioScope {
         lifecycle.prepare();
     }
 
+    public void prepare(PoolBindings bindings) throws Exception {
+        bind(bindings.prepareScenario(plan.id(), poolResources));
+        prepare();
+    }
+
     public void close(ScopeResult result, CleanupFailures failures, Consumer<Error> onFatal) {
         lifecycle.close(result, failures, onFatal);
+        ResourceScopeAccess.close(poolResources, failures, onFatal);
     }
 }

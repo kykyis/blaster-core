@@ -16,6 +16,20 @@ public final class NamedDataPools {
         return EMPTY;
     }
 
+    /** Combines bindings visible at successive lifecycle scopes. */
+    public NamedDataPools with(Map<String, DataPool> additions) {
+        if (additions.isEmpty()) {
+            return this;
+        }
+        var merged = new java.util.LinkedHashMap<>(pools);
+        additions.forEach((name, pool) -> {
+            if (merged.putIfAbsent(name, pool) != null) {
+                throw new IllegalArgumentException("Duplicate resolved pool: " + name);
+            }
+        });
+        return new NamedDataPools(merged);
+    }
+
     public DataPool require(String name) {
         var pool = pools.get(Objects.requireNonNull(name, "name"));
         if (pool == null) {
