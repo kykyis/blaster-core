@@ -9,6 +9,7 @@ import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.Runner;
+import io.blaster.core.run.plan.PoolOptions;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
@@ -75,6 +76,27 @@ class DataPreflightTest {
         var launch = assertThrows(DataValidationException.class, () -> bootstrap.start(plan, List.of(), data));
         assertEquals("/scenarios/wrok/pools", launch.pointer());
         assertEquals(0, validates.get());
+        assertEquals(0, opens.get());
+        assertEquals(0, hooks.get());
+    }
+
+    @Test
+    void rejectsIndexingStreamingSourcesAndIncompatibleOptionsBeforeOpening() {
+        for (var strategy : PoolSpec.Strategy.values()) {
+            if (strategy != PoolSpec.Strategy.SEQUENTIAL) {
+                var indexed = new PoolSpec("orders", "rows", PoolSpec.Scope.TEST, strategy, PoolSpec.Exhaustion.FAIL);
+                reject(new DataPlan(List.of(source), List.of(indexed), Map.of()), "/data/pools/orders/strategy");
+            }
+        }
+        var reuse = new PoolSpec("orders", "rows", PoolSpec.Scope.TEST, PoolSpec.Strategy.SEQUENTIAL,
+                PoolSpec.Exhaustion.REUSE);
+        reject(new DataPlan(List.of(source), List.of(reuse), Map.of()), "/data/pools/orders/strategy");
+        var cyclicReuse = new PoolSpec("orders", "rows", PoolSpec.Scope.TEST, PoolSpec.Strategy.CYCLIC,
+                PoolSpec.Exhaustion.REUSE);
+        reject(new DataPlan(List.of(source), List.of(cyclicReuse), Map.of()), "/data/pools/orders");
+        var prefetchedRandom = new PoolSpec("orders", "rows", PoolSpec.Scope.TEST, PoolSpec.Strategy.RANDOM,
+                PoolSpec.Exhaustion.FAIL, 10, 100, null, null, null, null, new PoolOptions.Prefetch(2, 4, 100, 25));
+        reject(new DataPlan(List.of(source), List.of(prefetchedRandom), Map.of()), "/data/pools/orders");
         assertEquals(0, opens.get());
         assertEquals(0, hooks.get());
     }

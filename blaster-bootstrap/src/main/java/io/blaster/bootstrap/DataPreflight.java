@@ -17,13 +17,9 @@ import io.blaster.spi.data.DataProviderCatalog;
 import io.blaster.spi.data.DataSeed;
 
 final class DataPreflight {
-    record Source<S>(DataProvider<S> provider, S settings, DataSchema schema) {
+    record Source<S>(DataProvider<S> provider, S settings, DataSchema schema, boolean finite) {
         DataCursor open(DataSeed seed) throws Exception {
             return provider.open(settings, schema, seed);
-        }
-
-        boolean finite() {
-            return provider.capabilities(settings).contains(DataProvider.Capability.FINITE);
         }
     }
 
@@ -105,24 +101,24 @@ final class DataPreflight {
     }
 
     private static <S> Source<S> resolveSource(DataProvider<S> provider, DataSourceSpec<?> spec, String path) {
-        S settings;
         try {
             var type = provider.settingsType();
             if (!type.isInstance(spec.settings())) {
                 throw new DataValidationException(path + "/settings", "Expected settings of type " + type.getName());
             }
-            settings = type.cast(spec.settings());
-            if (!provider.capabilities(settings).contains(DataProvider.Capability.CURSOR)) {
+            var settings = type.cast(spec.settings());
+            var capabilities = Set.copyOf(provider.capabilities(settings));
+            if (!capabilities.contains(DataProvider.Capability.CURSOR)) {
                 throw new DataValidationException(path + "/provider", "Provider does not support cursor delivery");
             }
             provider.validate(settings, spec.schema());
+            return new Source<>(provider, settings, spec.schema(), capabilities.contains(DataProvider.Capability.FINITE));
         } catch (DataValidationException problem) {
             throw problem;
         } catch (RuntimeException | LinkageError | AssertionError failure) {
             throw new DataValidationException(path + "/settings",
                     "Data provider validation failed (" + failure.getClass().getName() + ")");
         }
-        return new Source<>(provider, settings, spec.schema());
     }
 
     private static void require(List<PoolRequirement> requirements, String path, Map<String, Selection> pools,
