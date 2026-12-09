@@ -1,5 +1,7 @@
 package io.blaster.core.internal.data;
 
+import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
 import java.util.random.RandomGenerator;
 import java.util.stream.IntStream;
@@ -30,6 +32,10 @@ public final class IndexedPool implements DataPool, AutoCloseable {
     IndexedPool(TestPool pool, List<DataRow> rows) {
         this.pool = pool;
         this.rows = rows;
+        var key = pool.options().uniqueKey();
+        if (key != null) {
+            validateKeys(rows, key);
+        }
         random = pool.seed().generator(pool.options().strategy().name(), pool.options().seed());
         shuffled = pool.options().strategy() == Strategy.SHUFFLE
                 ? shuffle(rows.size(), random) : null;
@@ -50,11 +56,22 @@ public final class IndexedPool implements DataPool, AutoCloseable {
             index = (index + 1) % rows.size();
             return new PoolResult.Delivered(row);
         }
-        if (shuffled == null) {
+        if (pool.options().strategy() == Strategy.RANDOM) {
             return new PoolResult.Delivered(rows.get(random.nextInt(rows.size())));
         }
         return index == rows.size() ? new PoolResult.Unavailable(pool.name(), Reason.EXHAUSTED)
-                : new PoolResult.Delivered(rows.get(shuffled[index++]));
+                : new PoolResult.Delivered(rows.get(shuffled == null ? index++ : shuffled[index++]));
+    }
+
+    private static void validateKeys(List<DataRow> rows, String key) {
+        var keys = new HashSet<>();
+        for (int i = 0; i < rows.size(); i++) {
+            var value = rows.get(i).get(key);
+            var normalized = value instanceof BigDecimal decimal ? decimal.stripTrailingZeros() : value;
+            if (normalized == null || !keys.add(normalized)) {
+                throw new IllegalArgumentException("Null or duplicate unique key in column " + key + " at record " + (i + 1));
+            }
+        }
     }
 
     private static int[] shuffle(int size, RandomGenerator random) {

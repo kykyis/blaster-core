@@ -42,6 +42,25 @@ class IndexedPoolTest {
         assertEquals(new PoolResult.Unavailable("ids", PoolResult.Reason.EMPTY), pool(Strategy.CYCLIC, 0).next());
     }
 
+    @Test
+    void uniquePositionsAreDeliveredAtMostOnceConcurrently() {
+        var unique = pool(Strategy.UNIQUE, 128);
+        var rows = IntStream.range(0, 256).parallel().mapToObj(i -> unique.next()).toList();
+        var ids = rows.stream().filter(PoolResult.Delivered.class::isInstance)
+                .map(item -> item.orThrow().getLong("id")).sorted().toList();
+        assertEquals(LongStream.range(0, 128).boxed().toList(), ids);
+    }
+
+    @Test
+    void duplicateKeysAreRejectedWithoutPrintingTheValue() {
+        var pool = new TestPool("ids", SCHEMA, () -> fail("No cursor expected"),
+                new PoolOptions(Strategy.UNIQUE, 100, 1_000, null, "id"), new DataSeed(0, "ids", "TEST"));
+        var failure = assertThrows(IllegalArgumentException.class, () -> new IndexedPool(pool,
+                List.of(DataRow.of(SCHEMA, 8374L), DataRow.of(SCHEMA, 8374L))));
+        assertTrue(failure.getMessage().contains("id at record 2"));
+        assertFalse(failure.getMessage().contains("8374"));
+    }
+
     private static List<Long> values(IndexedPool pool, int count) {
         return IntStream.range(0, count).mapToObj(index -> pool.next().orThrow().getLong("id")).toList();
     }

@@ -66,6 +66,13 @@ final class DataPreflight {
             } catch (IllegalArgumentException invalid) {
                 throw new DataValidationException(path, invalid.getMessage());
             }
+            if (options.uniqueKey() != null) {
+                try {
+                    source.schema().column(options.uniqueKey());
+                } catch (IllegalArgumentException unknown) {
+                    throw new DataValidationException(path + "/uniqueKey", "Unknown key column");
+                }
+            }
             if (options.snapshot() && !source.finite()) {
                 throw new DataValidationException(path + "/strategy", "Policy requires a finite source");
             }

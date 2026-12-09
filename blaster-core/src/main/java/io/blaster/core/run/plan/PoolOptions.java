@@ -3,8 +3,8 @@ package io.blaster.core.run.plan;
 import java.util.Objects;
 
 /** Delivery policy and per-instance snapshot budgets for a resolved pool. */
-public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed) {
-    public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC }
+public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey) {
+    public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE }
 
     public static final int DEFAULT_MAX_ROWS = 100_000;
     public static final long DEFAULT_MAX_BYTES = 16L * 1024 * 1024;
@@ -12,9 +12,16 @@ public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long se
 
     public PoolOptions {
         Objects.requireNonNull(strategy, "strategy");
+        if (uniqueKey != null && (strategy != Strategy.UNIQUE || uniqueKey.isBlank())) {
+            throw new IllegalArgumentException("A non-blank key is supported only by unique delivery");
+        }
         if (maxRows < 1 || maxBytes < 1) {
             throw new IllegalArgumentException("Snapshot limits must be positive");
         }
+    }
+
+    public PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed) {
+        this(strategy, maxRows, maxBytes, seed, null);
     }
 
     public PoolOptions(Strategy strategy) {
