@@ -2,8 +2,10 @@ package io.blaster.core.internal.data;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
@@ -72,31 +74,50 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
 
     /** One cleanup registration per VU, even when it acquires many rows. */
     public static final class Owner implements AutoCloseable {
-        private final Set<ExclusivePool> pools = new HashSet<>();
+        private final Set<Handle> active = new HashSet<>();
+        private final Map<ExclusivePool, Integer> waiting = new HashMap<>();
         private volatile boolean closed;
 
         public AcquireResult acquire(DataPool pool, Supplier<Optional<Duration>> budget) throws InterruptedException {
             if (!(pool instanceof ExclusivePool exclusive)) {
                 throw new IllegalArgumentException("The selected pool does not support exclusive acquisition");
             }
-            synchronized (this) {
-                if (closed) {
-                    return exclusive.unavailable(Reason.CLOSED);
-                }
-                pools.add(exclusive);
-            }
             return exclusive.acquire(this, budget);
+        }
+
+        private synchronized boolean add(Handle handle) {
+            return !closed && active.add(handle);
+        }
+
+        private synchronized void remove(Handle handle) {
+            active.remove(handle);
+        }
+
+        private synchronized boolean beginWait(ExclusivePool pool) {
+            if (closed) {
+                return false;
+            }
+            waiting.merge(pool, 1, Integer::sum);
+            return true;
+        }
+
+        private synchronized void endWait(ExclusivePool pool) {
+            waiting.computeIfPresent(pool, (key, count) -> count == 1 ? null : count - 1);
         }
 
         @Override
         public void close() {
-            List<ExclusivePool> touched;
+            List<Handle> held;
+            List<ExclusivePool> pending;
             synchronized (this) {
                 closed = true;
-                touched = List.copyOf(pools);
-                pools.clear();
+                held = List.copyOf(active);
+                pending = List.copyOf(waiting.keySet());
+                active.clear();
+                waiting.clear();
             }
-            touched.forEach(pool -> pool.releaseAll(this));
+            held.forEach(Handle::close);
+            pending.forEach(ExclusivePool::wakeWaiters);
         }
     }
 
@@ -143,30 +164,37 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     }
 
     private AcquireResult awaitRow(Owner owner, long deadline) throws InterruptedException {
-        var waiter = new Waiter(deadline);
-        var ticket = timer.schedule(deadline, this::wakeWaiters);
-        waiters.addLast(waiter);
+        if (!owner.beginWait(this)) {
+            return unavailable(Reason.CLOSED);
+        }
         try {
-            while (true) {
-                checkInterrupted();
-                if (closed || owner.closed) {
-                    return unavailable(Reason.CLOSED);
+            var waiter = new Waiter(deadline);
+            var ticket = timer.schedule(deadline, this::wakeWaiters);
+            waiters.addLast(waiter);
+            try {
+                while (true) {
+                    checkInterrupted();
+                    if (closed || owner.closed) {
+                        return unavailable(Reason.CLOSED);
+                    }
+                    long now = clock.now();
+                    if (expired(deadline, now)) {
+                        return unavailable(Reason.WAIT_TIMEOUT);
+                    }
+                    expireLeases(now);
+                    removeExpiredWaiters(now);
+                    if (waiters.peekFirst() == waiter && !free.isEmpty()) {
+                        return reserve(owner, deadline);
+                    }
+                    wait();
                 }
-                long now = clock.now();
-                if (expired(deadline, now)) {
-                    return unavailable(Reason.WAIT_TIMEOUT);
-                }
-                expireLeases(now);
-                removeExpiredWaiters(now);
-                if (waiters.peekFirst() == waiter && !free.isEmpty()) {
-                    return reserve(owner, deadline);
-                }
-                wait();
+            } finally {
+                ticket.cancel();
+                waiters.remove(waiter);
+                notifyAll();
             }
         } finally {
-            ticket.cancel();
-            waiters.remove(waiter);
-            notifyAll();
+            owner.endWait(this);
         }
     }
 
@@ -212,6 +240,10 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
                 release(handle);
                 return unavailable(Reason.WAIT_TIMEOUT);
             }
+            if (!owner.add(handle)) {
+                release(handle);
+                return unavailable(Reason.CLOSED);
+            }
             if (duration != null) {
                 leases.add(handle);
                 if (leases.peek() == handle) {
@@ -219,9 +251,9 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
                 }
             }
             return new AcquireResult.Acquired(handle);
-        } catch (InterruptedException stopped) {
+        } catch (InterruptedException | RuntimeException | Error failure) {
             release(handle);
-            throw stopped;
+            throw failure;
         }
     }
 
@@ -240,23 +272,24 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         if (active[position] == handle) {
             boolean first = leases.peek() == handle;
             leases.remove(handle);
-            returnPosition(position);
+            returnPosition(handle);
             if (first) {
                 scheduleLeaseWake();
             }
         }
     }
 
-    private void returnPosition(int position) {
-        active[position] = null;
-        free.addLast(position);
+    private void returnPosition(Handle handle) {
+        active[handle.position] = null;
+        handle.owner.remove(handle);
+        free.addLast(handle.position);
         notifyAll();
     }
 
     private void expireLeases(long now) {
         boolean changed = false;
         while (!leases.isEmpty() && expired(leases.peek().deadline, now)) {
-            returnPosition(leases.remove().position);
+            returnPosition(leases.remove());
             changed = true;
         }
         if (changed) {
@@ -280,20 +313,17 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
                 && (options.leaseDuration() == null || !expired(handle.deadline, clock.now()));
     }
 
-    private synchronized void releaseAll(Owner owner) {
-        for (var handle : active) {
-            if (handle != null && handle.owner == owner) {
-                release(handle);
-            }
-        }
-        notifyAll();
-    }
-
     @Override
     public synchronized void close() {
         closed = true;
         rows = List.of();
-        java.util.Arrays.fill(active, null);
+        for (int i = 0; i < active.length; i++) {
+            var handle = active[i];
+            if (handle != null) {
+                handle.owner.remove(handle);
+                active[i] = null;
+            }
+        }
         free.clear();
         leases.clear();
         scheduleLeaseWake();

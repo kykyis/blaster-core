@@ -145,6 +145,46 @@ class ExclusivePoolTest {
         }
     }
 
+    @Test
+    void cleanupOfAnOwnerThatReturnedItsRowsDoesNotNeedThePoolLock() throws Exception {
+        try (var pool = pool(1); var owner = new ExclusivePool.Owner(); var other = new ExclusivePool.Owner()) {
+            owner.acquire(pool, Optional::empty).orThrow().close();
+            var active = other.acquire(pool, Optional::empty).orThrow();
+            var finished = new CompletableFuture<Void>();
+            synchronized (pool) {
+                Thread.startVirtualThread(() -> {
+                    owner.close();
+                    finished.complete(null);
+                });
+                finished.get(5, TimeUnit.SECONDS);
+            }
+            assertTrue(active.active());
+        }
+    }
+
+    @Test
+    void closingAnOwnerWakesItsPendingAcquisition() throws Exception {
+        var deadlines = new LinkedBlockingQueue<Runnable>();
+        DeadlineTimer timer = new DeadlineTimer() {
+            public Ticket schedule(long deadline, Runnable callback) {
+                deadlines.add(callback);
+                return () -> true;
+            }
+            public void close() {}
+        };
+        var options = new PoolOptions(Strategy.EXCLUSIVE, 10, 100, null, null, false,
+                new PoolOptions.Wait(1, Duration.ofSeconds(30)));
+        try (var pool = pool(1, options, new NanoClock(() -> 0), timer);
+             var holder = new ExclusivePool.Owner(); var waiter = new ExclusivePool.Owner()) {
+            var active = holder.acquire(pool, Optional::empty).orThrow();
+            var waiting = acquireOnThread(waiter, pool);
+            assertNotNull(deadlines.poll(5, TimeUnit.SECONDS));
+            waiter.close();
+            assertEquals(Reason.CLOSED, reason(waiting.get(5, TimeUnit.SECONDS)));
+            assertTrue(active.active());
+        }
+    }
+
     private static Reason reason(AcquireResult result) {
         return assertInstanceOf(AcquireResult.Unavailable.class, result).failure().reason();
     }
