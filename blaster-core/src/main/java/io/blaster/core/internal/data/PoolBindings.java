@@ -40,12 +40,12 @@ public final class PoolBindings {
 
     public NamedDataPools prepareRun(ResourceScope resources) throws Exception {
         return prepare(NamedDataPools.empty(), resources,
-                pool -> pool.scope() == StateScope.TEST || pool.scope() == StateScope.WORKER, null);
+                pool -> pool.scope() == StateScope.TEST || pool.scope() == StateScope.WORKER, null, false);
     }
 
     public NamedDataPools prepareScenario(String scenario, ResourceScope resources) throws Exception {
         var pools = prepare(run.pools(), resources,
-                pool -> inScenario(pool, StateScope.SCENARIO, scenario), scenario);
+                pool -> inScenario(pool, StateScope.SCENARIO, scenario), scenario, false);
         scenarios.put(scenario, pools);
         resources.register(() -> scenarios.remove(scenario));
         return pools;
@@ -54,15 +54,18 @@ public final class PoolBindings {
     public NamedDataPools prepareUser(String scenario, long user, ResourceScope resources) throws Exception {
         return prepare(scenarios.getOrDefault(scenario, run.pools()), resources,
                 pool -> inScenario(pool, StateScope.USER, scenario),
-                scenario.length() + ":" + scenario + ":" + user);
+                scenario.length() + ":" + scenario + ":" + user, true);
     }
 
     private NamedDataPools prepare(NamedDataPools parents, ResourceScope resources, Predicate<TestPool> selected,
-                                   String owner) throws Exception {
+                                   String owner, boolean userSetup) throws Exception {
         var bindings = new LinkedHashMap<String, DataPool>();
         for (var pool : declarations) {
             if (!selected.test(pool)) {
                 continue;
+            }
+            if (!userSetup && run.stopped()) {
+                break;
             }
             if (run.forceDue() || Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("Pool preparation cancelled");
@@ -72,6 +75,10 @@ public final class PoolBindings {
             }
             var seed = owner == null ? pool.seed() : new DataSeed(pool.seed().root(), pool.name(), owner);
             var cursor = run.poolCancellation().track(pool.cursor().open(seed));
+            if (!userSetup && run.stopped()) {
+                resources.register(cursor);
+                break;
+            }
             var instance = switch (pool.options().strategy()) {
                 case EXCLUSIVE -> resources.register(ExclusivePool.load(pool, cursor, clock, timer, run::forceDue));
                 default -> {

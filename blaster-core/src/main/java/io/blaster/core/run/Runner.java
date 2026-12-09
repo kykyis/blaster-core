@@ -186,7 +186,7 @@ public final class Runner {
             try {
                 if (control.beginPreparation()) {
                     var pools = poolBindings.prepareRun(poolResources);
-                    if (testPools.isEmpty() || !control.stopped()) {
+                    if (!control.stopped()) {
                         control.installPools(pools);
                         var resources = new ResourceScope(pools, sharedState.run());
                         scope = new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()),
@@ -202,7 +202,7 @@ public final class Runner {
                     control.prepareScenario(preparingScenario);
                     var scenarioScope = new ScenarioScope(runId, scenario, control.clients(), control.pools());
                     scopes.put(preparingScenario, scenarioScope);
-                    scenarioScope.prepare(poolBindings, sharedState);
+                    scenarioScope.prepare(poolBindings, sharedState, control);
                     preparingScenario = null;
                 }
             } finally {
