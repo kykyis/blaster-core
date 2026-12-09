@@ -68,19 +68,30 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     /** One cleanup registration per VU, even when it acquires many rows. */
     public static final class Owner implements AutoCloseable {
         private final Set<ExclusivePool> pools = new HashSet<>();
+        private volatile boolean closed;
 
         public AcquireResult acquire(DataPool pool, Supplier<Optional<Duration>> budget) throws InterruptedException {
             if (!(pool instanceof ExclusivePool exclusive)) {
                 throw new IllegalArgumentException("The selected pool does not support exclusive acquisition");
             }
-            pools.add(exclusive);
+            synchronized (this) {
+                if (closed) {
+                    return exclusive.unavailable(Reason.CLOSED);
+                }
+                pools.add(exclusive);
+            }
             return exclusive.acquire(this, budget);
         }
 
         @Override
         public void close() {
-            pools.forEach(pool -> pool.releaseAll(this));
-            pools.clear();
+            List<ExclusivePool> touched;
+            synchronized (this) {
+                closed = true;
+                touched = List.copyOf(pools);
+                pools.clear();
+            }
+            touched.forEach(pool -> pool.releaseAll(this));
         }
     }
 
@@ -94,7 +105,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     private synchronized AcquireResult acquire(Owner owner, Supplier<Optional<Duration>> budget)
             throws InterruptedException {
         checkInterrupted();
-        if (closed) {
+        if (closed || owner.closed) {
             return unavailable(Reason.CLOSED);
         }
         if (rows.isEmpty()) {
@@ -104,7 +115,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         expireLeases(now);
         var waitPolicy = pool.options().waitPolicy();
         if (waitPolicy == null) {
-            return free.isEmpty() ? unavailable(Reason.EXHAUSTED) : reserve(owner);
+            return free.isEmpty() ? unavailable(Reason.EXHAUSTED) : reserve(owner, null);
         }
         long waitNanos = waitPolicy.timeout().toNanos();
         var remaining = budget.get();
@@ -116,11 +127,9 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         if (expired(deadline, now)) {
             return unavailable(Reason.WAIT_TIMEOUT);
         }
-        if (waiters.removeIf(waiter -> expired(waiter.deadline, clock.now()))) {
-            notifyAll();
-        }
+        removeExpiredWaiters(now);
         if (!free.isEmpty() && waiters.isEmpty()) {
-            return reserve(owner);
+            return reserve(owner, deadline);
         }
         if (waiters.size() >= waitPolicy.capacity()) {
             return unavailable(Reason.QUEUE_FULL);
@@ -135,20 +144,29 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         try {
             while (true) {
                 checkInterrupted();
-                if (closed) {
+                if (closed || owner.closed) {
                     return unavailable(Reason.CLOSED);
                 }
-                if (expired(deadline, clock.now())) {
+                long now = clock.now();
+                if (expired(deadline, now)) {
                     return unavailable(Reason.WAIT_TIMEOUT);
                 }
+                expireLeases(now);
+                removeExpiredWaiters(now);
                 if (waiters.peekFirst() == waiter && !free.isEmpty()) {
-                    return reserve(owner);
+                    return reserve(owner, deadline);
                 }
                 wait();
             }
         } finally {
             ticket.cancel();
             waiters.remove(waiter);
+            notifyAll();
+        }
+    }
+
+    private void removeExpiredWaiters(long now) {
+        if (waiters.removeIf(waiter -> expired(waiter.deadline, now))) {
             notifyAll();
         }
     }
@@ -161,20 +179,24 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         return NanoClock.elapsed(deadline, now) >= 0;
     }
 
-    private AcquireResult reserve(Owner owner) throws InterruptedException {
+    private AcquireResult reserve(Owner owner, Long waitDeadline) throws InterruptedException {
         checkInterrupted();
         int position = free.getFirst();
         long generation = Math.incrementExact(generations[position]);
         var duration = pool.options().leaseDuration();
-        long deadline = duration == null ? 0 : clock.now() + duration.toNanos();
+        checkInterrupted();
+        if (owner.closed) {
+            return unavailable(Reason.CLOSED);
+        }
+        long now = clock.now();
+        if (waitDeadline != null && expired(waitDeadline, now)) {
+            return unavailable(Reason.WAIT_TIMEOUT);
+        }
+        long deadline = duration == null ? 0 : now + duration.toNanos();
         var handle = new Handle(owner, position, generation, deadline);
         free.removeFirst();
         generations[position] = generation;
         active[position] = handle;
-        if (Thread.interrupted() || cancelling.getAsBoolean()) {
-            release(handle);
-            throw new InterruptedException();
-        }
         if (duration != null) {
             leases.add(handle);
             if (leases.peek() == handle) {
@@ -245,6 +267,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
                 release(handle);
             }
         }
+        notifyAll();
     }
 
     @Override

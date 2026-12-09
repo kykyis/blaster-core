@@ -38,6 +38,8 @@ class ExclusivePoolTest {
             first.close();
             assertEquals(Reason.EXHAUSTED, reason(owner.acquire(pool, Optional::empty)));
             other.close();
+            assertFalse(second.active());
+            assertEquals(Reason.CLOSED, reason(other.acquire(pool, Optional::empty)));
             assertEquals(1L, owner.acquire(pool, Optional::empty).orThrow().row().getLong("id"));
         }
     }
