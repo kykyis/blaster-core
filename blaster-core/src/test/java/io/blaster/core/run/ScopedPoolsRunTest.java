@@ -14,8 +14,10 @@ import io.blaster.api.data.DataPool;
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
+import io.blaster.api.state.SharedState;
 import io.blaster.api.state.StateScope;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
+import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.PoolOptions;
@@ -28,6 +30,8 @@ import io.blaster.core.run.result.RunOutcome;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataSeed;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static io.blaster.api.action.Action.action;
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,30 +39,48 @@ import static org.junit.jupiter.api.Assertions.*;
 class ScopedPoolsRunTest {
     private static final DataSchema SCHEMA = new DataSchema(List.of(new DataSchema.Column("id", DataType.LONG)));
 
-    @Test
-    void scenarioPoolClosesEarlyWhileItsNeighborCanStillReadTheTestPool() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void scenarioClosesEarlyWhileItsNeighborCanStillReadTheTestPool(boolean scopedPool) throws Exception {
         var clock = new ManualDeadlineTimer();
         var enteredShort = new CountDownLatch(1);
         var enteredLong = new CountDownLatch(1);
         var releaseShort = new CountDownLatch(1);
         var shortClosed = new CountDownLatch(1);
+        var teardown = new CountDownLatch(1);
+        var shortState = new AtomicReference<SharedState.Counter>();
+        var teardownReads = new AtomicInteger();
         var longRead = new CountDownLatch(1);
         var scopesOpened = new AtomicInteger();
         var commonClosed = new AtomicInteger();
         var firstPool = new AtomicReference<DataPool>();
 
         var shortScenario = new ScenarioPlan("short", context -> action("short", user -> {
-            firstPool.set(user.pool("local"));
+            if (scopedPool) {
+                firstPool.set(user.pool("local"));
+            }
             assertEquals(1L, user.pool("common").next().orThrow().getLong("id"));
             enteredShort.countDown();
             RunFixtures.await(releaseShort);
             return null;
-        }));
+        }), new Lifecycle<>(scope -> {
+            var counter = scope.vars().scope(StateScope.SCENARIO).counter("ready");
+            counter.increment(1);
+            shortState.set(counter);
+        }, (scope, result) -> {
+            teardownReads.set((int) scope.vars().scope(StateScope.SCENARIO).counter("ready").get());
+            teardown.countDown();
+        }), Lifecycle.none());
         var longScenario = new ScenarioPlan("long", context -> action("long", user -> {
             if (longRead.getCount() > 0) {
                 enteredLong.countDown();
-                RunFixtures.await(shortClosed);
-                assertNotSame(firstPool.get(), user.pool("local"));
+                RunFixtures.await(teardown);
+                assertEquals(1, teardownReads.get());
+                if (scopedPool) {
+                    RunFixtures.await(shortClosed);
+                    assertNotSame(firstPool.get(), user.pool("local"));
+                }
+                awaitClosed(shortState.get());
                 assertEquals(0, commonClosed.get());
                 assertEquals(2L, user.pool("common").next().orThrow().getLong("id"));
                 longRead.countDown();
@@ -78,11 +100,11 @@ class ScopedPoolsRunTest {
         }, PoolOptions.SEQUENTIAL, new DataSeed(0, "local", "SCENARIO"), StateScope.SCENARIO, Set.of("short", "long"));
         var common = new TestPool("common", SCHEMA, () -> rows(commonClosed::incrementAndGet));
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
-        var handle = runner.start(plan, new ResourceScope(), Map.of(), List.of(local, common), run -> {});
+        var handle = runner.start(plan, new ResourceScope(), Map.of(), scopedPool ? List.of(local, common) : List.of(common), run -> {});
         try {
             RunFixtures.await(enteredShort);
             RunFixtures.await(enteredLong);
-            assertEquals(2, scopesOpened.get());
+            assertEquals(scopedPool ? 2 : 0, scopesOpened.get());
             clock.advance(100);
         } finally {
             releaseShort.countDown();
@@ -123,6 +145,19 @@ class ScopedPoolsRunTest {
         }
         assertEquals(6, opened.get());
         assertEquals(6, closed.get());
+    }
+
+    private static void awaitClosed(SharedState.Counter counter) throws InterruptedException {
+        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        do {
+            try {
+                counter.get();
+            } catch (IllegalStateException closed) {
+                return;
+            }
+            Thread.sleep(1);
+        } while (System.nanoTime() - until < 0);
+        fail("Scenario state remains accessible after teardown");
     }
 
     private static DataCursor rows(Runnable close) {

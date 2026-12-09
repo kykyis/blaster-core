@@ -30,10 +30,6 @@ public final class PoolBindings {
         this.timer = timer;
     }
 
-    public boolean ownsScenarioPools(String scenario) {
-        return declarations.stream().anyMatch(pool -> inScenario(pool, StateScope.SCENARIO, scenario));
-    }
-
     private static boolean inScenario(TestPool pool, StateScope scope, String scenario) {
         return pool.scope() == scope && pool.scenarios().contains(scenario);
     }

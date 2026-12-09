@@ -211,9 +211,6 @@ public final class Runner {
             windowOpened = control.openWindow(plan.profileDuration());
             if (windowOpened) {
                 failure = new UserDrive(clock, plan, control, timer, id -> {
-                    if (!poolBindings.ownsScenarioPools(id)) {
-                        return;
-                    }
                     var scenario = scopes.get(id);
                     var result = control.scenarioResult(id, true);
                     earlyCleanup.put(id, CompletableFuture.supplyAsync(() -> {

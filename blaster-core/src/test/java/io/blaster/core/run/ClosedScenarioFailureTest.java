@@ -67,12 +67,18 @@ class ClosedScenarioFailureTest {
             try {
                 assertEquals(longWindow.toNanos(), scheduled.poll(5, TimeUnit.SECONDS));
                 RunFixtures.await(secondEntered);
-                var deadline = scheduled.poll(5, TimeUnit.SECONDS);
-                if (Long.valueOf(shortWindow.toNanos()).equals(deadline)) {
-                    deadline = scheduled.poll(5, TimeUnit.SECONDS);
+                assertEquals(shortWindow.toNanos(), scheduled.poll(5, TimeUnit.SECONDS));
+                clock.advance(shortWindow.toNanos());
+                while (clock.runNextReady()) {
+                    // Close the failed scenario at its own horizon.
                 }
+                Long deadline;
+                do {
+                    deadline = scheduled.poll(5, TimeUnit.SECONDS);
+                    assertNotNull(deadline);
+                } while (deadline == shortWindow.toNanos());
                 assertEquals(longWindow.toNanos(), deadline);
-                clock.advance(longWindow.toNanos());
+                clock.advance(longWindow.minus(shortWindow).toNanos());
                 while (clock.runNextReady()) {
                     // Close the admission window while the second iteration is still in flight.
                 }

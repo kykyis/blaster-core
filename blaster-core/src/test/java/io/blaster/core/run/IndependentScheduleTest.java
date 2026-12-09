@@ -2,7 +2,6 @@ package io.blaster.core.run;
 
 import java.math.BigDecimal;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -27,7 +26,7 @@ class IndependentScheduleTest {
         try (var clock = new ManualDeadlineTimer()) {
             var scheduled = new LinkedBlockingQueue<Long>();
             var calls = new LinkedBlockingQueue<String>();
-            var closed = new ArrayList<String>();
+            var closed = new LinkedBlockingQueue<String>();
             var first = scenario("first", calls, closed);
             var releaseSecond = new CountDownLatch(1);
             var second = new ScenarioPlan("second", user -> action("work", ignored -> {
@@ -71,6 +70,7 @@ class IndependentScheduleTest {
             while (clock.runNextReady()) {
                 // Close the shorter profile.
             }
+            assertEquals("first", closed.poll(5, TimeUnit.SECONDS));
             Long deadline;
             do {
                 deadline = scheduled.poll(5, TimeUnit.SECONDS);
@@ -91,7 +91,7 @@ class IndependentScheduleTest {
             assertEquals(List.of("first", "second"), List.copyOf(outcome.scenarios().keySet()));
             assertEquals(ScopeResult.Status.FAILED, outcome.scenarios().get("first").status());
             assertEquals(ScopeResult.Status.COMPLETED, outcome.scenarios().get("second").status());
-            assertEquals(List.of("second", "first"), closed);
+            assertEquals(List.of("second"), List.copyOf(closed));
             assertTrue(calls.isEmpty());
             var report = io.blaster.core.run.result.ConsoleReport.format(outcome);
             assertTrue(report.contains("SCENARIO \"first\" mode=open status=FAILED profile=1.000 s"));
@@ -112,7 +112,7 @@ class IndependentScheduleTest {
         }
     }
 
-    private static ScenarioPlan scenario(String id, LinkedBlockingQueue<String> calls, List<String> closed) {
+    private static ScenarioPlan scenario(String id, LinkedBlockingQueue<String> calls, LinkedBlockingQueue<String> closed) {
         return new ScenarioPlan(id, user -> {
             calls.add(id);
             if (id.equals("first")) {

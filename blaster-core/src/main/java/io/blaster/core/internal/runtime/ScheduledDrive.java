@@ -24,7 +24,7 @@ final class ScheduledDrive {
             long next = end;
             for (var lane : lanes) {
                 next = Math.min(next, lane.update(run, now));
-                lane.finishIfIdle(users, run, now, end);
+                lane.finishIfIdle(users, run, now);
             }
             boolean started = false;
             int start = first;
@@ -38,6 +38,13 @@ final class ScheduledDrive {
             if (!started && !run.stopped()) {
                 users.awaitAt(next);
             }
+        }
+    }
+
+    void finishIdleScenarios() {
+        long now = users.elapsed();
+        for (var lane : lanes) {
+            lane.finishIfIdle(users, run, now);
         }
     }
 
@@ -55,8 +62,8 @@ final class ScheduledDrive {
             arrivals = schedule.arrivals();
         }
 
-        void finishIfIdle(UserDrive users, RunControl run, long now, long runEnd) {
-            if (!finished && end < runEnd && now >= end && run.scenarioIdle(schedule.scenarioId())) {
+        void finishIfIdle(UserDrive users, RunControl run, long now) {
+            if (!finished && now >= end && run.scenarioIdle(schedule.scenarioId())) {
                 finished = true;
                 users.finishScenario(schedule.scenarioId());
             }
@@ -65,7 +72,7 @@ final class ScheduledDrive {
         long update(RunControl run, long now) {
             if (schedule.closed() != null) {
                 retained = run.retireTo(schedule.scenarioId(), run.closedTarget(schedule.scenarioId(), now));
-                return now < end ? run.nextClosedChange(schedule.scenarioId(), now) : Long.MAX_VALUE;
+                return now < end ? Math.min(end, run.nextClosedChange(schedule.scenarioId(), now)) : Long.MAX_VALUE;
             }
             if (now >= end) {
                 return Long.MAX_VALUE;

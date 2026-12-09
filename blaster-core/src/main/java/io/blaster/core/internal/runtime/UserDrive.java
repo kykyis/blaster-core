@@ -58,10 +58,12 @@ public final class UserDrive {
         control.wakeDriverOnStop(() -> notifications.offer(WAKE));
         try {
             var settings = plan.settings();
+            ScheduledDrive scheduled = null;
             if (!plan.schedules().isEmpty()) {
                 long end = plan.profileDuration().toNanos();
                 timer.schedule(origin + end, control::completeUserAdmission);
-                new ScheduledDrive(this, control, plan.schedules()).run(end);
+                scheduled = new ScheduledDrive(this, control, plan.schedules());
+                scheduled.run(end);
             } else if (plan.openProfile() != null) {
                 runOpen(plan.openProfile());
             } else if (settings.scheduledClosed()) {
@@ -79,6 +81,9 @@ public final class UserDrive {
 
             control.completeUserAdmission();
             while (!active.isEmpty()) {
+                if (scheduled != null && !control.stopped()) {
+                    scheduled.finishIdleScenarios();
+                }
                 awaitNotification();
             }
             return failure;
