@@ -1,2 +1,3 @@
 io.blaster.data.local.InMemoryDataProvider
 io.blaster.data.local.CsvDataProvider
+io.blaster.data.local.JsonDataProvider

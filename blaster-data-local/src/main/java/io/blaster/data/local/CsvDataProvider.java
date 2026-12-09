@@ -1,8 +1,6 @@
 package io.blaster.data.local;
 
-import java.io.FilterInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PushbackInputStream;
 import java.io.UncheckedIOException;
@@ -186,7 +184,7 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
         }
     }
 
-    private static Object decodeValue(DataType type, String value) {
+    static Object decodeValue(DataType type, String value) {
         return switch (type) {
             case STRING -> value;
             case LONG -> Long.valueOf(value);
@@ -209,54 +207,10 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
 
     private static String inputFailure(Throwable failure, String fallback) {
         var cause = failure instanceof UncheckedIOException wrapped ? wrapped.getCause() : failure;
-        return cause instanceof InputLimit ? "Input exceeds the byte limit" : fallback;
+        return cause instanceof LimitedInput.LimitExceeded ? "Input exceeds the byte limit" : fallback;
     }
 
     private static SourceReadException problem(Settings settings, Long record, Long line, String field, String detail) {
         return new SourceReadException(new SourceDiagnostic(settings.path().toString(), record, line, field, detail));
-    }
-
-    private static final class InputLimit extends IOException {}
-
-    private static final class LimitedInput extends FilterInputStream {
-        private long remaining;
-
-        private LimitedInput(InputStream input, long limit) {
-            super(input);
-            remaining = limit;
-        }
-
-        @Override
-        public int read() throws IOException {
-            int value = in.read();
-            if (value >= 0) {
-                if (remaining == 0) {
-                    throw new InputLimit();
-                }
-                remaining--;
-            }
-            return value;
-        }
-
-        @Override
-        public int available() throws IOException {
-            return (int) Math.min(in.available(), remaining);
-        }
-
-        @Override
-        public int read(byte[] buffer, int offset, int length) throws IOException {
-            Objects.checkFromIndexSize(offset, length, buffer.length);
-            if (length == 0) {
-                return 0;
-            }
-            if (remaining == 0) {
-                return read();
-            }
-            int count = in.read(buffer, offset, (int) Math.min(length, remaining));
-            if (count > 0) {
-                remaining -= count;
-            }
-            return count;
-        }
     }
 }
