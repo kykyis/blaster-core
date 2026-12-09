@@ -9,7 +9,7 @@ public record PoolSpec(String name, String source, Scope scope, Strategy strateg
                        int maxRows, long maxBytes, Long seed, String uniqueKey) {
     public enum Scope { USER, SCENARIO, WORKER, TEST }
     public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE }
-    public enum Exhaustion { FAIL }
+    public enum Exhaustion { FAIL, REUSE }
 
     public PoolSpec {
         Objects.requireNonNull(name, "name");
@@ -29,7 +29,8 @@ public record PoolSpec(String name, String source, Scope scope, Strategy strateg
     }
 
     PoolOptions options() {
-        return new PoolOptions(PoolOptions.Strategy.valueOf(strategy.name()), maxRows, maxBytes, seed, uniqueKey);
+        return new PoolOptions(PoolOptions.Strategy.valueOf(strategy.name()), maxRows, maxBytes, seed, uniqueKey,
+                onExhaustion == Exhaustion.REUSE);
     }
 
     public static PoolSpec sequential(String name, String source) {

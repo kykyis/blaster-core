@@ -7,7 +7,11 @@ import java.util.Optional;
 public sealed interface PoolResult {
     enum Reason { EMPTY, EXHAUSTED, SOURCE_FAILURE, CLOSED }
 
-    record Delivered(DataRow row) implements PoolResult {
+    record Delivered(DataRow row, boolean repeat) implements PoolResult {
+        public Delivered(DataRow row) {
+            this(row, false);
+        }
+
         public Delivered {
             Objects.requireNonNull(row, "row");
         }
@@ -30,7 +34,7 @@ public sealed interface PoolResult {
 
     default DataRow orThrow() {
         return switch (this) {
-            case Delivered(var row) -> row;
+            case Delivered delivered -> delivered.row();
             case Unavailable failure -> throw new PoolException(failure);
         };
     }

@@ -23,6 +23,7 @@ public final class IndexedPool implements DataPool, AutoCloseable {
     private final RandomGenerator random;
     private int index;
     private boolean closed;
+    private boolean repeat;
 
     public static IndexedPool load(TestPool pool, DataCursor cursor) throws Exception {
         var options = pool.options();
@@ -59,8 +60,12 @@ public final class IndexedPool implements DataPool, AutoCloseable {
         if (pool.options().strategy() == Strategy.RANDOM) {
             return new PoolResult.Delivered(rows.get(random.nextInt(rows.size())));
         }
+        if (index == rows.size() && pool.options().reuse()) {
+            index = 0;
+            repeat = true;
+        }
         return index == rows.size() ? new PoolResult.Unavailable(pool.name(), Reason.EXHAUSTED)
-                : new PoolResult.Delivered(rows.get(shuffled == null ? index++ : shuffled[index++]));
+                : new PoolResult.Delivered(rows.get(shuffled == null ? index++ : shuffled[index++]), repeat);
     }
 
     private static void validateKeys(List<DataRow> rows, String key) {

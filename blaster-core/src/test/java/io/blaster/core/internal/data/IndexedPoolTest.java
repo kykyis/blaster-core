@@ -61,6 +61,21 @@ class IndexedPoolTest {
         assertFalse(failure.getMessage().contains("8374"));
     }
 
+    @Test
+    void reuseMarksEveryDeliveryAfterTheFirstPass() {
+        var options = new PoolOptions(Strategy.SEQUENTIAL, 10, 100, null, null, true);
+        var pool = new IndexedPool(new TestPool("ids", SCHEMA, () -> fail("No cursor expected"), options,
+                new DataSeed(0, "ids", "TEST")), List.of(DataRow.of(SCHEMA, 0L), DataRow.of(SCHEMA, 1L)));
+        for (int i = 0; i < 6; i++) {
+            var issued = assertInstanceOf(PoolResult.Delivered.class, pool.next());
+            assertEquals(i % 2, issued.row().getLong("id"));
+            assertEquals(i >= 2, issued.repeat());
+        }
+        for (var strategy : List.of(Strategy.CYCLIC, Strategy.UNIQUE)) {
+            assertThrows(IllegalArgumentException.class, () -> new PoolOptions(strategy, 10, 100, null, null, true));
+        }
+    }
+
     private static List<Long> values(IndexedPool pool, int count) {
         return IntStream.range(0, count).mapToObj(index -> pool.next().orThrow().getLong("id")).toList();
     }
