@@ -6,12 +6,13 @@ import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.LongSupplier;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.LongSupplier;
 
 import io.blaster.http.netty.internal.shutdown.CloseFailures;
 import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.TransportFailure.Reason;
+
 import io.netty.channel.Channel;
 import io.netty.channel.EventLoop;
 

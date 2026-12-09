@@ -10,6 +10,7 @@ import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.client.HttpClient;
 import io.blaster.http.netty.Loopback;
 import io.blaster.http.netty.NettyHttpTransport;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class NettyPostTest {
     @Test
     void sendsByteExactPostBodiesIncludingEmptyBodies() throws Exception {
-        for (byte[] bytes : new byte[][] {{0, 127, (byte) 255}, {}}) {
+        for (byte[] bytes : new byte[][]{{0, 127, (byte) 255}, {}}) {
             try (var transport = new NettyHttpTransport(); var server = Loopback.listen()) {
                 server.setSoTimeout(5000);
                 var input = bytes.clone();
@@ -32,7 +33,8 @@ class NettyPostTest {
                         socket.setSoTimeout(5000);
                         var request = Loopback.request(socket);
                         assertEquals("POST /echo HTTP/1.1", request.getFirst());
-                        assertTrue(request.stream().anyMatch(line -> line.equalsIgnoreCase("Content-Length: " + bytes.length)));
+                        assertTrue(request.stream()
+                                .anyMatch(line -> line.equalsIgnoreCase("Content-Length: " + bytes.length)));
                         assertArrayEquals(bytes, socket.getInputStream().readNBytes(bytes.length));
                         Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
                     }

@@ -12,6 +12,7 @@ import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import io.netty.channel.ChannelPromise;
 import io.netty.channel.DefaultChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -36,7 +37,8 @@ class ConnectBudgetTest {
             var request = HttpRequestSpec.get(URI.create("http://dns.blaster.test")).build();
             var result = client.exchange(request, ExchangeContext.unbounded()).result().toCompletableFuture();
             var pending = dns.get(5, TimeUnit.SECONDS);
-            client.nextLoop().schedule(() -> pending.setSuccess(new InetSocketAddress(InetAddress.getLoopbackAddress(), 80)),
+            client.nextLoop().schedule(
+                    () -> pending.setSuccess(new InetSocketAddress(InetAddress.getLoopbackAddress(), 80)),
                     150, TimeUnit.MILLISECONDS);
             var channel = opened.get(5, TimeUnit.SECONDS);
             var failure = assertInstanceOf(ExchangeResult.Failed.class, result.get(5, TimeUnit.SECONDS)).failure();
@@ -57,7 +59,9 @@ class ConnectBudgetTest {
         }, Duration.ofSeconds(1))) {
             var request = HttpRequestSpec.get(URI.create("http://127.0.0.1")).build();
             var failure = assertInstanceOf(ExchangeResult.Failed.class,
-                    client.exchange(request, ExchangeContext.unbounded()).result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
+                    client.exchange(request, ExchangeContext.unbounded()).result().toCompletableFuture().get(5,
+                            TimeUnit.SECONDS))
+                    .failure();
             assertEquals(TransportFailure.Reason.CONNECT_FAILED, failure.reason());
             assertSame(cause, failure.cause());
         }

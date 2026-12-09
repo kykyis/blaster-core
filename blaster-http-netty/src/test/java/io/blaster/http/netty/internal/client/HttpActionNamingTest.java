@@ -9,14 +9,15 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.client.HttpClient;
 import io.blaster.http.response.RawResponse;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,7 +27,8 @@ class HttpActionNamingTest {
     void groupsDifferentRequestTargetsByTheExplicitActionAndScenarioNames() throws Exception {
         var client = new HttpClient((request, context) -> {
             var raw = RawResponse.copyOf(200, HttpHeaders.of(Map.of(), (name, value) -> true), ByteBuffer.allocate(0));
-            return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Success(raw)), () -> {});
+            return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Success(raw)), () -> {
+            });
         });
         var scenario = new ScenarioPlan("checkout", user -> client.post("http://localhost/orders/" + user.vuId())
                 .query("secret", "variant" + user.vuId()).named("confirmOrder").send().asText()

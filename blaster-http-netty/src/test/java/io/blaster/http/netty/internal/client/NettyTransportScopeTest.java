@@ -14,6 +14,7 @@ import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import io.netty.channel.DefaultChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import org.junit.jupiter.api.Test;
@@ -72,7 +73,8 @@ class NettyTransportScopeTest {
             var pending = pendingConnect.get(5, TimeUnit.SECONDS);
             var queuedContext = ExchangeContext.unbounded();
             var queued = transport.exchange(request, queuedContext);
-            transport.nextLoop().submit(() -> {}).get(5, TimeUnit.SECONDS);
+            transport.nextLoop().submit(() -> {
+            }).get(5, TimeUnit.SECONDS);
 
             transport.close();
 

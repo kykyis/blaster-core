@@ -1,6 +1,7 @@
 package io.blaster.http.netty.internal.wire;
 
 import io.blaster.http.netty.NettyHttpSettings;
+
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import org.junit.jupiter.api.Test;

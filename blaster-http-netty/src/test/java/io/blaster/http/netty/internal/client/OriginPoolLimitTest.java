@@ -12,6 +12,7 @@ import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.HttpTransport;
 import io.blaster.http.transport.TransportFailure;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,20 +30,24 @@ class OriginPoolLimitTest {
                 var first = exchange(transport, server, "/first");
                 var second = exchange(transport, server, "/second");
                 var rejected = exchange(transport, server, "/rejected");
-                var failure = assertInstanceOf(ExchangeResult.Failed.class, rejected.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
+                var failure = assertInstanceOf(ExchangeResult.Failed.class,
+                        rejected.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(TransportFailure.Reason.POOL_QUEUE_FULL, failure.reason());
                 assertEquals(TransportFailure.Phase.ACQUIRE, failure.phase());
                 assertFalse(first.result().toCompletableFuture().isDone());
                 assertFalse(second.result().toCompletableFuture().isDone());
 
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, active.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class,
+                        active.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 assertEquals("GET /first HTTP/1.1", Loopback.request(socket).getFirst());
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, first.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class,
+                        first.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 assertEquals("GET /second HTTP/1.1", Loopback.request(socket).getFirst());
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, second.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class,
+                        second.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             }
         }
     }
@@ -50,8 +55,10 @@ class OriginPoolLimitTest {
     @Test
     void isolatesCapacityAcrossClientsAndOrigins() throws Exception {
         var settings = new NettyHttpSettings(Duration.ofSeconds(1), Duration.ofSeconds(5), 1, 0);
-        try (var first = new NettyHttpTransport(settings); var second = new NettyHttpTransport(settings);
-             var a = Loopback.listen(); var b = Loopback.listen()) {
+        try (var first = new NettyHttpTransport(settings);
+                var second = new NettyHttpTransport(settings);
+                var a = Loopback.listen();
+                var b = Loopback.listen()) {
             a.setSoTimeout(5000);
             b.setSoTimeout(5000);
             var blocking = exchange(first, a, "/active");
@@ -67,8 +74,10 @@ class OriginPoolLimitTest {
                     assertEquals("GET /other-client HTTP/1.1", Loopback.request(clientSocket).getFirst());
                     respond(originSocket);
                     respond(clientSocket);
-                    assertInstanceOf(ExchangeResult.Success.class, otherOrigin.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
-                    assertInstanceOf(ExchangeResult.Success.class, otherClient.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                    assertInstanceOf(ExchangeResult.Success.class,
+                            otherOrigin.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                    assertInstanceOf(ExchangeResult.Success.class,
+                            otherClient.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                     assertFalse(blocking.result().toCompletableFuture().isDone());
                     respond(blocked);
                 }
@@ -77,7 +86,7 @@ class OriginPoolLimitTest {
     }
 
     static ExchangeHandle exchange(HttpTransport transport, java.net.ServerSocket server,
-                                                           String path) {
+            String path) {
         return transport.exchange(HttpRequestSpec.get(Loopback.uri(server, path)).build(), ExchangeContext.unbounded());
     }
 

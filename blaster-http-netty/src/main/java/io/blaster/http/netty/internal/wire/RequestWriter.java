@@ -1,6 +1,7 @@
 package io.blaster.http.netty.internal.wire;
 
 import io.blaster.http.request.HttpRequestSpec;
+
 import io.netty.buffer.Unpooled;
 import io.netty.handler.codec.http.DefaultFullHttpRequest;
 import io.netty.handler.codec.http.FullHttpRequest;

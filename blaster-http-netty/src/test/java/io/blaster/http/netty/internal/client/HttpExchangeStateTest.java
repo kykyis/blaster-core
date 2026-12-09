@@ -12,6 +12,7 @@ import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
@@ -44,7 +45,8 @@ class HttpExchangeStateTest {
             var request = HttpRequestSpec.get(URI.create("http://127.0.0.1")).build();
             var context = new ExchangeContext(Optional.empty(), System::nanoTime, attempts);
             var exchange = client.exchange(request, context);
-            var failed = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+            var failed = assertInstanceOf(ExchangeResult.Failed.class,
+                    exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             exchange.cancel();
             assertEquals(TransportFailure.Reason.WRITE_FAILED, failed.failure().reason());
             assertSame(cause, failed.failure().cause());

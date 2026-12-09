@@ -15,6 +15,7 @@ import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import io.netty.channel.DefaultChannelPromise;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.util.concurrent.Promise;
@@ -27,7 +28,7 @@ class ExchangeCancellationTest {
     void closesUnfinishedReadsAndPreservesAnAlreadyCompleteResponse() throws Exception {
         try (var transport = new NettyHttpTransport(); var server = Loopback.listen()) {
             server.setSoTimeout(5000);
-            for (boolean complete : new boolean[] {false, true}) {
+            for (boolean complete : new boolean[]{false, true}) {
                 var request = HttpRequestSpec.get(Loopback.uri(server, "/")).header("Connection", "close").build();
                 var exchange = transport.exchange(request, ExchangeContext.unbounded());
                 try (var socket = server.accept()) {
@@ -41,7 +42,8 @@ class ExchangeCancellationTest {
                         assertSame(result, exchange.result().toCompletableFuture().join());
                     } else {
                         exchange.cancel();
-                        assertCancelled(exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.READ);
+                        assertCancelled(exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS),
+                                TransportFailure.Phase.READ);
                     }
                     assertEquals(-1, socket.getInputStream().read());
                 }
@@ -59,10 +61,12 @@ class ExchangeCancellationTest {
             return answer;
         }, (loop, address, handler, timeout) -> fail("Connect must not start"), Duration.ofSeconds(1))) {
             var request = HttpRequestSpec.get(URI.create("http://blocked.test")).build();
-            var exchange = transport.exchange(request, new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
+            var exchange = transport.exchange(request,
+                    new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
             var dns = pendingDns.get(5, TimeUnit.SECONDS);
             exchange.cancel();
-            assertCancelled(exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.DNS);
+            assertCancelled(exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS),
+                    TransportFailure.Phase.DNS);
             assertTrue(dns.isCancelled());
             assertEquals(0, attempts.count());
         }
@@ -78,10 +82,12 @@ class ExchangeCancellationTest {
             return connect;
         }, Duration.ofSeconds(1))) {
             var request = HttpRequestSpec.get(URI.create("http://127.0.0.1")).build();
-            var exchange = transport.exchange(request, new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
+            var exchange = transport.exchange(request,
+                    new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
             var connect = pending.get(5, TimeUnit.SECONDS);
             exchange.cancel();
-            assertCancelled(exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.CONNECT);
+            assertCancelled(exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS),
+                    TransportFailure.Phase.CONNECT);
             connect.trySuccess();
             assertTrue(connect.channel().closeFuture().await(5, TimeUnit.SECONDS));
             assertEquals(0, attempts.count());

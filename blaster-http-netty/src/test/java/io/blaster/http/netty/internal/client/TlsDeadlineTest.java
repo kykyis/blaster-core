@@ -13,6 +13,7 @@ import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,11 +32,13 @@ class TlsDeadlineTest {
             server.setSoTimeout(5000);
             var plain = Loopback.uri(server, "/");
             var request = HttpRequestSpec.get(URI.create("https://" + plain.getRawAuthority() + "/")).build();
-            var exchange = transport.exchange(request, new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
+            var exchange = transport.exchange(request,
+                    new ExchangeContext(Optional.empty(), System::nanoTime, attempts));
             try (var socket = server.accept()) {
                 socket.setSoTimeout(5000);
                 assertEquals(22, socket.getInputStream().read(), "TLS handshake record");
-                var failure = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
+                var failure = assertInstanceOf(ExchangeResult.Failed.class,
+                        exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(reason, failure.reason());
                 assertEquals(TransportFailure.Phase.TLS, failure.phase());
                 assertEquals(0, attempts.count());

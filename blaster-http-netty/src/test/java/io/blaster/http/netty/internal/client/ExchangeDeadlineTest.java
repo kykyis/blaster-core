@@ -13,6 +13,7 @@ import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,7 +34,8 @@ class ExchangeDeadlineTest {
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\na");
                 time.set(Duration.ofSeconds(4).toNanos());
                 Loopback.send(socket, "b");
-                var failed = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                var failed = assertInstanceOf(ExchangeResult.Failed.class,
+                        exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 assertEquals(TransportFailure.Reason.TIMEOUT, failed.failure().reason());
                 assertEquals(TransportFailure.Phase.READ, failed.failure().phase());
                 assertEquals(1, attempts.count());
@@ -47,8 +49,10 @@ class ExchangeDeadlineTest {
         try (var client = new TransportClient(new NioResources(1), (loop, origin) -> fail("DNS must not start"))) {
             var attempts = new AttemptCounter();
             var context = new ExchangeContext(Optional.of(Duration.ZERO), System::nanoTime, attempts);
-            var exchange = client.exchange(HttpRequestSpec.get(java.net.URI.create("http://unused.test")).build(), context);
-            var failed = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+            var exchange = client.exchange(HttpRequestSpec.get(java.net.URI.create("http://unused.test")).build(),
+                    context);
+            var failed = assertInstanceOf(ExchangeResult.Failed.class,
+                    exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             assertEquals(TransportFailure.Reason.TIMEOUT, failed.failure().reason());
             assertEquals(TransportFailure.Phase.ACQUIRE, failed.failure().phase());
             assertEquals(0, attempts.count());

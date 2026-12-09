@@ -13,6 +13,7 @@ import io.blaster.http.netty.internal.connection.NioResources;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
+
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
@@ -31,7 +32,8 @@ class ConcurrentTransportCloseTest {
     void bothClosersWaitForAnAcceptedExchangeAndTheEventLoop() throws Exception {
         try (var transport = new TransportClient(new NettyHttpSettings()); var server = Loopback.listen()) {
             server.setSoTimeout(5000);
-            var active = transport.exchange(HttpRequestSpec.get(Loopback.uri(server, "/")).build(), ExchangeContext.unbounded());
+            var active = transport.exchange(HttpRequestSpec.get(Loopback.uri(server, "/")).build(),
+                    ExchangeContext.unbounded());
             try (var socket = server.accept()) {
                 socket.setSoTimeout(5000);
                 Loopback.request(socket);
@@ -106,7 +108,7 @@ class ConcurrentTransportCloseTest {
             return new DefaultChannelPromise(channel, loop).setSuccess();
         }, Duration.ofSeconds(1));
         try {
-            for (int port : new int[] {8081, 8082}) {
+            for (int port : new int[]{8081, 8082}) {
                 var request = HttpRequestSpec.get(URI.create("http://127.0.0.1:" + port)).build();
                 assertInstanceOf(ExchangeResult.Success.class, transport.exchange(request, ExchangeContext.unbounded())
                         .result().toCompletableFuture().get(5, TimeUnit.SECONDS));

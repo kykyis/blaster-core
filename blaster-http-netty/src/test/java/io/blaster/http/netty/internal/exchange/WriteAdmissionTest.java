@@ -3,6 +3,7 @@ package io.blaster.http.netty.internal.exchange;
 import io.blaster.http.netty.internal.connection.NioResources;
 import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.TransportFailure.Reason;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

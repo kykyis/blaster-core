@@ -5,10 +5,10 @@ import java.nio.file.Files;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.util.Arrays;
-
 import javax.net.ssl.TrustManagerFactory;
 
 import io.blaster.http.netty.TlsTrustStore;
+
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
 import io.netty.handler.ssl.SslProvider;

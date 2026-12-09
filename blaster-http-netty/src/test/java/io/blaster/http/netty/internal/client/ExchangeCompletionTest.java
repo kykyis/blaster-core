@@ -8,6 +8,7 @@ import io.blaster.http.netty.NettyHttpTransport;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,7 +27,8 @@ class ExchangeCompletionTest {
                 assertTrue(exchange.result().toCompletableFuture().complete(null));
                 assertFalse(exchange.result().toCompletableFuture().isDone());
                 OriginPoolLimitTest.respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class,
+                        exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             }
         }
     }

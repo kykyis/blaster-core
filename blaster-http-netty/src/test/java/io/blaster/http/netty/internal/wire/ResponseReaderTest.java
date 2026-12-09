@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ResponseReaderTest {
     @Test
     void waitsForTheFullFixedLengthBodyAtEitherStatus() {
-        for (String status : new String[] {"200 OK", "404 Not Found"}) {
+        for (String status : new String[]{"200 OK", "404 Not Found"}) {
             var reader = new ResponseReader();
             var channel = new EmbeddedChannel(ResponseReader.codec(), reader);
             try {

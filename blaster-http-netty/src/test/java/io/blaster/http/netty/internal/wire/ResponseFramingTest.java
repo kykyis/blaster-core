@@ -42,7 +42,8 @@ class ResponseFramingTest {
 
     @Test
     void skipsInformationalResponsesAndHandlesBodylessStatuses() {
-        for (var finalResponse : new String[] {"204 No Content\r\n", "304 Not Modified\r\nContent-Length: 9000000\r\n"}) {
+        for (var finalResponse : new String[]{"204 No Content\r\n",
+                "304 Not Modified\r\nContent-Length: 9000000\r\n"}) {
             var reader = new ResponseReader();
             var channel = new EmbeddedChannel(ResponseReader.codec(), reader);
             try {

@@ -2,12 +2,12 @@ package io.blaster.http.netty.internal.exchange;
 
 import java.net.InetSocketAddress;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
-import java.util.concurrent.Executor;
 
 import io.blaster.http.netty.NettyHttpSettings;
 import io.blaster.http.netty.internal.connection.AddressLookup;
@@ -20,6 +20,7 @@ import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ConnectTimeoutException;
@@ -64,8 +65,8 @@ public final class HttpExchange {
     private boolean finished;
 
     public HttpExchange(OriginPool pool, HttpRequestSpec request, ExchangeContext context,
-                 AddressLookup lookup, ChannelConnector connector, NettyHttpSettings settings, SslContext tls,
-                 Executor publisher, Consumer<HttpExchange> onTerminal) {
+            AddressLookup lookup, ChannelConnector connector, NettyHttpSettings settings, SslContext tls,
+            Executor publisher, Consumer<HttpExchange> onTerminal) {
         this.pool = pool;
         this.loop = pool.loop();
         this.request = request;
@@ -102,7 +103,8 @@ public final class HttpExchange {
             if (!mayProceed()) {
                 return;
             }
-            deadlineTimer = loop.schedule(() -> fail(TIMEOUT, null), Math.max(0, deadline - now()), TimeUnit.NANOSECONDS);
+            deadlineTimer = loop.schedule(() -> fail(TIMEOUT, null), Math.max(0, deadline - now()),
+                    TimeUnit.NANOSECONDS);
             pool.acquire(this);
         });
         return handle();

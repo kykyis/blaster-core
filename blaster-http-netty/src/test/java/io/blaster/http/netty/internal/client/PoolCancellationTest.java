@@ -13,6 +13,7 @@ import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.http.netty.internal.client.OriginPoolLimitTest.exchange;
@@ -41,11 +42,13 @@ class PoolCancellationTest {
 
                 var expired = transport.exchange(HttpRequestSpec.get(Loopback.uri(server, "/expired")).build(),
                         new ExchangeContext(Optional.of(Duration.ofSeconds(3)), clock::get, attempts));
-                transport.nextLoop().submit(() -> {}).get(5, TimeUnit.SECONDS);
+                transport.nextLoop().submit(() -> {
+                }).get(5, TimeUnit.SECONDS);
                 assertFalse(expired.result().toCompletableFuture().isDone());
                 clock.set(Duration.ofSeconds(3).toNanos());
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, active.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class,
+                        active.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 var failure = assertInstanceOf(ExchangeResult.Failed.class,
                         expired.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(TransportFailure.Reason.TIMEOUT, failure.reason());
@@ -56,7 +59,8 @@ class PoolCancellationTest {
                 var next = exchange(transport, server, "/next");
                 assertEquals("GET /next HTTP/1.1", Loopback.request(socket).getFirst());
                 respond(socket);
-                assertInstanceOf(ExchangeResult.Success.class, next.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                assertInstanceOf(ExchangeResult.Success.class,
+                        next.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
             }
         }
     }

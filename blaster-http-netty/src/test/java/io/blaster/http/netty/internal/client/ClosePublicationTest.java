@@ -12,6 +12,7 @@ import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -22,7 +23,7 @@ class ClosePublicationTest {
         var publications = new LinkedBlockingQueue<Runnable>();
         var resource = new NioResources(1);
         try (var transport = new TransportClient(resource, null, null, new NettyHttpSettings(), publications::add);
-             var server = Loopback.listen()) {
+                var server = Loopback.listen()) {
             server.setSoTimeout(5000);
             var active = transport.exchange(HttpRequestSpec.get(Loopback.uri(server, "/")).build(),
                     ExchangeContext.unbounded());

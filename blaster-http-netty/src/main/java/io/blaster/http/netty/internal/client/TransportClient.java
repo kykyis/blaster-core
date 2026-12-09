@@ -20,9 +20,9 @@ import io.blaster.http.netty.internal.connection.AddressLookup;
 import io.blaster.http.netty.internal.connection.ChannelConnector;
 import io.blaster.http.netty.internal.connection.NioResources;
 import io.blaster.http.netty.internal.connection.TlsContexts;
-import io.blaster.http.netty.internal.shutdown.CloseFailures;
 import io.blaster.http.netty.internal.exchange.HttpExchange;
 import io.blaster.http.netty.internal.exchange.OriginPool;
+import io.blaster.http.netty.internal.shutdown.CloseFailures;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.request.Origin;
 import io.blaster.http.transport.ExchangeContext;
@@ -30,6 +30,7 @@ import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.HttpTransport;
 import io.blaster.http.transport.TransportFailure;
+
 import io.netty.channel.EventLoop;
 import io.netty.handler.ssl.SslContext;
 
@@ -59,17 +60,17 @@ public final class TransportClient implements HttpTransport, AutoCloseable {
     }
 
     TransportClient(NioResources resources, AddressLookup lookup, ChannelConnector connector,
-                       NettyHttpSettings settings) {
+            NettyHttpSettings settings) {
         this(resources, lookup, connector, settings, Thread::startVirtualThread);
     }
 
     TransportClient(NioResources resources, AddressLookup lookup, ChannelConnector connector,
-                       NettyHttpSettings settings, Executor publisher) {
+            NettyHttpSettings settings, Executor publisher) {
         this(resources, lookup, connector, settings, publisher, true);
     }
 
     TransportClient(NioResources resources, AddressLookup lookup, ChannelConnector connector,
-                       NettyHttpSettings settings, Executor publisher, boolean ownsResources) {
+            NettyHttpSettings settings, Executor publisher, boolean ownsResources) {
         this.resources = resources;
         this.ownsResources = ownsResources;
         this.publisher = publisher;
@@ -112,7 +113,8 @@ public final class TransportClient implements HttpTransport, AutoCloseable {
                 pool = new OriginPool(nextLoop(), settings.maxConnectionsPerOrigin(), settings.maxPendingPerOrigin());
                 pools.put(origin, pool);
             }
-            operation = new HttpExchange(pool, request, context, lookup, connector, settings, tls, publisher, this::retire);
+            operation = new HttpExchange(pool, request, context, lookup, connector, settings, tls, publisher,
+                    this::retire);
             active.add(operation);
         }
         return operation.start();
@@ -120,7 +122,8 @@ public final class TransportClient implements HttpTransport, AutoCloseable {
 
     private static ExchangeHandle rejected(TransportFailure.Reason reason) {
         var failure = new TransportFailure(reason, TransportFailure.Phase.ACQUIRE, null);
-        return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {});
+        return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {
+        });
     }
 
     private void retire(HttpExchange operation) {
@@ -183,7 +186,8 @@ public final class TransportClient implements HttpTransport, AutoCloseable {
                 }
                 long remaining = deadline - System.nanoTime();
                 if (remaining <= 0) {
-                    failures.add(new TimeoutException("Timed out publishing " + pending.size() + " HTTP exchange results"));
+                    failures.add(
+                            new TimeoutException("Timed out publishing " + pending.size() + " HTTP exchange results"));
                     return;
                 }
                 LockSupport.parkNanos(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(1)));

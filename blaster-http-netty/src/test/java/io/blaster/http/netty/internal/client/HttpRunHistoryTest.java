@@ -11,6 +11,7 @@ import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.client.HttpClient;
 import io.blaster.http.netty.Loopback;
 import io.blaster.http.netty.NettyHttpTransport;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -23,7 +24,8 @@ class HttpRunHistoryTest {
             String text = "x".repeat(64 * 1024);
             var action = new HttpClient(transport).get(Loopback.uri(server, "/body")).send().asText()
                     .check("length", response -> response.body().length() == text.length()
-                            ? io.blaster.api.check.CheckResult.pass() : io.blaster.api.check.CheckResult.fail());
+                            ? io.blaster.api.check.CheckResult.pass()
+                            : io.blaster.api.check.CheckResult.fail());
             var scenario = new ScenarioPlan("http", context -> action);
             var settings = new RunSettings("http", 1, 1, new IterationPolicy(100, null));
             var handle = new Runner().start(new RunPlan(List.of(scenario), settings));

@@ -11,6 +11,7 @@ import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,14 +30,18 @@ class PoolShutdownTest {
                 socket.setSoTimeout(5000);
                 assertEquals("GET / HTTP/1.1", Loopback.request(socket).getFirst());
                 var queued = transport.exchange(request, context);
-                transport.nextLoop().submit(() -> {}).get(5, TimeUnit.SECONDS);
+                transport.nextLoop().submit(() -> {
+                }).get(5, TimeUnit.SECONDS);
                 assertFalse(queued.result().toCompletableFuture().isDone());
 
                 transport.close();
 
-                assertClosed(active.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.READ);
-                assertClosed(queued.result().toCompletableFuture().get(5, TimeUnit.SECONDS), TransportFailure.Phase.ACQUIRE);
-                assertClosed(transport.exchange(request, context).result().toCompletableFuture().join(), TransportFailure.Phase.ACQUIRE);
+                assertClosed(active.result().toCompletableFuture().get(5, TimeUnit.SECONDS),
+                        TransportFailure.Phase.READ);
+                assertClosed(queued.result().toCompletableFuture().get(5, TimeUnit.SECONDS),
+                        TransportFailure.Phase.ACQUIRE);
+                assertClosed(transport.exchange(request, context).result().toCompletableFuture().join(),
+                        TransportFailure.Phase.ACQUIRE);
                 assertEquals(1, attempts.count());
                 assertEquals(-1, socket.getInputStream().read());
             }

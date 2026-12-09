@@ -4,8 +4,8 @@ import java.time.Duration;
 import java.util.Objects;
 
 public record NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
-                               int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
-                               Duration tlsHandshakeTimeout, int maxResponseBodyBytes, int maxOrigins) {
+        int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
+        Duration tlsHandshakeTimeout, int maxResponseBodyBytes, int maxOrigins) {
     private static final int DEFAULT_MAX_ORIGINS = 64;
     static final int DEFAULT_BODY_LIMIT = 1024 * 1024;
 
@@ -25,27 +25,27 @@ public record NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeou
     }
 
     public NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
-                             int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
-                             Duration tlsHandshakeTimeout, int maxResponseBodyBytes) {
+            int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
+            Duration tlsHandshakeTimeout, int maxResponseBodyBytes) {
         this(connectTimeout, exchangeTimeout, maxConnectionsPerOrigin, maxPendingPerOrigin,
                 trustStore, tlsHandshakeTimeout, maxResponseBodyBytes, DEFAULT_MAX_ORIGINS);
     }
 
     public NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
-                             int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
-                             Duration tlsHandshakeTimeout) {
+            int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore,
+            Duration tlsHandshakeTimeout) {
         this(connectTimeout, exchangeTimeout, maxConnectionsPerOrigin, maxPendingPerOrigin,
                 trustStore, tlsHandshakeTimeout, DEFAULT_BODY_LIMIT);
     }
 
     public NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
-                             int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore) {
+            int maxConnectionsPerOrigin, int maxPendingPerOrigin, TlsTrustStore trustStore) {
         this(connectTimeout, exchangeTimeout, maxConnectionsPerOrigin, maxPendingPerOrigin,
                 trustStore, Duration.ofSeconds(3));
     }
 
     public NettyHttpSettings(Duration connectTimeout, Duration exchangeTimeout,
-                             int maxConnectionsPerOrigin, int maxPendingPerOrigin) {
+            int maxConnectionsPerOrigin, int maxPendingPerOrigin) {
         this(connectTimeout, exchangeTimeout, maxConnectionsPerOrigin, maxPendingPerOrigin, null);
     }
 

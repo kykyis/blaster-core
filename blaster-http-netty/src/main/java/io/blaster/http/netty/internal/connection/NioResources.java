@@ -4,6 +4,8 @@ import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
 
 import io.blaster.http.netty.internal.shutdown.CloseFailures;
+import io.blaster.http.request.Origin;
+
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelHandler;
@@ -16,8 +18,6 @@ import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.resolver.dns.DnsAddressResolverGroup;
 import io.netty.resolver.dns.DnsNameResolverBuilder;
 import io.netty.util.concurrent.Future;
-
-import io.blaster.http.request.Origin;
 
 public final class NioResources implements AutoCloseable {
     private final MultiThreadIoEventLoopGroup group;

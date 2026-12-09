@@ -12,6 +12,7 @@ import io.blaster.http.client.HttpClient;
 import io.blaster.http.netty.Loopback;
 import io.blaster.http.netty.NettyHttpTransport;
 import io.blaster.http.response.Response;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,7 +31,8 @@ class HttpActionTest {
             var action = client.get(Loopback.uri(server, "/redirect")).send().asText();
             assertEquals(0, calls.get());
             var scenario = new ScenarioPlan("http", user -> action);
-            var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("http", 1).withHistory(io.blaster.core.run.plan.HistorySettings.debug(1, 0))));
+            var handle = new Runner().start(new RunPlan(List.of(scenario),
+                    new RunSettings("http", 1).withHistory(io.blaster.core.run.plan.HistorySettings.debug(1, 0))));
 
             try (var socket = server.accept()) {
                 socket.setSoTimeout(5000);

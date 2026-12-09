@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
-
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLServerSocket;
@@ -27,6 +26,7 @@ import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -68,10 +68,11 @@ class TlsTest {
             var exchange = transport.exchange(target(server, "api.blaster.test"), context(attempts));
             try (var socket = (SSLSocket) server.accept()) {
                 socket.setSoTimeout(5000);
-                assertTrue(Loopback.request(socket).stream().anyMatch(line ->
-                        line.equalsIgnoreCase("Host: api.blaster.test:" + server.getLocalPort())));
+                assertTrue(Loopback.request(socket).stream()
+                        .anyMatch(line -> line.equalsIgnoreCase("Host: api.blaster.test:" + server.getLocalPort())));
                 Loopback.send(socket, "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
-                var response = assertInstanceOf(ExchangeResult.Success.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
+                var response = assertInstanceOf(ExchangeResult.Success.class,
+                        exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS));
                 assertEquals("ok", response.response().asText().body());
                 assertEquals(1, attempts.count());
             }
@@ -97,7 +98,8 @@ class TlsTest {
             try (var socket = (SSLSocket) server.accept()) {
                 socket.setSoTimeout(5000);
                 assertThrows(IOException.class, socket::startHandshake);
-                var failure = assertInstanceOf(ExchangeResult.Failed.class, exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
+                var failure = assertInstanceOf(ExchangeResult.Failed.class,
+                        exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS)).failure();
                 assertEquals(TransportFailure.Reason.TLS_HANDSHAKE_FAILED, failure.reason());
                 assertEquals(TransportFailure.Phase.TLS, failure.phase());
                 assertEquals(0, attempts.count());
