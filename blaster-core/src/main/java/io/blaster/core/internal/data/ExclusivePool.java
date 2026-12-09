@@ -197,13 +197,27 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         free.removeFirst();
         generations[position] = generation;
         active[position] = handle;
-        if (duration != null) {
-            leases.add(handle);
-            if (leases.peek() == handle) {
-                scheduleLeaseWake();
+        try {
+            checkInterrupted();
+            if (owner.closed) {
+                release(handle);
+                return unavailable(Reason.CLOSED);
             }
+            if (waitDeadline != null && expired(waitDeadline, clock.now())) {
+                release(handle);
+                return unavailable(Reason.WAIT_TIMEOUT);
+            }
+            if (duration != null) {
+                leases.add(handle);
+                if (leases.peek() == handle) {
+                    scheduleLeaseWake();
+                }
+            }
+            return new AcquireResult.Acquired(handle);
+        } catch (InterruptedException stopped) {
+            release(handle);
+            throw stopped;
         }
-        return new AcquireResult.Acquired(handle);
     }
 
     private void checkInterrupted() throws InterruptedException {

@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.List;
 import java.util.Optional;
@@ -130,6 +131,18 @@ class ExclusivePoolTest {
             }
         });
         return result;
+    }
+
+    @Test
+    void cancellationBeforeHandlePublicationRollsBackTheReservation() throws Exception {
+        var checks = new AtomicInteger();
+        var binding = new TestPool("ids", SCHEMA, () -> fail("No cursor expected"),
+                new PoolOptions(Strategy.EXCLUSIVE), new DataSeed(0, "ids", "TEST"));
+        try (var pool = new ExclusivePool(binding, List.of(DataRow.of(SCHEMA, 1L)), NanoClock.system(), null,
+                () -> checks.incrementAndGet() == 4); var owner = new ExclusivePool.Owner()) {
+            assertThrows(InterruptedException.class, () -> owner.acquire(pool, Optional::empty));
+            assertEquals(2L, owner.acquire(pool, Optional::empty).orThrow().generation());
+        }
     }
 
     private static Reason reason(AcquireResult result) {
