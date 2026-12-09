@@ -1,6 +1,7 @@
 package io.blaster.data.local;
 
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -15,7 +16,7 @@ import io.blaster.spi.data.DataSeed;
 
 /** Built-in synthetic single-column sources. Each cursor owns its generator state. */
 public final class GeneratorDataProvider implements DataProvider<GeneratorDataProvider.Settings> {
-    public sealed interface Settings permits Integers, Decimals {
+    public sealed interface Settings permits Integers, Decimals, Text {
         DataType type();
         Long seed();
         Supplier<?> values(RandomGenerator random);
@@ -55,6 +56,34 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             long upper = ticks(max, scale);
             return () -> BigDecimal.valueOf(random.nextLong(lower, upper), scale);
         }
+    }
+
+    public record Text(String alphabet, int length, Long seed) implements Settings {
+        public Text {
+            var points = alphabet.codePoints().toArray();
+            if (points.length == 0 || Arrays.stream(points).distinct().count() != points.length
+                    || Arrays.stream(points).anyMatch(point -> point >= 0xD800 && point <= 0xDFFF)) {
+                throw new IllegalArgumentException("Expected distinct Unicode characters in the alphabet");
+            }
+            if (length < 1 || length > MAX_TEXT_LENGTH) {
+                throw new IllegalArgumentException("Generated text length is out of range");
+            }
+        }
+
+        @Override public DataType type() { return DataType.STRING; }
+        @Override public Supplier<String> values(RandomGenerator random) {
+            var points = alphabet.codePoints().toArray();
+            return () -> randomText(new StringBuilder(length), points, length, random).toString();
+        }
+    }
+
+    private static final int MAX_TEXT_LENGTH = 65_536;
+
+    private static StringBuilder randomText(StringBuilder text, int[] alphabet, int length, RandomGenerator random) {
+        for (int i = 0; i < length; i++) {
+            text.appendCodePoint(alphabet[random.nextInt(alphabet.length)]);
+        }
+        return text;
     }
 
     @Override public String id() { return "generator"; }

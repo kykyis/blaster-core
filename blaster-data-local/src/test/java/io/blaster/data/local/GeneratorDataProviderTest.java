@@ -38,6 +38,17 @@ class GeneratorDataProviderTest {
                 BigDecimal.ZERO, new BigDecimal("9223372036854775808"), 0, null));
     }
 
+    @Test
+    void textLengthCountsUnicodeCodePoints() throws Exception {
+        var settings = new GeneratorDataProvider.Text("😀", 3, null);
+        assertEquals(List.of("😀😀😀"), read(settings, SEED, 1));
+        var mixed = new GeneratorDataProvider.Text("a😀", 16, 2L);
+        assertEquals(read(mixed, SEED, 4), read(mixed, SEED, 4));
+        assertThrows(IllegalArgumentException.class, () -> new GeneratorDataProvider.Text("", 1, null));
+        assertThrows(IllegalArgumentException.class, () -> new GeneratorDataProvider.Text("aa", 1, null));
+        assertThrows(IllegalArgumentException.class, () -> new GeneratorDataProvider.Text("a", 65_537, null));
+    }
+
     private static List<Object> read(GeneratorDataProvider.Settings settings, DataSeed seed, int count) throws Exception {
         var schema = new DataSchema(List.of(new DataSchema.Column("value", settings.type())));
         var result = new ArrayList<>();
