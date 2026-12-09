@@ -38,6 +38,7 @@ class PoolStopTest {
         var clock = new ManualDeadlineTimer();
         var entered = new CountDownLatch(1);
         var cancelled = new CountDownLatch(1);
+        var interrupted = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var reading = new AtomicInteger();
         var closes = new AtomicInteger();
@@ -53,7 +54,7 @@ class PoolStopTest {
                             assertTrue(release.await(5, TimeUnit.SECONDS));
                             return Optional.empty();
                         } catch (InterruptedException retry) {
-                            // This source acknowledges cancellation only after the external barrier opens.
+                            interrupted.countDown();
                         }
                     }
                 } finally {
@@ -91,6 +92,7 @@ class PoolStopTest {
             handle.stop();
             assertTrue(clock.runNextReady());
             RunFixtures.await(cancelled);
+            RunFixtures.await(interrupted);
             clock.advance(10);
             assertTrue(clock.runNextReady());
             partial = RunFixtures.result(handle);

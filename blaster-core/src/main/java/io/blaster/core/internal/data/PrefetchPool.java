@@ -126,9 +126,15 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
         }
     }
 
-    public synchronized void stopDelivery() {
-        stopped = true;
-        notifyAll();
+    public void stopDelivery() {
+        synchronized (this) {
+            if (stopped) {
+                return;
+            }
+            stopped = true;
+            notifyAll();
+        }
+        Thread.startVirtualThread(producer::interrupt);
     }
 
     @Override
@@ -138,11 +144,10 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
                 return;
             }
             closed = true;
-            stopDelivery();
         }
+        stopDelivery();
         Throwable signalFailure = null;
         if (producer.isAlive()) {
-            producer.interrupt();
             try {
                 cursor.requestCancel();
             } catch (Exception | Error failure) {
