@@ -1,6 +1,5 @@
 package io.blaster.http.response;
 
-
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;

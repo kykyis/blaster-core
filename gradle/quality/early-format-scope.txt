@@ -1,1 +1,4 @@
 blaster-api/src/main/java/io/blaster/api/Scenario.java
+blaster-api
+blaster-spi
+blaster-http-api

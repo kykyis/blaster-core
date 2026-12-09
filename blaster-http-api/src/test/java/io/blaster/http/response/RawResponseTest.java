@@ -5,7 +5,6 @@ import java.nio.ByteBuffer;
 import java.util.List;
 import java.util.Map;
 
-
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,7 +23,7 @@ class RawResponseTest {
         source[1] = 9;
         var copy = response.bodyBytes();
         copy[1] = 9;
-        assertArrayEquals(new byte[] {1, 2}, response.bodyBytes());
+        assertArrayEquals(new byte[]{1, 2}, response.bodyBytes());
         assertEquals(201, response.status());
     }
 
@@ -36,7 +35,7 @@ class RawResponseTest {
         var typed = Response.of(raw.status(), raw.headers(), "missing");
 
         assertEquals(0, source.position());
-        assertArrayEquals(new byte[] {7, 8}, raw.bodyBytes());
+        assertArrayEquals(new byte[]{7, 8}, raw.bodyBytes());
         assertEquals(List.of("a=1", "b=2"), raw.headers().allValues("SET-cookie"));
         assertEquals("a=1", typed.headers().firstValue("set-cookie").orElseThrow());
         assertSame(headers, typed.headers());

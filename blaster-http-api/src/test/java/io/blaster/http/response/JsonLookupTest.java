@@ -1,6 +1,5 @@
 package io.blaster.http.response;
 
-
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -28,12 +27,13 @@ class JsonLookupTest {
 
     @Test
     void distinguishesAFirstMissingSegmentFromAnInvalidTraversal() {
-        for (String path : new String[] {"/absent/next", "/items/2", "/items/2147483648", "/items/999999999999999999999"}) {
+        for (String path : new String[]{"/absent/next", "/items/2", "/items/2147483648",
+                "/items/999999999999999999999"}) {
             var outcome = jsonPointer(path).lookup(response);
             assertEquals(MISSING, outcome.status(), path);
             assertTrue(outcome.node().isEmpty(), path);
         }
-        for (String path : new String[] {"/items/01", "/items/-", "/items/-1", "/items/", "/items/１",
+        for (String path : new String[]{"/items/01", "/items/-", "/items/-1", "/items/", "/items/１",
                 "/items/999999999999999999999x", "/items/0/id", "/scalar/child"}) {
             assertEquals(PATH_TYPE_MISMATCH, jsonPointer(path).lookup(response).status(), path);
         }

@@ -21,7 +21,8 @@ final class TextDecoder {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(body).toString();
         } catch (CharacterCodingException cause) {
-            throw new ResponseException(INVALID_TEXT, DECODE_TEXT, "Invalid " + charset.name() + " response body", cause);
+            throw new ResponseException(INVALID_TEXT, DECODE_TEXT, "Invalid " + charset.name() + " response body",
+                    cause);
         }
     }
 

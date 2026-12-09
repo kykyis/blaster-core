@@ -5,12 +5,8 @@ import java.math.BigInteger;
 import java.time.Instant;
 
 public enum DataType {
-    STRING(String.class),
-    LONG(Long.class),
-    DECIMAL(BigDecimal.class),
-    BOOLEAN(Boolean.class),
-    UUID(java.util.UUID.class),
-    INSTANT(Instant.class);
+    STRING(String.class), LONG(Long.class), DECIMAL(BigDecimal.class), BOOLEAN(Boolean.class), UUID(
+            java.util.UUID.class), INSTANT(Instant.class);
 
     private final Class<?> valueClass;
 

@@ -10,7 +10,8 @@ public final class AttemptCounter {
     private final Runnable admittedWrite;
 
     public AttemptCounter() {
-        this(() -> {});
+        this(() -> {
+        });
     }
 
     public AttemptCounter(Runnable admittedWrite) {

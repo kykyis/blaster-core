@@ -5,7 +5,8 @@ import io.blaster.http.response.Response;
 
 /** The changes a scenario can apply when recovering an HTTP action. */
 public abstract class HttpFailureDraft<T> {
-    protected HttpFailureDraft() {}
+    protected HttpFailureDraft() {
+    }
 
     public abstract void setResponse(RawResponse replacement);
 

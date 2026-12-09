@@ -13,12 +13,13 @@ import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.http.response.Response;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
 import static io.blaster.api.action.Chain.chain;
-import static io.blaster.http.HttpFixtures.withResponse;
 import static io.blaster.http.HttpFixtures.raw;
+import static io.blaster.http.HttpFixtures.withResponse;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpFallbackTest {
@@ -83,8 +84,9 @@ class HttpFallbackTest {
     }
 
     private static List<io.blaster.api.action.ActionOutcome<?>> run(Action<?> step) throws Exception {
-        return outcome(new ScenarioPlan("orders", user -> step)).actions().stream()
-                .<io.blaster.api.action.ActionOutcome<?>>map(io.blaster.core.run.result.ActionResult::outcome).toList();
+        return outcome(new ScenarioPlan("orders", user -> step)).actions()
+                .stream().<io.blaster.api.action.ActionOutcome<?>>map(io.blaster.core.run.result.ActionResult::outcome)
+                .toList();
     }
 
     private static io.blaster.core.run.result.RunOutcome outcome(ScenarioPlan scenario) throws Exception {

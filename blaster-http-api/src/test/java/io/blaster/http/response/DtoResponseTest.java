@@ -1,6 +1,5 @@
 package io.blaster.http.response;
 
-
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -32,7 +31,7 @@ class DtoResponseTest {
 
     @Test
     void rejectsMissingCreatorValuesAndIncompatibleScalars() {
-        for (String body : new String[] {
+        for (String body : new String[]{
                 "null", "{\"quantity\":2,\"confirmed\":true}",
                 "{\"quantity\":null,\"confirmed\":true,\"note\":null}",
                 "{\"quantity\":2,\"confirmed\":null,\"note\":null}",

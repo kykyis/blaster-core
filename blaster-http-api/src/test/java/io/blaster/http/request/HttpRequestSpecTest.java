@@ -3,7 +3,6 @@ package io.blaster.http.request;
 import java.net.URI;
 import java.util.List;
 
-
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,10 +23,10 @@ class HttpRequestSpecTest {
         var builder = HttpRequestSpec.post(URI.create("http://localhost")).header("X-Key", "first").body(source);
         source[0] = 9;
         var request = builder.build();
-        builder.header("X-Key", "second").body(new byte[] {3});
+        builder.header("X-Key", "second").body(new byte[]{3});
         byte[] copy = request.bodyBytes();
         copy[1] = 9;
-        assertArrayEquals(new byte[] {1, 2}, request.bodyBytes());
+        assertArrayEquals(new byte[]{1, 2}, request.bodyBytes());
         assertEquals(List.of(new HttpRequestSpec.Header("X-Key", "first")), request.headers());
         assertThrows(IllegalArgumentException.class, () -> builder.header("X-Key", "line\r\nbreak"));
     }

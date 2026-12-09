@@ -18,14 +18,17 @@ public interface SharedState {
         boolean remove(T value);
     }
 
-    enum Offer { ACCEPTED, FULL }
+    enum Offer {
+        ACCEPTED, FULL
+    }
 
     interface Queue<T> {
         Offer offer(T value);
         Value<T> poll();
     }
 
-    record Value<T>(boolean present, T value) {}
+    record Value<T>(boolean present, T value) {
+    }
 
     interface StateMap<K, V> {
         Value<V> get(K key);

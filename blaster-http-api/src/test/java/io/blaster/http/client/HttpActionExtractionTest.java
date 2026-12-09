@@ -2,6 +2,7 @@ package io.blaster.http.client;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.http.response.JsonChecks;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.http.HttpFixtures.*;

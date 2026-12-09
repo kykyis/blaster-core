@@ -7,6 +7,7 @@ import java.time.Duration;
 import io.blaster.spi.ClientHandle;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.TransportScope;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,22 +41,30 @@ class HttpClientSettingsTest {
     }
 
     private static HttpClientSettings settings(Duration timeout, int connections, int pending, int bytes,
-                                               HttpClientSettings.TrustStore trust) {
+            HttpClientSettings.TrustStore trust) {
         return new HttpClientSettings(URI.create("https://localhost"), timeout, Duration.ofSeconds(1),
                 Duration.ofSeconds(3), connections, pending, bytes, 2, trust);
     }
 
     private static final class Stub implements ProtocolProvider<HttpClient, HttpClientSettings> {
-        public String id() { return "test"; }
-        public Class<HttpClient> clientType() { return HttpClient.class; }
-        public Class<HttpClientSettings> settingsType() { return HttpClientSettings.class; }
+        public String id() {
+            return "test";
+        }
+        public Class<HttpClient> clientType() {
+            return HttpClient.class;
+        }
+        public Class<HttpClientSettings> settingsType() {
+            return HttpClientSettings.class;
+        }
         public TransportScope<HttpClient, HttpClientSettings> openTransport() {
             return new TransportScope<>() {
                 public ClientHandle<HttpClient> openClient(String name, HttpClientSettings settings) {
                     return new ClientHandle<>(new HttpClient((request, context) -> fail())
-                            .withBaseUrl(settings.baseUrl()), () -> {});
+                            .withBaseUrl(settings.baseUrl()), () -> {
+                            });
                 }
-                public void close() { }
+                public void close() {
+                }
             };
         }
     }

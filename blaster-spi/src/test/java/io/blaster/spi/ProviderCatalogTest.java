@@ -15,8 +15,10 @@ class ProviderCatalogTest {
 
     @Test
     void duplicateIdsIdentifyBothImplementations() {
-        var duplicate = new TestProvider() {};
-        var error = assertThrows(IllegalArgumentException.class, () -> ProviderCatalog.of(new TestProvider(), duplicate));
+        var duplicate = new TestProvider() {
+        };
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> ProviderCatalog.of(new TestProvider(), duplicate));
         assertTrue(error.getMessage().contains(TestProvider.class.getName()));
         assertTrue(error.getMessage().contains(duplicate.getClass().getName()));
     }

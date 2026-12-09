@@ -7,9 +7,9 @@ import java.util.function.Function;
 import io.blaster.api.action.Action;
 import io.blaster.api.action.ActionInvocation;
 import io.blaster.api.action.ActionOutcome;
-import io.blaster.api.failure.Failure;
 import io.blaster.api.action.FailureHandler;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.failure.Failure;
 import io.blaster.http.failure.HttpFailure;
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.response.RawResponse;
@@ -22,21 +22,23 @@ import io.blaster.http.transport.HttpTransport;
 import io.blaster.http.transport.TransportFailure;
 
 public final class HttpActionExecution {
-    private HttpActionExecution() {}
+    private HttpActionExecution() {
+    }
 
     public static <T> Action<T> action(HttpTransport transport, String name, HttpRequestSpec request,
-                                       List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read,
-                                       Failure.Phase phase, FailureHandler<T> recovery) {
+            List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read,
+            Failure.Phase phase, FailureHandler<T> recovery) {
         Action<T> action = Action.measuredProtocolAction("http", name,
                 (user, invocation) -> exchange(transport, request, user, checks, read, phase, invocation));
         return recovery == null ? action : action.onFailure(recovery);
     }
 
     private static <T> ActionOutcome<T> exchange(HttpTransport transport, HttpRequestSpec request, UserContext user,
-                                                 List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read,
-                                                 Failure.Phase phase, ActionInvocation invocation)
+            List<Action.NamedCheck<RawResponse>> checks, Function<RawResponse, T> read,
+            Failure.Phase phase, ActionInvocation invocation)
             throws InterruptedException, ExecutionException {
-        var context = new ExchangeContext(user.remainingBudget(), System::nanoTime, new AttemptCounter(invocation.attempt()));
+        var context = new ExchangeContext(user.remainingBudget(), System::nanoTime,
+                new AttemptCounter(invocation.attempt()));
         var exchange = transport.exchange(request, context);
         return switch (await(exchange)) {
             case ExchangeResult.Success success -> decode(success.response(), checks, read, phase, invocation);
@@ -77,8 +79,8 @@ public final class HttpActionExecution {
     }
 
     private static <T> ActionOutcome<T> decode(RawResponse raw, List<Action.NamedCheck<RawResponse>> checks,
-                                               Function<RawResponse, T> read, Failure.Phase phase,
-                                               ActionInvocation invocation) {
+            Function<RawResponse, T> read, Failure.Phase phase,
+            ActionInvocation invocation) {
         invocation.failureDetail(new HttpFailure.ResponseDetail(raw));
         try {
             for (var named : checks) {
@@ -119,7 +121,7 @@ public final class HttpActionExecution {
     }
 
     private static <T> ActionOutcome<T> responseFailure(RawResponse raw, ResponseException failure,
-                                                       Failure.CheckDiagnostic check) {
+            Failure.CheckDiagnostic check) {
         var phase = switch (failure.phase()) {
             case DECODE_TEXT -> Failure.Phase.DECODE_TEXT;
             case DECODE_JSON -> Failure.Phase.DECODE_JSON;
@@ -131,7 +133,7 @@ public final class HttpActionExecution {
     }
 
     private static <T> ActionOutcome<T> checkFailure(RawResponse raw, String name, String reason, Object detail,
-                                                     Throwable cause) {
+            Throwable cause) {
         return ActionOutcome.failed(new Failure(reason, Failure.Phase.CHECK, cause)
                 .withCheck(new Failure.CheckDiagnostic(name, detail)).withDetail(new HttpFailure.ResponseDetail(raw)));
     }

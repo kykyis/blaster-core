@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.http.response.ResponseException.Phase.DECODE_TEXT;
@@ -16,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class TextResponseTest {
     @Test
     void honorsTheFirstContentTypeAndPreservesMetadata() {
-        var raw = response(new byte[] {(byte) 0xe9}, Map.of(
+        var raw = response(new byte[]{(byte) 0xe9}, Map.of(
                 "Content-Type", List.of("text/plain; note=\"contains;semicolon\"; CHARSET=\"ISO-8859-1\"",
                         "text/plain; charset=UTF-8"),
                 "Content-Encoding", List.of("identity, IDENTITY")));
@@ -28,7 +27,7 @@ class TextResponseTest {
 
     @Test
     void usesAnExplicitCharsetEvenIfTheHeaderIsInvalid() {
-        var raw = response(new byte[] {(byte) 0xe9}, Map.of("Content-Type", List.of("text/plain; charset=")));
+        var raw = response(new byte[]{(byte) 0xe9}, Map.of("Content-Type", List.of("text/plain; charset=")));
         assertEquals("é", raw.asText(StandardCharsets.ISO_8859_1).body());
         assertEquals(INVALID_CHARSET, assertThrows(ResponseException.class, raw::asText).reason());
     }
@@ -48,11 +47,11 @@ class TextResponseTest {
     void usesStrictUtf8ByDefaultAndSkipsTheEncodingCheckForEmptyBodies() {
         assertEquals("é", response("é".getBytes(StandardCharsets.UTF_8), Map.of()).asText().body());
         assertEquals(INVALID_TEXT, assertThrows(ResponseException.class,
-                response(new byte[] {(byte) 0xff}, Map.of())::asText).reason());
+                response(new byte[]{(byte) 0xff}, Map.of())::asText).reason());
 
         var compressed = Map.of("Content-Encoding", List.of("gzip"));
         assertEquals("", response(new byte[0], compressed).asText().body());
-        var raw = response(new byte[] {1}, compressed);
+        var raw = response(new byte[]{1}, compressed);
         assertEquals(404, raw.status());
         assertEquals(UNSUPPORTED_CONTENT_ENCODING, assertThrows(ResponseException.class, raw::asText).reason());
     }

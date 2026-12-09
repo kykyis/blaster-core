@@ -9,7 +9,8 @@ import io.blaster.api.data.DataType;
 public record StateType<T>(Class<T> type, boolean nullable) {
     public StateType {
         Objects.requireNonNull(type, "type");
-        if (type != DataRow.class && java.util.Arrays.stream(DataType.values()).noneMatch(t -> t.valueClass() == type)) {
+        if (type != DataRow.class
+                && java.util.Arrays.stream(DataType.values()).noneMatch(t -> t.valueClass() == type)) {
             throw new IllegalArgumentException("Unsupported shared state type: " + type.getTypeName());
         }
     }

@@ -3,8 +3,8 @@ package io.blaster.http.request;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 import io.blaster.http.internal.request.HttpUri;

@@ -3,6 +3,7 @@ package io.blaster.http.response;
 import java.util.List;
 
 import io.blaster.api.action.ActionOutcome;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;

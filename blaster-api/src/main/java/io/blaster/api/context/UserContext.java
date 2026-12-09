@@ -40,36 +40,36 @@ public final class UserContext {
     }
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
-                       Supplier<Optional<Duration>> remainingBudget) {
+            Supplier<Optional<Duration>> remainingBudget) {
         this(runId, scenarioId, vuId, resources, remainingBudget, Map.of());
     }
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
-                       Supplier<Optional<Duration>> remainingBudget, Map<String, ?> clients) {
+            Supplier<Optional<Duration>> remainingBudget, Map<String, ?> clients) {
         this(runId, scenarioId, vuId, resources, remainingBudget, new NamedClients(clients));
     }
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
-                       Supplier<Optional<Duration>> remainingBudget, NamedClients clients) {
+            Supplier<Optional<Duration>> remainingBudget, NamedClients clients) {
         this(runId, scenarioId, vuId, resources, remainingBudget, clients, NamedDataPools.empty());
     }
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
-                       Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools) {
+            Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools) {
         this(runId, scenarioId, vuId, resources, remainingBudget, clients, pools, (pool, budget) -> {
             throw new IllegalStateException("User context has no exclusive pool access");
         });
     }
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
-                       Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools,
-                       PoolAcquirer poolAcquirer) {
+            Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools,
+            PoolAcquirer poolAcquirer) {
         this(runId, scenarioId, vuId, resources, remainingBudget, clients, pools, poolAcquirer, ScopedState.EMPTY);
     }
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
-                       Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools,
-                       PoolAcquirer poolAcquirer, ScopedState state) {
+            Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools,
+            PoolAcquirer poolAcquirer, ScopedState state) {
         this.vars = new UserVariables(state);
         this.poolAcquirer = Objects.requireNonNull(poolAcquirer, "poolAcquirer");
         this.pools = Objects.requireNonNull(pools, "pools");

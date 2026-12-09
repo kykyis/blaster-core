@@ -34,9 +34,10 @@ class DataRowTest {
 
     @Test
     void preservesDeclaredOrderTypesAndNullableValuesWithoutSharingMutableInput() {
-        var columns = new ArrayList<>(List.of(new DataSchema.Column("id", LONG), new DataSchema.Column("label", STRING, true),
-                new DataSchema.Column("price", DECIMAL), new DataSchema.Column("ready", BOOLEAN),
-                new DataSchema.Column("key", DataType.UUID), new DataSchema.Column("time", INSTANT)));
+        var columns = new ArrayList<>(
+                List.of(new DataSchema.Column("id", LONG), new DataSchema.Column("label", STRING, true),
+                        new DataSchema.Column("price", DECIMAL), new DataSchema.Column("ready", BOOLEAN),
+                        new DataSchema.Column("key", DataType.UUID), new DataSchema.Column("time", INSTANT)));
         var schema = new DataSchema(columns);
         var id = UUID.randomUUID();
         var values = new ArrayList<>(Arrays.asList(42, null, new BigDecimal("19.75"), true, id, Instant.EPOCH));
@@ -62,7 +63,8 @@ class DataRowTest {
         assertThrows(IllegalArgumentException.class, () -> DataRow.of(schema, (Object) null));
         assertThrows(IllegalArgumentException.class, () -> DataRow.of(schema, "123"));
         assertThrows(IllegalArgumentException.class, () -> DataRow.of(schema, Long.MAX_VALUE, 1));
-        assertThrows(IllegalArgumentException.class, () -> DataRow.of(schema, BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.ONE)));
+        assertThrows(IllegalArgumentException.class,
+                () -> DataRow.of(schema, BigInteger.valueOf(Long.MAX_VALUE).add(BigInteger.ONE)));
         assertEquals(Long.MAX_VALUE, DataRow.of(schema, BigInteger.valueOf(Long.MAX_VALUE)).get("n"));
     }
 }

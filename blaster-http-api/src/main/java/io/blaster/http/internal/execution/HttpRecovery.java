@@ -3,9 +3,9 @@ package io.blaster.http.internal.execution;
 import java.util.Objects;
 import java.util.function.Function;
 
-import io.blaster.api.failure.Failure;
 import io.blaster.api.action.FailureDraft;
 import io.blaster.api.action.FailureHandler;
+import io.blaster.api.failure.Failure;
 import io.blaster.http.failure.HttpFailure;
 import io.blaster.http.failure.HttpFailureDraft;
 import io.blaster.http.failure.HttpFailureHandler;
@@ -15,11 +15,12 @@ import io.blaster.http.response.Response;
 import tools.jackson.databind.JsonNode;
 
 public final class HttpRecovery {
-    private HttpRecovery() {}
+    private HttpRecovery() {
+    }
 
     public static <T> FailureHandler<Response<T>> responseHandler(Class<T> type,
-                                                                  Function<RawResponse, Response<T>> read,
-                                                                  HttpFailureHandler<Response<T>> handler) {
+            Function<RawResponse, Response<T>> read,
+            HttpFailureHandler<Response<T>> handler) {
         Objects.requireNonNull(handler, "handler");
         return (failure, draft) -> {
             var response = new Draft<>(draft);

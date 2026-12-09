@@ -15,13 +15,15 @@ import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 
 public final class HttpFixtures {
-    private HttpFixtures() {}
+    private HttpFixtures() {
+    }
 
     public static final UserContext USER = new UserContext(UUID.randomUUID(), "orders", 1);
 
     public static HttpClient withResponse(RawResponse raw) {
-        return new HttpClient((request, context) ->
-                new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Success(raw)), () -> {}));
+        return new HttpClient((request, context) -> new ExchangeHandle(
+                CompletableFuture.completedFuture(new ExchangeResult.Success(raw)), () -> {
+                }));
     }
 
     public static RawResponse raw(String body) {

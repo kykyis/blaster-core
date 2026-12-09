@@ -1,12 +1,11 @@
 package io.blaster.http.response;
 
-
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.node.ObjectNode;
 
+import static io.blaster.http.HttpFixtures.raw;
 import static io.blaster.http.response.JsonChecks.*;
 import static io.blaster.http.response.JsonChecks.DetailReason.*;
-import static io.blaster.http.HttpFixtures.raw;
 import static io.blaster.http.response.JsonPointer.jsonPointer;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -22,7 +21,8 @@ class JsonChecksTest {
 
         var missing = jsonPointer("/missing");
         assertTrue(notExists(missing).evaluate(response).passed());
-        for (var check : java.util.List.of(exists(missing), equalTo(missing, jsonNull), notEqualTo(missing, jsonNull))) {
+        for (var check : java.util.List.of(exists(missing), equalTo(missing, jsonNull),
+                notEqualTo(missing, jsonNull))) {
             var result = check.evaluate(response);
             assertFalse(result.passed());
             assertEquals(new Detail(MISSING, "/missing", 0), result.detail());

@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -21,7 +22,8 @@ class DataBatchTest {
                 return ++reads <= 3 ? Optional.of(row) : Optional.empty();
             }
 
-            public void close() {}
+            public void close() {
+            }
         };
         assertEquals(new DataBatch(List.of(row, row), false), DataBatch.read(cursor, 2));
         assertEquals(new DataBatch(List.of(row), true), DataBatch.read(cursor, 2));

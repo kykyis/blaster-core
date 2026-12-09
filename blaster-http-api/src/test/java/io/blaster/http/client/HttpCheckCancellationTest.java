@@ -7,14 +7,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.api.check.CheckResult;
 import io.blaster.api.failure.Failure;
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
+
 import org.junit.jupiter.api.Test;
 
-import static io.blaster.http.HttpFixtures.withResponse;
 import static io.blaster.http.HttpFixtures.raw;
+import static io.blaster.http.HttpFixtures.withResponse;
 import static org.junit.jupiter.api.Assertions.*;
 
 class HttpCheckCancellationTest {
@@ -29,7 +30,8 @@ class HttpCheckCancellationTest {
             later.incrementAndGet();
             return CheckResult.pass();
         });
-        var step = request.extract().jsonPointer("/id", String.class).onFailure((failure, draft) -> handler.incrementAndGet());
+        var step = request.extract().jsonPointer("/id", String.class)
+                .onFailure((failure, draft) -> handler.incrementAndGet());
         var plan = new RunPlan(List.of(new ScenarioPlan("cancel", user -> step)), new RunSettings("cancel", 1));
         var result = new Runner().start(plan).outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
 
@@ -56,7 +58,8 @@ class HttpCheckCancellationTest {
             return CheckResult.pass();
         });
         var step = request.asJson((failure, draft) -> callbacks.incrementAndGet());
-        var settings = new RunSettings("cancel", 1, 1, io.blaster.core.run.plan.IterationPolicy.ONCE, Duration.ofSeconds(1));
+        var settings = new RunSettings("cancel", 1, 1, io.blaster.core.run.plan.IterationPolicy.ONCE,
+                Duration.ofSeconds(1));
         var result = new Runner().start(new RunPlan(List.of(new ScenarioPlan("cancel", user -> step)), settings))
                 .outcome().toCompletableFuture().get(8, TimeUnit.SECONDS);
 

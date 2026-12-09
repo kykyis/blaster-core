@@ -7,10 +7,10 @@ import java.util.Objects;
 import java.util.function.Function;
 
 import io.blaster.api.action.Action;
+import io.blaster.api.action.FailureHandler;
 import io.blaster.api.check.Check;
 import io.blaster.api.check.CheckResult;
 import io.blaster.api.failure.Failure;
-import io.blaster.api.action.FailureHandler;
 import io.blaster.http.failure.HttpFailureHandler;
 import io.blaster.http.internal.execution.HttpActionExecution;
 import io.blaster.http.internal.execution.HttpRecovery;
@@ -21,6 +21,7 @@ import io.blaster.http.response.JsonPointer;
 import io.blaster.http.response.RawResponse;
 import io.blaster.http.response.Response;
 import io.blaster.http.transport.HttpTransport;
+
 import tools.jackson.databind.JsonNode;
 
 public final class HttpClient {
@@ -119,7 +120,8 @@ public final class HttpClient {
 
         public SentRequest checkStatus(String name, int expected) {
             return check(name, raw -> raw.status() == expected
-                    ? CheckResult.pass() : CheckResult.fail(new StatusMismatch(expected, raw.status())));
+                    ? CheckResult.pass()
+                    : CheckResult.fail(new StatusMismatch(expected, raw.status())));
         }
 
         public Action<Response<String>> asText() {
@@ -149,7 +151,7 @@ public final class HttpClient {
         }
 
         private <T> Action<Response<T>> responseAction(Class<T> type, Function<RawResponse, Response<T>> read,
-                                                       Failure.Phase phase, HttpFailureHandler<Response<T>> handler) {
+                Failure.Phase phase, HttpFailureHandler<Response<T>> handler) {
             return action(read, phase, HttpRecovery.responseHandler(type, read, handler));
         }
 
@@ -193,5 +195,6 @@ public final class HttpClient {
         }
     }
 
-    public record StatusMismatch(int expected, int actual) {}
+    public record StatusMismatch(int expected, int actual) {
+    }
 }

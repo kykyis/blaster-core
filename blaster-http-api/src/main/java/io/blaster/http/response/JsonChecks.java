@@ -4,6 +4,7 @@ import java.util.Objects;
 
 import io.blaster.api.check.Check;
 import io.blaster.api.check.CheckResult;
+
 import tools.jackson.databind.JsonNode;
 
 import static io.blaster.http.response.JsonLookup.Status.FOUND;
@@ -57,7 +58,8 @@ public final class JsonChecks {
                 return lookupFailure(path, lookup);
             }
             return sameValue(lookup.tree(), snapshot) == equal
-                    ? CheckResult.pass() : fail(DetailReason.VALUE_MISMATCH, path, lookup);
+                    ? CheckResult.pass()
+                    : fail(DetailReason.VALUE_MISMATCH, path, lookup);
         };
     }
 

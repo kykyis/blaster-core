@@ -8,9 +8,9 @@ import java.util.Objects;
 import io.blaster.http.internal.request.HttpUri;
 
 public record HttpClientSettings(URI baseUrl, Duration requestTimeout, Duration connectTimeout,
-                                 Duration tlsHandshakeTimeout, int maxConnectionsPerOrigin,
-                                 int maxPendingAcquiresPerOrigin, int maxResponseBodyBytes,
-                                 int maxOrigins, TrustStore trustStore) {
+        Duration tlsHandshakeTimeout, int maxConnectionsPerOrigin,
+        int maxPendingAcquiresPerOrigin, int maxResponseBodyBytes,
+        int maxOrigins, TrustStore trustStore) {
     public HttpClientSettings {
         baseUrl = HttpUri.base(baseUrl);
         positive(requestTimeout, "Request timeout");

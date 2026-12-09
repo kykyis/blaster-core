@@ -5,7 +5,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.http.HttpFixtures.raw;
@@ -36,7 +35,7 @@ class JsonDecoderTest {
                 "\uFEFF\uFEFF{}", " \uFEFF{}")) {
             assertFailure(raw(body), INVALID_JSON);
         }
-        assertFailure(raw(new byte[] {'"', (byte) 0xff, '"'}, Map.of()), INVALID_JSON);
+        assertFailure(raw(new byte[]{'"', (byte) 0xff, '"'}, Map.of()), INVALID_JSON);
         assertFailure(raw("true".getBytes(StandardCharsets.UTF_16), Map.of()), INVALID_JSON);
     }
 
@@ -44,7 +43,7 @@ class JsonDecoderTest {
     void checksContentEncodingBeforeReadingNonEmptyBodies() {
         var gzip = Map.of("Content-Encoding", List.of("gzip"));
         assertFailure(raw(new byte[0], gzip), EMPTY_JSON_BODY);
-        assertFailure(raw(new byte[] {1}, gzip), UNSUPPORTED_CONTENT_ENCODING);
+        assertFailure(raw(new byte[]{1}, gzip), UNSUPPORTED_CONTENT_ENCODING);
     }
 
     private static void assertFailure(RawResponse response, ResponseException.Reason reason) {

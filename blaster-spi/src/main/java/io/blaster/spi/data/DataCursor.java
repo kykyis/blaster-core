@@ -35,7 +35,8 @@ public interface DataCursor extends AutoCloseable {
     }
 
     /** Signals a pending read from another thread. This does not close the cursor. */
-    default void requestCancel() throws Exception {}
+    default void requestCancel() throws Exception {
+    }
 
     @Override
     void close() throws Exception;

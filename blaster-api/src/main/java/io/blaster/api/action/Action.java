@@ -30,7 +30,7 @@ public final class Action<T> implements Iteration {
     private final List<NamedCheck<T>> checks;
 
     private Action(String name, String measurementKind, ActionBody<T> body, InvocationBody<T> protocolBody,
-                   FailureHandler<T> failureHandler, List<NamedCheck<T>> checks) {
+            FailureHandler<T> failureHandler, List<NamedCheck<T>> checks) {
         if (Objects.requireNonNull(name, "name").isBlank()) {
             throw new IllegalArgumentException("Action name must not be blank");
         }
@@ -72,12 +72,14 @@ public final class Action<T> implements Iteration {
     }
 
     public ActionOutcome<T> evaluate(UserContext user, ActionInvocation invocation) throws Exception {
-        return protocolBody == null ? ActionOutcome.success(body.run(user))
+        return protocolBody == null
+                ? ActionOutcome.success(body.run(user))
                 : Objects.requireNonNull(protocolBody.run(user, invocation), "Protocol action outcome");
     }
 
     public Action<T> onFailure(FailureHandler<T> handler) {
-        return new Action<>(name, measurementKind, body, protocolBody, Objects.requireNonNull(handler, "handler"), checks);
+        return new Action<>(name, measurementKind, body, protocolBody, Objects.requireNonNull(handler, "handler"),
+                checks);
     }
 
     public Action<T> check(String name, Check<? super T> check) {

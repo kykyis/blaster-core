@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.http.request.HttpRequestSpec;
 import io.blaster.http.response.RawResponse;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,10 +36,13 @@ class HttpTransportTest {
         result.complete(new ExchangeResult.Success(raw));
         assertSame(raw, ((ExchangeResult.Success) first.result().toCompletableFuture().join()).response());
 
-        var failure = new TransportFailure(TransportFailure.Reason.CONNECT_FAILED, TransportFailure.Phase.CONNECT, null);
-        HttpTransport failed = (spec, exchange) ->
-                new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {});
-        assertEquals(new ExchangeResult.Failed(failure), failed.exchange(request, context).result().toCompletableFuture().join());
+        var failure = new TransportFailure(TransportFailure.Reason.CONNECT_FAILED, TransportFailure.Phase.CONNECT,
+                null);
+        HttpTransport failed = (spec, exchange) -> new ExchangeHandle(
+                CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {
+                });
+        assertEquals(new ExchangeResult.Failed(failure),
+                failed.exchange(request, context).result().toCompletableFuture().join());
         assertEquals(1, calls.get());
         assertEquals(1, cancellations.get());
     }

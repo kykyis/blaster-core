@@ -94,7 +94,8 @@ public final class RawResponse {
 
     InputStream openJsonBody() {
         int offset = body.length >= 3 && body[0] == (byte) 0xef && body[1] == (byte) 0xbb && body[2] == (byte) 0xbf
-                ? 3 : 0;
+                ? 3
+                : 0;
         return new ByteArrayInputStream(body, offset, body.length - offset);
     }
 }

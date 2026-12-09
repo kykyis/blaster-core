@@ -16,7 +16,8 @@ public final class ActionInvocation {
     private Object failureDetail;
 
     public ActionInvocation(Cancellation cancellation) {
-        this(cancellation, () -> {});
+        this(cancellation, () -> {
+        });
     }
 
     public ActionInvocation(Cancellation cancellation, Runnable attempt) {
@@ -31,7 +32,8 @@ public final class ActionInvocation {
 
     static ActionInvocation standalone() {
         return new ActionInvocation((phase, interruption) -> Thread.currentThread().isInterrupted()
-                ? new Failure("INTERRUPTED", phase, interruption) : null);
+                ? new Failure("INTERRUPTED", phase, interruption)
+                : null);
     }
 
     /** Sets diagnostic context for failures from checks attached to the returned action. */

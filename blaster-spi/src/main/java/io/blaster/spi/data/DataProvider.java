@@ -8,7 +8,9 @@ import io.blaster.api.data.DataSchema;
 
 /** A source adapter with typed settings and separate validation and cursor ownership. */
 public interface DataProvider<S> {
-    enum Capability { CURSOR, FINITE }
+    enum Capability {
+        CURSOR, FINITE
+    }
 
     String id();
 
@@ -27,7 +29,8 @@ public interface DataProvider<S> {
     }
 
     /** Validates settings and schema without acquiring resources or reading source records. */
-    default void validate(S settings, DataSchema schema) {}
+    default void validate(S settings, DataSchema schema) {
+    }
 
     /** Converts validated file settings without opening the source. */
     default S decodeFileSettings(FileSettings settings) {
@@ -54,7 +57,10 @@ public interface DataProvider<S> {
             sensitiveFields = Set.copyOf(sensitiveFields);
         }
 
-        @Override public String toString() { return "DataProvider.FileSettings"; }
+        @Override
+        public String toString() {
+            return "DataProvider.FileSettings";
+        }
     }
 
     /** Opens a fresh cursor. The provider rolls back any resources acquired by a failed open. */

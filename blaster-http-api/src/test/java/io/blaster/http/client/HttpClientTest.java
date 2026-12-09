@@ -7,11 +7,12 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.blaster.api.failure.Failure;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.failure.Failure;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -20,10 +21,12 @@ class HttpClientTest {
     @Test
     void preparesAnActionWithoutExchangingAndPreservesTheTransportFailure() throws Exception {
         var attempts = new AtomicInteger();
-        var failure = new TransportFailure(TransportFailure.Reason.CONNECT_FAILED, TransportFailure.Phase.CONNECT, null);
+        var failure = new TransportFailure(TransportFailure.Reason.CONNECT_FAILED, TransportFailure.Phase.CONNECT,
+                null);
         var client = new HttpClient((request, context) -> {
             attempts.incrementAndGet();
-            return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {});
+            return new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {
+            });
         });
         var action = client.get(URI.create("http://localhost")).send().asText();
 
@@ -49,8 +52,9 @@ class HttpClientTest {
         for (var entry : phases.entrySet()) {
             var cause = new IllegalStateException("Example transport failure");
             var failure = new TransportFailure(TransportFailure.Reason.TIMEOUT, entry.getKey(), cause);
-            var client = new HttpClient((request, context) ->
-                    new ExchangeHandle(CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {}));
+            var client = new HttpClient((request, context) -> new ExchangeHandle(
+                    CompletableFuture.completedFuture(new ExchangeResult.Failed(failure)), () -> {
+                    }));
             var outcome = client.get("http://localhost").send().asText().evaluate(user);
             assertEquals(entry.getValue(), outcome.failure().phase());
             assertEquals("TIMEOUT", outcome.failure().reason());
