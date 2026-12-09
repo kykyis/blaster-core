@@ -13,17 +13,18 @@ import io.blaster.core.run.plan.TestPool;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.DataProviderCatalog;
+import io.blaster.spi.data.DataSeed;
 
 final class DataPreflight {
     record Source<S>(DataProvider<S> provider, S settings, DataSchema schema) {
-        DataCursor open() throws Exception {
-            return provider.open(settings, schema);
+        DataCursor open(DataSeed seed) throws Exception {
+            return provider.open(settings, schema, seed);
         }
     }
 
-    record Selection(PoolSpec pool, Source<?> source) {
+    record Selection(PoolSpec pool, Source<?> source, DataSeed seed) {
         TestPool binding() {
-            return new TestPool(pool.name(), source.schema(), source::open);
+            return new TestPool(pool.name(), source.schema(), () -> source.open(seed));
         }
     }
 
@@ -54,7 +55,7 @@ final class DataPreflight {
             if (pool.scope() != PoolSpec.Scope.TEST) {
                 throw new DataValidationException(path + "/scope", "Only TEST pools are available");
             }
-            pools.put(pool.name(), new Selection(pool, source));
+            pools.put(pool.name(), new Selection(pool, source, new DataSeed(data.seed(), pool.name(), "TEST")));
         }
         var needed = new LinkedHashSet<String>();
         require(data.runRequirements(), "/run/pools", pools, needed);
@@ -90,7 +91,7 @@ final class DataPreflight {
                 throw new DataValidationException(path + "/settings", "Expected settings of type " + type.getName());
             }
             settings = type.cast(spec.settings());
-            if (!provider.capabilities().contains(DataProvider.Capability.CURSOR)) {
+            if (!provider.capabilities(settings).contains(DataProvider.Capability.CURSOR)) {
                 throw new DataValidationException(path + "/provider", "Provider does not support cursor delivery");
             }
             provider.validate(settings, spec.schema());

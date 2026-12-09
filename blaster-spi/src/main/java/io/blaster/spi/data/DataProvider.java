@@ -14,6 +14,16 @@ public interface DataProvider<S> {
 
     Set<Capability> capabilities();
 
+    /** Capabilities of a particular validated configuration. */
+    default Set<Capability> capabilities(S settings) {
+        return capabilities();
+    }
+
+    /** Opens in a stable logical seed scope. */
+    default DataCursor open(S settings, DataSchema schema, DataSeed seed) throws Exception {
+        return open(settings, schema);
+    }
+
     /** Validates settings and schema without acquiring resources or reading source records. */
     default void validate(S settings, DataSchema schema) {}
 
