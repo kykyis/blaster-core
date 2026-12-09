@@ -29,6 +29,7 @@ Use English for all project content, including code comments, Javadoc, documenta
 
 - Read the current specification, acceptance criteria, and open review notes before changing behavior. Treat reports about an earlier commit as evidence and verify the current implementation.
 - Keep each planned task in its own buildable commit. Put the task ID first when one exists. Put each independent review fix in a separate commit prefixed with `FIX:`. Keep documentation-only changes separate.
+- Keep commits local by default. Push commits, branches, or tags to a remote only when the user explicitly asks for a push.
 - Preserve existing callers and lifecycle behavior while adding new entry points. Confirm behavior at the entry point users actually invoke.
 - Keep public documentation self-contained. Describe available behavior, commands, and verified results. Keep references to private planning material out of public project files.
 
