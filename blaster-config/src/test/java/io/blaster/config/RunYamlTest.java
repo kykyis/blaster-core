@@ -404,6 +404,27 @@ class RunYamlTest {
         assertEquals("orders & *", RunYaml.read(write(yaml)).name());
     }
 
+    @Test
+    void reportsUnknownRootPropertyBeforeMissingRequiredProperty() throws Exception {
+        var withoutLimit = VALID.replace("maxActiveUsers: 4\n", "");
+        var file = write(withoutLimit + "'extra/~': 1\n");
+
+        var unknown = assertThrows(ConfigException.class, () -> RunYaml.read(file));
+        assertEquals(ConfigException.Kind.STRUCTURE, unknown.kind());
+        assertEquals(file, unknown.source());
+        assertEquals("/extra~1~0", unknown.pointer());
+        assertEquals(6, unknown.line());
+        assertEquals(12, unknown.column());
+
+        write(withoutLimit);
+        var missing = assertThrows(ConfigException.class, () -> RunYaml.read(file));
+        assertEquals(ConfigException.Kind.STRUCTURE, missing.kind());
+        assertEquals(file, missing.source());
+        assertEquals("/maxActiveUsers", missing.pointer());
+        assertEquals(1, missing.line());
+        assertEquals(1, missing.column());
+    }
+
     private void rejectYamlFeature(String yaml, String token, String feature) throws Exception {
         var file = write(yaml);
         var failure = assertThrows(ConfigException.class, () -> RunYaml.read(file));
