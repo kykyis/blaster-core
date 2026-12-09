@@ -1,6 +1,7 @@
 package io.blaster.data.local;
 
 import java.math.BigDecimal;
+import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -68,6 +69,18 @@ class GeneratorDataProviderTest {
         assertEquals(List.of(Long.MIN_VALUE + 1, Long.MIN_VALUE), read(down, SEED, 5));
         assertEquals(List.of(Long.MAX_VALUE), read(new GeneratorDataProvider.Sequence(Long.MAX_VALUE, 1), SEED, 5));
         assertThrows(IllegalArgumentException.class, () -> new GeneratorDataProvider.Sequence(0, 0));
+    }
+
+    @Test
+    void syntheticUuidsAreRepeatableAndSetVersionAndVariant() throws Exception {
+        var settings = new GeneratorDataProvider.Uuids(3L);
+        var rows = read(settings, SEED, 8);
+        assertEquals(rows, read(settings, SEED, 8));
+        for (var row : rows) {
+            var uuid = UUID.fromString(row.toString());
+            assertEquals(4, uuid.version());
+            assertEquals(2, uuid.variant());
+        }
     }
 
     private static List<Object> read(GeneratorDataProvider.Settings settings, DataSeed seed, int count) throws Exception {
