@@ -4,6 +4,13 @@ package io.blaster.api.state;
 public interface SharedState {
     <T> Variable<T> variable(String name, StateType<T> type);
 
+    Counter counter(String name);
+
+    interface Counter {
+        long get();
+        long increment(long delta);
+    }
+
     /** Version zero represents absence. A present value may be null if its type allows it. */
     record Versioned<T>(long version, T value) {
         public boolean present() {

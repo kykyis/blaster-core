@@ -79,6 +79,27 @@ public final class LocalSharedStorage implements SharedStorage {
             cell.value = value;
         }
 
+        @Override
+        public synchronized Counter counter(String name) {
+            bind(name, new Definition("counter", null, null, 0), java.util.concurrent.atomic.AtomicLong::new);
+            return new Counter() {
+                @Override
+                public long get() {
+                    synchronized (View.this) {
+                        return ((java.util.concurrent.atomic.AtomicLong) lookup(name)).get();
+                    }
+                }
+
+                @Override
+                public long increment(long delta) {
+                    synchronized (View.this) {
+                        var counter = (java.util.concurrent.atomic.AtomicLong) lookup(name);
+                        return counter.updateAndGet(current -> Math.addExact(current, delta));
+                    }
+                }
+            };
+        }
+
         private void bind(String name, Definition definition, java.util.function.Supplier<?> value) {
             ensureOpen();
             if (Objects.requireNonNull(name, "name").isBlank()) {

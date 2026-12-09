@@ -49,6 +49,18 @@ class LocalSharedStorageTest {
         }
     }
 
+    @Test
+    void counterIsExactAndOverflowPreservesItsValue() {
+        try (var state = namespace()) {
+            var count = state.counter("count");
+            java.util.stream.IntStream.range(0, 4_000).parallel().forEach(i -> count.increment(1));
+            assertEquals(4_000, state.counter("count").get());
+            count.increment(Long.MAX_VALUE - 4_000);
+            assertThrows(ArithmeticException.class, () -> count.increment(1));
+            assertEquals(Long.MAX_VALUE, count.get());
+        }
+    }
+
     private static SharedStorage.Namespace namespace() {
         return new LocalSharedStorage().open(new StateAddress(UUID.randomUUID(), StateScope.TEST, "test"));
     }
