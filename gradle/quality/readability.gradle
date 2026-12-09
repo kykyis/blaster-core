@@ -1,0 +1,59 @@
+def pmdTool = configurations.create('readabilityTool') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+def pmdVersion = '7.30.0'
+dependencies {
+    readabilityTool "net.sourceforge.pmd:pmd-cli:${pmdVersion}"
+    readabilityTool "net.sourceforge.pmd:pmd-java:${pmdVersion}"
+}
+
+def ruleSet = file('gradle/quality/pmd.xml')
+def reportLevel = providers.gradleProperty('pmdCalibrationLevel').orElse('20').map { level ->
+    if (!(level in ['15', '20', '25'])) {
+        throw new GradleException('pmdCalibrationLevel must be 15, 20, or 25')
+    }
+    level
+}
+def productionSources = files(provider {
+    subprojects.findAll { it.path != ':architecture-tests' }.collect { project ->
+        project.extensions.findByType(SourceSetContainer)?.findByName('main')?.allJava
+    }.findAll { it != null }
+})
+
+tasks.register('readabilityReport', JavaExec) {
+    group = 'verification'
+    description = 'Report cognitive complexity in production Java sources.'
+    classpath = pmdTool
+    mainClass = 'net.sourceforge.pmd.cli.PmdCli'
+    javaLauncher = project(':blaster-core').javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    inputs.files(productionSources).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(ruleSet).withPathSensitivity(PathSensitivity.NONE)
+    inputs.property('reportLevel', reportLevel)
+    def report = layout.buildDirectory.file(reportLevel.map { "reports/readability/cognitive-${it}.xml" })
+    outputs.file(report)
+    doFirst {
+        def threshold = reportLevel.get()
+        def sources = productionSources.files.collect { relativePath(it) }.sort()
+        if (sources.isEmpty()) {
+            throw new GradleException('No production Java sources for PMD')
+        }
+        def sourceList = new File(temporaryDir, 'sources.txt')
+        sourceList.setText(sources.join('\n') + '\n', 'UTF-8')
+        def rules = ruleSet
+        if (threshold != '20') {
+            rules = new File(temporaryDir, 'calibration.xml')
+            rules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
+                    "name=\"reportLevel\" value=\"${threshold}\""), 'UTF-8')
+        }
+        def output = report.get().asFile
+        output.parentFile.mkdirs()
+        logger.lifecycle("PMD ${pmdVersion} scanning ${sources.size()} production Java files at threshold ${threshold}")
+        // A single worker keeps parsing deterministic on the production baseline.
+        args 'check', '--file-list', sourceList, '--rulesets', rules, '--use-version', 'java-25',
+                '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
+                '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1'
+    }
+}
