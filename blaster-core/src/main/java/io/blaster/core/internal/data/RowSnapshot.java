@@ -1,10 +1,7 @@
 package io.blaster.core.internal.data;
 
-import java.math.BigDecimal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
@@ -31,7 +28,7 @@ final class RowSnapshot {
                     if (!schema.equals(row.schema())) {
                         throw new IllegalArgumentException("Snapshot row schema differs from its source");
                     }
-                    long bytes = bytes(row);
+                    long bytes = DataBatch.payloadBytes(row);
                     if (bytes > remaining) {
                         throw new IllegalStateException("Snapshot payload limit exceeded");
                     }
@@ -43,23 +40,5 @@ final class RowSnapshot {
                 }
             }
         }
-    }
-
-    /** Estimates cell payload in bytes, excluding Java object and collection overhead. */
-    static long bytes(DataRow row) {
-        long size = 0;
-        for (var value : row.values()) {
-            size += switch (value) {
-                case null -> 1;
-                case String text -> (long) text.length() * Character.BYTES;
-                case Long ignored -> Long.BYTES;
-                case BigDecimal decimal -> 4L + (decimal.unscaledValue().bitLength() / 8L + 1);
-                case Boolean ignored -> 1;
-                case UUID ignored -> 16;
-                case Instant ignored -> 12;
-                default -> throw new IllegalArgumentException("Unsupported snapshot cell type");
-            };
-        }
-        return size;
     }
 }

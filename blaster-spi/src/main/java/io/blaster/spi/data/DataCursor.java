@@ -24,6 +24,16 @@ public interface DataCursor extends AutoCloseable {
         return new DataBatch(rows, false);
     }
 
+    /**
+     * Opts into prefetch batching when every row built or retained in a batch can be bounded by
+     * the requested ceiling. Payload is measured by {@link DataBatch#payloadBytes(DataRow)}.
+     * Implementations must reject an over-limit record before accumulating more rows.
+     * Cursors without this guarantee are read one row at a time by prefetch.
+     */
+    default boolean guaranteesBatchPayload(long maxRowBytes) {
+        return false;
+    }
+
     /** Signals a pending read from another thread. This does not close the cursor. */
     default void requestCancel() throws Exception {}
 

@@ -1,6 +1,7 @@
 package io.blaster.core.internal.data;
 
 import java.util.ArrayDeque;
+import java.util.List;
 import java.util.Optional;
 
 import io.blaster.api.data.DataPool;
@@ -64,9 +65,11 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
 
     private void produce() {
         try {
+            boolean boundedBatch = cursor.guaranteesBatchPayload(limits.maxRowBytes());
             int request;
-            while ((request = reserveBatch()) > 0) {
-                if (!publish(DataBatch.read(cursor, request))) {
+            while ((request = reserveBatch(boundedBatch ? limits.batchSize() : 1)) > 0) {
+                var batch = boundedBatch ? DataBatch.read(cursor, request) : readOne();
+                if (!publish(batch)) {
                     return;
                 }
             }
@@ -83,12 +86,17 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
         }
     }
 
-    private synchronized int reserveBatch() throws InterruptedException {
+    private DataBatch readOne() throws Exception {
+        var row = cursor.read();
+        return row.isPresent() ? new DataBatch(List.of(row.orElseThrow()), false) : new DataBatch(List.of(), true);
+    }
+
+    private synchronized int reserveBatch(int maxRows) throws InterruptedException {
         while (!stopped) {
             // Only the producer adds to the buffer. Its reservation stays valid while consumers drain it.
             long rowBudget = limits.maxBufferedRows() - buffer.size();
             long byteBudget = (limits.maxBufferedBytes() - bufferedBytes) / limits.maxRowBytes();
-            int request = (int) Math.min(limits.batchSize(), Math.min(rowBudget, byteBudget));
+            int request = (int) Math.min(maxRows, Math.min(rowBudget, byteBudget));
             if (request > 0) {
                 return request;
             }
@@ -102,7 +110,7 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
             return false;
         }
         for (var row : batch.rows()) {
-            long bytes = RowSnapshot.bytes(row);
+            long bytes = DataBatch.payloadBytes(row);
             if (!schema().equals(row.schema()) || bytes > limits.maxRowBytes()) {
                 finish(new PoolResult.Unavailable(pool.name(), Reason.SOURCE_FAILURE));
                 return false;

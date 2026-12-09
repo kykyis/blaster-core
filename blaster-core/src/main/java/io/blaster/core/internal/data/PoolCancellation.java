@@ -97,6 +97,11 @@ public final class PoolCancellation {
             return batch;
         }
 
+        @Override
+        public boolean guaranteesBatchPayload(long maxRowBytes) {
+            return source.guaranteesBatchPayload(maxRowBytes);
+        }
+
         private synchronized void checkCancelled() throws InterruptedException {
             if (cancellation != null || Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("Pool reading cancelled");

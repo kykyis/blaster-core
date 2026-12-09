@@ -1,6 +1,9 @@
 package io.blaster.spi.data;
 
+import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 
 import io.blaster.api.data.DataRow;
 
@@ -29,5 +32,23 @@ public record DataBatch(List<DataRow> rows, boolean eof) {
             throw new IllegalStateException("Data provider exceeded the requested batch size");
         }
         return batch;
+    }
+
+    /** Estimates cell payload in bytes, excluding Java object and collection overhead. */
+    public static long payloadBytes(DataRow row) {
+        long size = 0;
+        for (var value : row.values()) {
+            size += switch (value) {
+                case null -> 1;
+                case String text -> (long) text.length() * Character.BYTES;
+                case Long ignored -> Long.BYTES;
+                case BigDecimal decimal -> 4L + (decimal.unscaledValue().bitLength() / 8L + 1);
+                case Boolean ignored -> 1;
+                case UUID ignored -> 16;
+                case Instant ignored -> 12;
+                default -> throw new IllegalArgumentException("Unsupported data cell type");
+            };
+        }
+        return size;
     }
 }

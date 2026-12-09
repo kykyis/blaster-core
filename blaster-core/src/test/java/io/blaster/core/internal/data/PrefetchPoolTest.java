@@ -31,6 +31,7 @@ class PrefetchPoolTest {
         var second = new CountDownLatch(1);
         var cursor = new DataCursor() {
             @Override public Optional<DataRow> read() { return fail("Expected batch read"); }
+            @Override public boolean guaranteesBatchPayload(long maxRowBytes) { return maxRowBytes == 8; }
             @Override public void close() { closes.incrementAndGet(); }
 
             @Override
@@ -61,5 +62,46 @@ class PrefetchPoolTest {
             assertEquals(new PoolResult.Unavailable("ids", PoolResult.Reason.SOURCE_FAILURE), pool.next());
         }
         assertEquals(1, closes.get());
+    }
+
+    @Test
+    void rejectsFirstOversizedRowBeforeReadingAnotherEvenWithBufferedRows() throws Exception {
+        var schema = new DataSchema(List.of(new DataSchema.Column("text", DataType.STRING)));
+        for (int validPrefix : List.of(0, 1)) {
+            var reads = new AtomicInteger();
+            var oversized = new CountDownLatch(1);
+            var options = new PoolOptions(Strategy.SEQUENTIAL, 10, 100, null, null, false, null, null,
+                    new PoolOptions.Prefetch(3, 3, 24, 8));
+            var cursor = new DataCursor() {
+                @Override
+                public Optional<DataRow> read() {
+                    int read = reads.getAndIncrement();
+                    if (read > validPrefix) {
+                        return fail("Read past the first oversized record");
+                    }
+                    if (read == validPrefix) {
+                        oversized.countDown();
+                    }
+                    return Optional.of(DataRow.of(schema, read < validPrefix ? "fits" : "0123456789"));
+                }
+
+                @Override
+                public DataBatch readBatch(int maxRows) {
+                    return fail("Unchecked batches must not run");
+                }
+
+                @Override public void close() {}
+            };
+            var binding = new TestPool("text", schema, () -> cursor, options, new DataSeed(0, "text", "TEST"));
+            try (var pool = new PrefetchPool(binding, cursor)) {
+                pool.start();
+                assertTrue(oversized.await(5, TimeUnit.SECONDS));
+                if (validPrefix == 1) {
+                    assertEquals("fits", pool.next().orThrow().get("text"));
+                }
+                assertEquals(new PoolResult.Unavailable("text", PoolResult.Reason.SOURCE_FAILURE), pool.next());
+                assertEquals(validPrefix + 1, reads.get());
+            }
+        }
     }
 }
