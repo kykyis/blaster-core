@@ -1,5 +1,6 @@
 package io.blaster.bootstrap;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -29,6 +30,7 @@ final class DataPreflight {
     private DataPreflight() {}
 
     static List<Selection> resolve(RunPlan plan, DataPlan data, DataProviderCatalog catalog) {
+        validateRequirementOwners(plan, data);
         var sources = new LinkedHashMap<String, Source<?>>();
         for (var spec : data.sources()) {
             var path = "/data/sources/" + escape(spec.name());
@@ -57,10 +59,27 @@ final class DataPreflight {
         var needed = new LinkedHashSet<String>();
         require(data.runRequirements(), "/run/pools", pools, needed);
         for (var scenario : plan.preparedScenarios()) {
-            var path = "/scenarios/" + escape(scenario.id()) + "/pools";
+            var path = scenarioPoolsPath(scenario.id());
             require(data.scenarioRequirements().getOrDefault(scenario.id(), List.of()), path, pools, needed);
         }
         return pools.values().stream().filter(entry -> needed.contains(entry.pool().name())).toList();
+    }
+
+    private static void validateRequirementOwners(RunPlan plan, DataPlan data) {
+        if (data.scenarioRequirements().isEmpty()) {
+            return;
+        }
+        var known = new HashSet<>(plan.excludedScenarios().keySet());
+        plan.scenarios().forEach(scenario -> known.add(scenario.id()));
+        for (var id : data.scenarioRequirements().keySet()) {
+            if (!known.contains(id)) {
+                throw new DataValidationException(scenarioPoolsPath(String.valueOf(id)), "Unknown scenario instance");
+            }
+        }
+    }
+
+    private static String scenarioPoolsPath(String id) {
+        return "/scenarios/" + escape(id) + "/pools";
     }
 
     private static <S> Source<S> resolveSource(DataProvider<S> provider, DataSourceSpec<?> spec, String path) {

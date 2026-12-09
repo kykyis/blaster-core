@@ -7,6 +7,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
+import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
@@ -21,6 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class DataPreflightTest {
     private final DataSchema schema = new DataSchema(List.of(new DataSchema.Column("id", DataType.LONG)));
+    private final AtomicInteger opens = new AtomicInteger();
+    private final AtomicInteger hooks = new AtomicInteger();
     private final AtomicInteger validates = new AtomicInteger();
     private final Bootstrap bootstrap = new Bootstrap(new Runner(), ProviderCatalog.of(), DataProviderCatalog.of(
             new DataProvider<String>() {
@@ -28,10 +31,14 @@ class DataPreflightTest {
                 public Class<String> settingsType() { return String.class; }
                 public Set<Capability> capabilities() { return Set.of(Capability.CURSOR); }
                 public void validate(String settings, DataSchema schema) { validates.incrementAndGet(); }
-                public DataCursor open(String settings, DataSchema schema) { return fail("Preflight must not open data"); }
+                public DataCursor open(String settings, DataSchema schema) {
+                    opens.incrementAndGet();
+                    return fail("Preflight must not open data");
+                }
             }));
     private final RunPlan plan = new RunPlan(List.of(new ScenarioPlan("work", user -> fail("Preflight must not run work"))),
-            new RunSettings("work", 1)).withExcludedScenarios(Map.of("disabled", "Disabled"));
+            new RunSettings("work", 1),
+            new Lifecycle<>(scope -> hooks.incrementAndGet(), (scope, result) -> hooks.incrementAndGet())).withExcludedScenarios(Map.of("disabled", "Disabled"));
     private final DataSourceSpec<String> source = new DataSourceSpec<>("rows", "fixture", schema, "settings");
     private final PoolSpec pool = PoolSpec.sequential("orders", "rows");
 
@@ -58,6 +65,18 @@ class DataPreflightTest {
         var incompatible = new DataSchema(List.of(new DataSchema.Column("id", DataType.STRING)));
         reject(new DataPlan(List.of(source), List.of(pool),
                 Map.of("work", List.of(new PoolRequirement("orders", incompatible)))), "/scenarios/work/pools/orders/columns/id");
+    }
+
+    @Test
+    void rejectsUnknownRequirementOwnersBeforeOpeningSourcesOrInvokingHooks() {
+        var data = new DataPlan(List.of(source), List.of(pool),
+                Map.of("wrok", List.of(new PoolRequirement("orders", schema))));
+        reject(data, "/scenarios/wrok/pools");
+        var launch = assertThrows(DataValidationException.class, () -> bootstrap.start(plan, List.of(), data));
+        assertEquals("/scenarios/wrok/pools", launch.pointer());
+        assertEquals(0, validates.get());
+        assertEquals(0, opens.get());
+        assertEquals(0, hooks.get());
     }
 
     private void reject(DataPlan data, String path) {
