@@ -153,6 +153,35 @@ class DataConfigurationTest {
         reject(YAML.replace("uniqueKey: id", "uniqueKey: id, maxRows: 2147483648"), "/data/pools/first/maxRows");
     }
 
+    @Test
+    void reportsMissingEnvironmentBeforeDuplicateSourceColumn() throws Exception {
+        var setup = new AtomicInteger();
+        var registry = registry(setup);
+        var bootstrap = new Bootstrap();
+        var yaml = YAML.replace("orders.csv", "'${ORDERS_PATH}'")
+                .replace("        - {name: id, type: long}",
+                        "        - {name: id, type: long}\n        - {name: id, type: long}");
+        var file = write(yaml);
+
+        var missingEnvironment = assertThrows(ConfigException.class,
+                () -> RunConfiguration.prepare(file, registry, bootstrap, name -> null));
+        assertEquals(ConfigException.Kind.SEMANTIC, missingEnvironment.kind());
+        assertEquals(file, missingEnvironment.source());
+        assertEquals("/data/sources/rows/settings/path", missingEnvironment.pointer());
+        assertEquals(11, missingEnvironment.line());
+        assertEquals(24, missingEnvironment.column());
+
+        var duplicateColumn = assertThrows(ConfigException.class,
+                () -> RunConfiguration.prepare(file, registry, bootstrap,
+                        name -> name.equals("ORDERS_PATH") ? "orders.csv" : null));
+        assertEquals(ConfigException.Kind.SEMANTIC, duplicateColumn.kind());
+        assertEquals(file, duplicateColumn.source());
+        assertEquals("/data/sources/rows/columns/1/name", duplicateColumn.pointer());
+        assertEquals(14, duplicateColumn.line());
+        assertEquals(18, duplicateColumn.column());
+        assertEquals(0, setup.get());
+    }
+
     private void reject(String yaml, String pointer) throws Exception {
         var setup = new AtomicInteger();
         var invalid = assertThrows(ConfigException.class,
