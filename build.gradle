@@ -5,9 +5,15 @@ plugins {
     id 'com.diffplug.spotless' version '8.11.0'
 }
 
-repositories {
-    mavenCentral()
+def useRepo1 = providers.environmentVariable('BLASTER_USE_REPO1').orNull == 'true'
+def configureCentral = {
+    mavenCentral {
+        if (useRepo1) {
+            url = uri('https://repo1.maven.org/maven2')
+        }
+    }
 }
+repositories(configureCentral)
 
 def javaSourceSets = provider {
     subprojects.collectMany { project ->
@@ -103,9 +109,7 @@ subprojects {
             }
         }
 
-        repositories {
-            mavenCentral()
-        }
+        repositories(configureCentral)
 
         dependencies {
             testImplementation 'org.junit.jupiter:junit-jupiter:5.10.0'

@@ -12,6 +12,8 @@ jobs:
     name: Verify (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    env:
+      BLASTER_USE_REPO1: ${{ matrix.platform == 'linux-x64' && 'true' || 'false' }}
     strategy:
       fail-fast: false
       matrix:

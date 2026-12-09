@@ -11,7 +11,7 @@ for attempt in 1 2 3; do
     if (( status == 0 )); then
         exit 0
     fi
-    if (( attempt == 3 )) || ! grep -Eq "Could not (GET|HEAD).*repo\.maven\.apache\.org.*status code 429" "$log"; then
+    if (( attempt == 3 )) || ! grep -Eq "Could not (GET|HEAD).*(repo\.maven\.apache\.org|repo1\.maven\.org).*status code 429" "$log"; then
         exit "$status"
     fi
     delay=$((attempt * 20))

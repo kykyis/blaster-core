@@ -1,3 +1,12 @@
+pluginManagement {
+    repositories {
+        if (providers.environmentVariable('BLASTER_USE_REPO1').orNull == 'true') {
+            maven { url = uri('https://repo1.maven.org/maven2') }
+        }
+        gradlePluginPortal()
+    }
+}
+
 rootProject.name = 'blaster'
 include 'blaster-api'
 include 'blaster-core'
