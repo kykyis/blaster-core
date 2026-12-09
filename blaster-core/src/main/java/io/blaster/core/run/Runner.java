@@ -12,8 +12,10 @@ import java.util.function.Consumer;
 
 import io.blaster.api.data.DataPool;
 import io.blaster.api.data.NamedDataPools;
+import io.blaster.core.internal.data.ExclusivePool;
 import io.blaster.core.internal.data.IndexedPool;
 import io.blaster.core.internal.data.SequentialPool;
+import io.blaster.core.run.plan.PoolOptions.Strategy;
 import io.blaster.core.run.plan.TestPool;
 import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
@@ -256,7 +258,9 @@ public final class Runner {
                 throw new IllegalArgumentException("Duplicate resolved pool: " + pool.name());
             }
             var cursor = pool.cursor().open();
-            if (pool.options().snapshot()) {
+            if (pool.options().strategy() == Strategy.EXCLUSIVE) {
+                bindings.put(pool.name(), resources.register(ExclusivePool.load(pool, cursor)));
+            } else if (pool.options().snapshot()) {
                 bindings.put(pool.name(), resources.register(IndexedPool.load(pool, cursor)));
             } else {
                 bindings.put(pool.name(), resources.register(new SequentialPool(pool.name(), pool.schema(), cursor)));

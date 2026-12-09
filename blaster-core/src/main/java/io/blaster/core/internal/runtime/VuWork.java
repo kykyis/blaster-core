@@ -6,6 +6,7 @@ import java.util.List;
 import io.blaster.api.failure.Failure;
 import io.blaster.api.Scenario;
 import io.blaster.api.context.UserContext;
+import io.blaster.core.internal.data.ExclusivePool;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
@@ -68,7 +69,7 @@ public final class VuWork {
         this.scenario = scenario;
         var resources = new ResourceScope();
         this.user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
-                control::remainingBudget, run.clients(), run.pools());
+                control::remainingBudget, run.clients(), run.pools(), resources.register(new ExclusivePool.Owner())::acquire);
         this.scope = new LifecycleScope<>(user, hooks, resources);
     }
 

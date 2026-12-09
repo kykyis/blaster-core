@@ -8,10 +8,17 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import io.blaster.api.data.AcquireResult;
 import io.blaster.api.data.DataPool;
 import io.blaster.api.data.NamedDataPools;
 
 public final class UserContext {
+    @FunctionalInterface
+    public interface PoolAcquirer {
+        AcquireResult acquire(DataPool pool, Supplier<Optional<Duration>> remainingBudget) throws InterruptedException;
+    }
+
+    private final PoolAcquirer poolAcquirer;
     private final UUID runId;
     private final String scenarioId;
     private final long vuId;
@@ -48,6 +55,15 @@ public final class UserContext {
 
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
                        Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools) {
+        this(runId, scenarioId, vuId, resources, remainingBudget, clients, pools, (pool, budget) -> {
+            throw new IllegalStateException("User context has no exclusive pool access");
+        });
+    }
+
+    public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
+                       Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools,
+                       PoolAcquirer poolAcquirer) {
+        this.poolAcquirer = Objects.requireNonNull(poolAcquirer, "poolAcquirer");
         this.pools = Objects.requireNonNull(pools, "pools");
         this.clients = Objects.requireNonNull(clients, "clients");
         this.remainingBudget = Objects.requireNonNull(remainingBudget, "remainingBudget");
@@ -83,6 +99,11 @@ public final class UserContext {
 
     public DataPool pool(String name) {
         return pools.require(name);
+    }
+
+    /** Acquires a row and keeps it owned by this user until release or user cleanup. */
+    public AcquireResult acquire(String name) throws InterruptedException {
+        return poolAcquirer.acquire(pool(name), remainingBudget);
     }
 
     public <T extends AutoCloseable> T registerResource(T resource) {

@@ -4,7 +4,7 @@ import java.util.Objects;
 
 /** Delivery policy and per-instance snapshot budgets for a resolved pool. */
 public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey, boolean reuse) {
-    public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE }
+    public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE, EXCLUSIVE }
 
     public static final int DEFAULT_MAX_ROWS = 100_000;
     public static final long DEFAULT_MAX_BYTES = 16L * 1024 * 1024;
