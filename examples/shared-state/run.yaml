@@ -1,0 +1,24 @@
+schemaVersion: 1
+maxActiveUsers: 2
+scenarios:
+  - name: producer
+    scenario: produce
+    model: {type: closed, vus: 1, duration: 1s}
+  - name: consumer
+    scenario: consume
+    model: {type: closed, vus: 1, duration: 2s}
+data:
+  sources:
+    ordersCsv:
+      provider: csv
+      settings: {path: orders.csv}
+      columns:
+        - {name: id, type: long}
+        - {name: sku, type: string}
+  pools:
+    orders:
+      source: ordersCsv
+      scope: test
+      strategy: unique
+      onExhaustion: fail
+      uniqueKey: id
