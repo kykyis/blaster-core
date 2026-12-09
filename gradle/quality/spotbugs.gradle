@@ -1,0 +1,50 @@
+def spotBugsTool = configurations.create('spotBugsTool') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies.add(spotBugsTool.name, 'com.github.spotbugs:spotbugs:4.10.3')
+
+def candidateRules = file('gradle/quality/spotbugs-include.xml')
+def reports = [':blaster-core', ':blaster-http-netty', ':blaster-data-jdbc'].collect { path ->
+    def producer = evaluationDependsOn(path)
+    def production = producer.sourceSets.main
+    def report = layout.buildDirectory.file("reports/spotbugs/${producer.name}.xml")
+    tasks.register("spotBugs${producer.name.split('-').collect { it.capitalize() }.join()}", JavaExec) {
+        description = "Analyze ${producer.name} production classes with SpotBugs."
+        classpath = spotBugsTool
+        mainClass = 'edu.umd.cs.findbugs.LaunchAppropriateUI'
+        javaLauncher = producer.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+        inputs.files(production.output.classesDirs).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.files(production.compileClasspath).withNormalizer(ClasspathNormalizer)
+        inputs.file(candidateRules).withPathSensitivity(PathSensitivity.NONE)
+        outputs.file(report)
+        ignoreExitValue = true
+        doFirst {
+            def roots = production.output.classesDirs.files
+            if (roots.isEmpty() || roots.any { fileTree(it).matching { include '**/*.class' }.empty }) {
+                throw new GradleException("No production classes for SpotBugs in ${producer.path}")
+            }
+            def output = report.get().asFile
+            output.parentFile.mkdirs()
+            delete(output)
+            def auxClasspath = new File(temporaryDir, 'aux-classpath.txt')
+            auxClasspath.setText(production.compileClasspath.files.collect { it.absolutePath }.join('\n') + '\n', 'UTF-8')
+            args '-textui', '-exitcode', '-low', '-effort:default', '-include', candidateRules,
+                    '-auxclasspathFromFile', auxClasspath, "-xml:withMessages=${output}"
+            args roots
+        }
+        doLast {
+            // Only the findings flag is informational. Missing classes and analysis errors fail the task.
+            int status = executionResult.get().exitValue
+            if (!(status in [0, 1]) || !report.get().asFile.isFile()) {
+                throw new GradleException("SpotBugs failed for ${producer.path} (exit ${status}). See ${report.get().asFile}")
+            }
+        }
+    }
+}
+
+tasks.register('spotBugsReport') {
+    group = 'verification'
+    description = 'Report selected SpotBugs findings for Core, HTTP Netty and JDBC.'
+    dependsOn reports
+}
