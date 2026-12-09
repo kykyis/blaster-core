@@ -1,17 +1,18 @@
 package io.blaster.architecture;
 
-import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import io.blaster.architecture.fixtures.ForeignReference;
-import io.blaster.architecture.fixtures.internal.InternalType;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+
+import io.blaster.architecture.fixtures.ForeignReference;
+import io.blaster.architecture.fixtures.internal.InternalType;
+
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -70,6 +71,7 @@ class InternalBoundariesTest {
             }
         }
         violations.sort(String::compareTo);
-        assertTrue(violations.isEmpty(), () -> "A1 cross-project internal dependencies:\n" + String.join("\n", violations));
+        assertTrue(violations.isEmpty(),
+                () -> "A1 cross-project internal dependencies:\n" + String.join("\n", violations));
     }
 }

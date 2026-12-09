@@ -40,7 +40,7 @@ jobs:
         run: |
           java -version
           ./gradlew --version
-          bash .github/scripts/gradle-with-central-retry.sh --no-daemon --no-build-cache check assemble :blaster-cli:installDist
+          bash .github/scripts/gradle-with-central-retry.sh --no-daemon --no-build-cache check :spotlessCheck assemble :blaster-cli:installDist
 
       - name: Verify JDK and Gradle on Windows
         if: runner.os == 'Windows'
@@ -48,35 +48,8 @@ jobs:
         run: |
           java -version
           .\gradlew.bat --version
-          .\gradlew.bat --no-daemon --no-build-cache check assemble :blaster-cli:installDist
+          .\gradlew.bat --no-daemon --no-build-cache check :spotlessCheck assemble :blaster-cli:installDist
 
-      - name: Verify early formatting and architecture
-        if: runner.os == 'Linux'
-        run: |
-          bash .github/scripts/gradle-with-central-retry.sh --no-daemon --no-build-cache -PearlyFormatCheck :spotlessJavaCheck :architecture-tests:test :architecture-tests:verifyUnitTests
-          printf 'Early formatter and architecture tests passed on `%s`.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Probe early guardrail failures
+      - name: Probe mandatory guardrail failures
         if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'
-        run: bash .github/scripts/probe-early-guardrails.sh
-
-      - name: Verify the full formatter on Windows
-        if: runner.os == 'Windows' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'
-        shell: pwsh
-        run: |
-          function Get-JavaHash {
-            git ls-files '*.java' | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
-          .\gradlew.bat --no-daemon --no-build-cache spotlessApply
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git diff --shortstat -- '*.java'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $first = @(Get-JavaHash)
-          .\gradlew.bat --no-daemon --no-build-cache --rerun-tasks spotlessApply spotlessCheck
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $second = @(Get-JavaHash)
-          if ($first.Count -eq 0 -or ($first -join ',') -cne ($second -join ',')) {
-            throw 'The second Spotless apply changed tracked Java files.'
-          }
-          "Full Spotless run and idempotence verified for $($first.Count) Java files on $env:GITHUB_SHA." >> $env:GITHUB_STEP_SUMMARY
+        run: bash .github/scripts/probe-guardrails.sh

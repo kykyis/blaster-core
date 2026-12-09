@@ -60,14 +60,14 @@ class RuntimeApiProbe {
         var owner = call.getOriginOwner();
         var packageName = owner.getPackageName();
         var base = "io.blaster.core.internal.";
-        if (Set.of("runtime", "scheduling", "time").stream().anyMatch(segment ->
-                packageName.equals(base + segment) || packageName.startsWith(base + segment + "."))) {
+        if (Set.of("runtime", "scheduling", "time").stream().anyMatch(
+                segment -> packageName.equals(base + segment) || packageName.startsWith(base + segment + "."))) {
             return true;
         }
         return call.getTargetOwner().getName().equals("java.util.concurrent.CompletableFuture")
                 && (packageName.equals(base + "data") || packageName.startsWith(base + "data.")
-                || owner.getName().equals("io.blaster.core.run.Runner")
-                || owner.getName().startsWith("io.blaster.core.run.Runner$"));
+                        || owner.getName().equals("io.blaster.core.run.Runner")
+                        || owner.getName().startsWith("io.blaster.core.run.Runner$"));
     }
 
     private static Stream<JavaMethodCall> calls(JavaClasses classes) {

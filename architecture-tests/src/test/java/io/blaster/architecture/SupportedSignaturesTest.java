@@ -1,13 +1,5 @@
 package io.blaster.architecture;
 
-import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaModifier;
-import com.tngtech.archunit.core.domain.JavaType;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import io.blaster.architecture.fixtures.SignatureFixtures;
-import io.blaster.architecture.fixtures.internal.InternalType;
-import org.junit.jupiter.api.Test;
-
 import java.io.IOException;
 import java.util.Collection;
 import java.util.List;
@@ -15,6 +7,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+
+import io.blaster.architecture.fixtures.SignatureFixtures;
+import io.blaster.architecture.fixtures.internal.InternalType;
+
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.domain.JavaType;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -37,15 +38,21 @@ class SupportedSignaturesTest {
     @Test
     void productionSignaturesExposeOnlyExternalTypes() throws IOException {
         var production = ProductionBytecode.load();
-        SUPPORTED_PACKAGES.forEach((project, packages) -> packages.forEach(packageName ->
-                assertTrue(production.classes().stream().anyMatch(type ->
-                                packageName.equals(type.getPackageName())
-                                        && project.equals(production.owners().get(type.getName()))
-                                        && accessible(type)),
-                        () -> "A3 has no accessible types for " + project + " package " + packageName)));
+        SUPPORTED_PACKAGES
+                .forEach(
+                        (project,
+                                packages) -> packages
+                                        .forEach(packageName -> assertTrue(
+                                                production.classes().stream()
+                                                        .anyMatch(type -> packageName.equals(type.getPackageName())
+                                                                && project
+                                                                        .equals(production.owners().get(type.getName()))
+                                                                && accessible(type)),
+                                                () -> "A3 has no accessible types for " + project + " package "
+                                                        + packageName)));
         for (String name : CLI_ENTRY_POINTS) {
             assertTrue(production.classes().stream().anyMatch(type -> name.equals(type.getName()) && accessible(type)
-                            && ":blaster-cli".equals(production.owners().get(name))),
+                    && ":blaster-cli".equals(production.owners().get(name))),
                     () -> "A3 is missing CLI entry point " + name);
         }
         assertSignatures(production.classes().stream()
@@ -58,7 +65,8 @@ class SupportedSignaturesTest {
         var fixtures = new ClassFileImporter().importClasses(
                 SignatureFixtures.GenericLeak.class, SignatureFixtures.ComponentLeak.class, InternalType.class);
         var failure = assertThrows(AssertionError.class, () -> assertSignatures(List.of(
-                fixtures.get(SignatureFixtures.GenericLeak.class), fixtures.get(SignatureFixtures.ComponentLeak.class))));
+                fixtures.get(SignatureFixtures.GenericLeak.class),
+                fixtures.get(SignatureFixtures.ComponentLeak.class))));
         assertTrue(failure.getMessage().contains("GenericLeak.leak()"));
         assertTrue(failure.getMessage().contains("ComponentLeak.value()"));
         assertTrue(failure.getMessage().contains(InternalType.class.getName()));
@@ -66,7 +74,8 @@ class SupportedSignaturesTest {
 
     @Test
     void allowsInternalUseInBodiesAndPackagePrivateConstructors() {
-        var fixtures = new ClassFileImporter().importClasses(SignatureFixtures.BodyAndConstructor.class, InternalType.class);
+        var fixtures = new ClassFileImporter().importClasses(SignatureFixtures.BodyAndConstructor.class,
+                InternalType.class);
         assertSignatures(List.of(fixtures.get(SignatureFixtures.BodyAndConstructor.class)));
     }
 
@@ -109,8 +118,8 @@ class SupportedSignaturesTest {
             for (var field : type.getAllFields()) {
                 if (visible(field.getModifiers())) {
                     inspect(violations, field.getFullName(), field.getType());
-                    field.getAnnotations().forEach(annotation ->
-                            inspect(violations, field.getFullName(), annotation.getRawType()));
+                    field.getAnnotations()
+                            .forEach(annotation -> inspect(violations, field.getFullName(), annotation.getRawType()));
                 }
             }
             // Public record accessors and canonical constructors expose the component types.
@@ -119,7 +128,8 @@ class SupportedSignaturesTest {
                     var declaration = member.getFullName();
                     member.getAllInvolvedRawTypes().forEach(raw -> inspect(violations, declaration, raw));
                     member.getExceptionTypes().forEach(thrown -> inspect(violations, declaration, thrown));
-                    member.getAnnotations().forEach(annotation -> inspect(violations, declaration, annotation.getRawType()));
+                    member.getAnnotations()
+                            .forEach(annotation -> inspect(violations, declaration, annotation.getRawType()));
                     member.getParameterAnnotations().forEach(annotations -> annotations.forEach(
                             annotation -> inspect(violations, declaration, annotation.getRawType())));
                 }

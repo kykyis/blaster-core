@@ -18,60 +18,77 @@ repositories(configureCentral)
 def javaSourceSets = provider {
     subprojects.collectMany { project ->
         def sets = project.extensions.findByType(SourceSetContainer)
-        sets == null ? [] : sets.collect { it.allJava }
+        sets == null ? [] : [sets.main, sets.test]
     }
 }
-def javaFormatSources = files(javaSourceSets, fileTree('examples/java') { include '**/*.java' },
-        'examples/shared-state/SharedStateApplication.java',
+def starterSources = files(
         'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterApplication.java',
         'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterScenario.java')
-def earlyFormat = providers.gradleProperty('earlyFormatCheck').isPresent()
-if (earlyFormat && providers.gradleProperty('spotlessIdeHook').isPresent()) {
-    throw new GradleException('spotlessIdeHook cannot narrow the early formatting check')
-}
-def earlyFormatSources = provider {
-    def baseline = 'e366dc5d3212c8556b987ab50886034ef3b8a6a1'
-    def changed = providers.exec {
-        workingDir rootDir
-        commandLine 'git', 'diff', '--name-only', '-z', '--diff-filter=ACMRT', baseline, '--', '*.java'
-    }.standardOutput.asText.get().tokenize('\u0000').toSet()
-    def added = providers.exec {
-        workingDir rootDir
-        commandLine 'git', 'ls-files', '--others', '--exclude-standard', '-z', '--', '*.java'
-    }.standardOutput.asText.get().tokenize('\u0000')
-    changed.addAll(added)
-
-    def adopted = file('gradle/quality/early-format-scope.txt').readLines('UTF-8')
-            .collect { it.strip() }.findAll { !it.isEmpty() }
-    def sourcesByPath = javaFormatSources.files.collectEntries { source ->
-        [(rootDir.toPath().relativize(source.toPath()).toString().replace('\\', '/')): source]
-    }
-    def selected = changed.intersect(sourcesByPath.keySet()).toSet()
-    adopted.each { entry ->
-        def matches = sourcesByPath.keySet().findAll { it == entry || it.startsWith(entry + '/') }
-        if (matches.isEmpty()) {
-            throw new GradleException("The early formatting scope has no Java sources at ${entry}")
-        }
-        selected.addAll(matches)
-    }
-    if (selected.isEmpty()) {
-        throw new GradleException('The early formatting scope is empty')
-    }
-    selected.collect { sourcesByPath[it] }
-}
 
 spotless {
-    // Pilot mode. The full formatting scope becomes mandatory after the migration.
-    enforceCheck = false
     encoding 'UTF-8'
     lineEndings = com.diffplug.spotless.LineEnding.UNIX
     java {
-        target earlyFormat ? files(earlyFormatSources) : javaFormatSources
+        target javaSourceSets.map { sets -> sets.collect { it.allJava } },
+                fileTree('examples/java') { include '**/*.java' },
+                fileTree('examples/shared-state') { include '**/*.java' }, starterSources
         removeUnusedImports()
         eclipse('4.38').configFile('gradle/quality/eclipse-jdt.properties')
         importOrder('java|javax', 'io.blaster', '', '\\#')
         trimTrailingWhitespace()
         endWithNewline()
+    }
+}
+
+def verificationTasks = ['check', 'spotlessCheck', 'spotlessJavaCheck', 'verifyJavaFormatCoverage']
+if (providers.gradleProperty('spotlessIdeHook').isPresent()) {
+    gradle.taskGraph.whenReady { graph ->
+        if (graph.allTasks.any { it.name in verificationTasks }) {
+            throw new GradleException('spotlessIdeHook is only for spotlessApply. Rerun verification without it.')
+        }
+    }
+}
+
+def javaFormatCoverage = tasks.register('verifyJavaFormatCoverage') {
+    group = 'verification'
+    description = 'Verify that Spotless covers the Java sources in the checkout.'
+    doLast {
+        // Walk source directories without using the formatter target or source-set filters.
+        def requiredDirectories = subprojects.findAll { it.plugins.hasPlugin('java') }.collectMany { project ->
+            def sourceSets = project.path == ':architecture-tests' ? ['test'] : ['main', 'test']
+            sourceSets.collect { project.file("src/${it}/java") }
+        } + [file('examples/java'), file('examples/shared-state')]
+        def directorySources = requiredDirectories.collectEntries { directory ->
+            [(directory): fileTree(directory) { include '**/*.java' }.files]
+        }
+        def emptyTargets = directorySources.findAll { directory, sources -> sources.empty }.keySet() +
+                starterSources.files.findAll { !it.isFile() }
+        def checkoutSources = (directorySources.values().flatten() + starterSources.files) as Set
+        def sourceDirectories = javaSourceSets.get().collectMany { it.java.srcDirs }.toSet()
+        (sourceDirectories - directorySources.keySet()).each { directory ->
+            checkoutSources.addAll(fileTree(directory) { include '**/*.java' }.files)
+        }
+        checkoutSources.addAll(fileTree('examples') {
+            include '**/*.java'
+            exclude '**/build/**', '**/.gradle/**'
+        }.files)
+
+        def spotlessInputs = tasks.named('spotlessJava').get().inputs.files.files
+        def uncovered = checkoutSources - spotlessInputs
+        if (!emptyTargets.empty || !uncovered.empty) {
+            def problems = emptyTargets.collect { "Empty required Java target: ${relativePath(it)}" }
+            problems.addAll(uncovered.collect { "Java file missing from Spotless inputs: ${relativePath(it)}" })
+            throw new GradleException(problems.sort().join('\n') +
+                    '\nRestore the required sources or correct the Spotless target, then rerun ./gradlew spotlessCheck.')
+        }
+    }
+}
+tasks.configureEach {
+    if (name in ['spotlessCheck', 'spotlessJavaCheck']) {
+        dependsOn javaFormatCoverage
+    }
+    if (name == 'spotlessJava') {
+        mustRunAfter javaFormatCoverage
     }
 }
 
@@ -99,6 +116,20 @@ def coreAcceptanceSuites = [
         'io.blaster.example.http.OrderProfileTest',
         'io.blaster.example.http.PackagedProviderTest',
     ],
+    ':architecture-tests': [
+        'io.blaster.architecture.DependencyBoundariesTest',
+        'io.blaster.architecture.InternalBoundariesTest',
+        'io.blaster.architecture.SupportedSignaturesTest',
+    ],
+]
+def contractAcceptanceCases = [
+    ':blaster-bootstrap': [
+        'io.blaster.bootstrap.BootstrapTest.isolatesTransportOwnershipBetweenOverlappingRuns()': 'GRC-01',
+    ],
+    ':blaster-config': [
+        'io.blaster.config.DataConfigurationTest.reportsMissingEnvironmentBeforeDuplicateSourceColumn()': 'GRC-03',
+        'io.blaster.config.RunYamlTest.reportsUnknownRootPropertyBeforeMissingRequiredProperty()': 'GRC-04',
+    ],
 ]
 
 subprojects {
@@ -125,10 +156,12 @@ subprojects {
         def results = unitTest.map { it.reports.junitXml.outputLocation.get() }
         def testReports = files(results).asFileTree.matching { include 'TEST-*.xml' }
         def requiredSuites = coreAcceptanceSuites.getOrDefault(project.path, [])
+        def requiredCases = contractAcceptanceCases.getOrDefault(project.path, [:])
         tasks.register('verifyUnitTests') {
             dependsOn unitTest
             inputs.files(testReports)
             inputs.property('requiredSuites', requiredSuites)
+            inputs.property('requiredCases', requiredCases)
             doLast {
                 if (testReports.empty) {
                     throw new GradleException("No unit test reports generated for ${path}")
@@ -139,9 +172,22 @@ subprojects {
                 if (executed.empty) {
                     throw new GradleException("No unit tests executed for ${path}")
                 }
-                def missing = requiredSuites - executed
-                if (!missing.empty) {
-                    throw new GradleException("Required acceptance suites did not execute for ${path}: ${missing.join(', ')}")
+                def missingSuites = requiredSuites - executed
+                if (!missingSuites.empty) {
+                    throw new GradleException("Required acceptance suites did not execute for ${path}: ${missingSuites.join(', ')}. " +
+                            "Restore and run them with ./gradlew ${project.path}:test.")
+                }
+                if (!requiredCases.isEmpty()) {
+                    def executedCases = suites.collectMany { suite ->
+                        suite.testcase.findAll { it.skipped.isEmpty() }
+                                .collect { "${it.@classname.text()}.${it.@name.text()}".toString() }
+                    }.toSet()
+                    def missingCases = requiredCases.findAll { name, rule -> !(name in executedCases) }
+                    if (!missingCases.isEmpty()) {
+                        def cases = missingCases.collect { name, rule -> "${rule} ${name}" }.join(', ')
+                        throw new GradleException("Required test cases did not execute for ${path}: ${cases}. " +
+                                "Restore and run them with ./gradlew ${project.path}:test.")
+                    }
                 }
             }
         }
@@ -153,7 +199,7 @@ subprojects {
 }
 
 tasks.named('check') {
-    dependsOn subprojects.findAll { it.path != ':architecture-tests' }.collect { "${it.path}:check" }
+    dependsOn subprojects.collect { "${it.path}:check" }
 }
 
 apply from: 'gradle/quality/readability.gradle'

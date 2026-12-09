@@ -1,8 +1,8 @@
 package io.blaster.architecture.fixtures;
 
-import io.blaster.architecture.fixtures.internal.InternalType;
-
 import java.util.List;
+
+import io.blaster.architecture.fixtures.internal.InternalType;
 
 public final class SignatureFixtures {
     public static class GenericLeak {

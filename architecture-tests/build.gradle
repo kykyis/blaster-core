@@ -46,9 +46,3 @@ tasks.register('runtimeApiProbe', Test) {
 tasks.named('test', Test) {
     filter.excludeTestsMatching 'io.blaster.architecture.RuntimeApiProbe'
 }
-
-// An unqualified Gradle check selects subproject check tasks as well as the root
-// task. Keep this project's checks opt-in until architecture becomes mandatory.
-tasks.named('check') {
-    setDependsOn([])
-}

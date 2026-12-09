@@ -11,19 +11,21 @@ Use absolute paths and a comma-separated list when formatting selected files.
 
 ```sh
 ./gradlew spotlessApply "-PspotlessIdeHook=$PWD/blaster-api/src/main/java/io/blaster/api/Scenario.java"
-./gradlew -PearlyFormatCheck :spotlessJavaCheck :architecture-tests:test
+./gradlew spotlessCheck
 ./gradlew check
 ```
 
-Use `gradlew.bat` on Windows. The early formatter checks changed Java files and
-the adopted scope recorded in [the format scope](gradle/quality/early-format-scope.txt).
-Run the check without the IDE hook. Inspect changes to comments, text blocks,
-and imports alongside the formatter output.
+Use `gradlew.bat` on Windows. Spotless checks the full Java scope, including the
+standalone examples and CLI starter sources. Run checks without the IDE hook.
+Inspect changes to comments, text blocks, and imports alongside the formatter
+output.
 
-ArchUnit checks project dependencies, ownership of internal packages, and
-supported Java signatures. Gradle tests cover behavior at the entry points
-used by callers. Run the affected module checks before committing, including
-any tests needed for the contract you changed.
+The root `check` runs Spotless and ArchUnit, along with the product tests and
+verification of required test cases. ArchUnit checks project dependencies,
+ownership of internal packages, and supported Java signatures. Use
+`:architecture-tests:test` to run the architecture tests on their own. Run
+the affected module checks before committing, including any tests needed for
+the contract you changed.
 
 ## Review conventions
 

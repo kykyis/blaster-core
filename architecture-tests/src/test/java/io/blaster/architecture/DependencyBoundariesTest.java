@@ -1,13 +1,14 @@
 package io.blaster.architecture;
 
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import io.blaster.architecture.fixtures.DependencyFixtures;
-import org.junit.jupiter.api.Test;
-
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
+
+import io.blaster.architecture.fixtures.DependencyFixtures;
+
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;

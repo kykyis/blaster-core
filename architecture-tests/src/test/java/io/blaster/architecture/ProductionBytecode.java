@@ -1,8 +1,5 @@
 package io.blaster.architecture;
 
-import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,6 +13,9 @@ import java.util.Map;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+
 record ProductionBytecode(JavaClasses classes, Map<String, String> owners) {
     static ProductionBytecode load() throws IOException {
         var projects = System.getProperty("blaster.architecture.projects", "");
@@ -25,8 +25,11 @@ record ProductionBytecode(JavaClasses classes, Map<String, String> owners) {
         Map<String, List<Path>> roots = new LinkedHashMap<>();
         for (String project : projects.split(",")) {
             var value = System.getProperty("blaster.architecture.roots" + project, "");
-            roots.put(project, value.isBlank() ? List.of() : Arrays.stream(value.split(Pattern.quote(File.pathSeparator)))
-                    .map(Path::of).toList());
+            roots.put(project,
+                    value.isBlank()
+                            ? List.of()
+                            : Arrays.stream(value.split(Pattern.quote(File.pathSeparator)))
+                                    .map(Path::of).toList());
         }
         return importRoots(roots);
     }
@@ -58,7 +61,8 @@ record ProductionBytecode(JavaClasses classes, Map<String, String> owners) {
             throw new IllegalStateException(project + " is missing production class root " + root);
         }
         try (var files = Files.walk(root)) {
-            var entries = files.filter(Files::isRegularFile).filter(path -> path.toString().endsWith(".class")).toList();
+            var entries = files.filter(Files::isRegularFile).filter(path -> path.toString().endsWith(".class"))
+                    .toList();
             if (entries.isEmpty()) {
                 throw new IllegalStateException(project + " has no class files in production root " + root);
             }
