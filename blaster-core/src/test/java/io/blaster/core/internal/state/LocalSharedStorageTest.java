@@ -1,6 +1,9 @@
 package io.blaster.core.internal.state;
 
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.LongStream;
 
 import io.blaster.api.state.StateScope;
 import io.blaster.api.state.StateType;
@@ -114,6 +117,27 @@ class LocalSharedStorageTest {
             assertTrue(set.remove(3L));
             assertFalse(set.remove(3L));
             assertFalse(set.contains(3L));
+        }
+    }
+
+    @Test
+    void fifoPreservesBothProducersSubmissionOrder() throws Exception {
+        try (var state = namespace(); var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var queue = state.queue("work", LONG, 200);
+            var first = workers.submit(() -> offerRange(queue, 0, 100));
+            var second = workers.submit(() -> offerRange(queue, 100, 200));
+            first.get(5, TimeUnit.SECONDS);
+            second.get(5, TimeUnit.SECONDS);
+            var delivered = LongStream.range(0, 200).mapToObj(i -> queue.poll().value()).toList();
+            assertEquals(LongStream.range(0, 100).boxed().toList(), delivered.stream().filter(id -> id < 100).toList());
+            assertEquals(LongStream.range(100, 200).boxed().toList(), delivered.stream().filter(id -> id >= 100).toList());
+            assertFalse(queue.poll().present());
+        }
+    }
+
+    private static void offerRange(io.blaster.api.state.SharedState.Queue<Long> queue, int first, int end) {
+        for (long value = first; value < end; value++) {
+            assertEquals(io.blaster.api.state.SharedState.Offer.ACCEPTED, queue.offer(value));
         }
     }
 

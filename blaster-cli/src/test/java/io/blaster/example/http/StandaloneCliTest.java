@@ -144,16 +144,19 @@ class StandaloneCliTest {
                 state.toString()), outside, output), output)) {
             var id = child.awaitId();
             long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-            while (!child.output().contains("CONSUMED 104") && child.process().isAlive()
-                    && System.nanoTime() - until < 0) {
+            while (!sharedStateDrained(child.output()) && child.process().isAlive() && System.nanoTime() - until < 0) {
                 Thread.sleep(Duration.ofMillis(20));
             }
-            assertTrue(child.output().contains("CONSUMED 104"), child::output);
+            assertTrue(sharedStateDrained(child.output()), child::output);
             assertStop(installation, outside, state, id, 0, "shared-state-stop-command");
             assertStopped(child);
             assertSharedStateTransfer(child.output());
             assertFalse(Files.exists(state.resolve(id.toString())));
         }
+    }
+
+    private static boolean sharedStateDrained(String output) {
+        return output.contains("CONSUMED 104") && output.contains("SOURCE_EXHAUSTED");
     }
 
     private static ArrayList<String> sharedStateCommand(List<String> base, String... arguments) {

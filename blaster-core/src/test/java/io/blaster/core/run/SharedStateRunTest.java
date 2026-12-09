@@ -2,11 +2,13 @@ package io.blaster.core.run;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 
 import io.blaster.api.state.StateScope;
 import io.blaster.api.state.StateType;
+import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
@@ -24,7 +26,8 @@ class SharedStateRunTest {
     @Test
     void scopesShareOnlyWithinTheirOwnersAcrossConcurrentRuns() throws Exception {
         var longType = StateType.of(Long.class);
-        var seen = new AtomicInteger();
+        var entered = new CountDownLatch(6);
+        var release = new CountDownLatch(1);
         var scenarios = List.of("one", "two").stream().map(id -> new ScenarioPlan(id, context -> action("state", user -> {
             assertEquals(11L, user.vars().instance().variable("same", longType).get().value());
             assertEquals(21L, user.vars().global().variable("same", longType).get().value());
@@ -33,7 +36,8 @@ class SharedStateRunTest {
                     user.vars().scope(StateScope.SCENARIO).variable("owner", longType).get().value());
             user.vars().scope(StateScope.USER).counter("seen").increment(1);
             user.vars().local().put("mutable", StringBuilder.class, new StringBuilder("local"));
-            seen.incrementAndGet();
+            entered.countDown();
+            RunFixtures.await(release);
             return null;
         }), new Lifecycle<>(scope -> {
             assertThrows(IllegalArgumentException.class, () -> scope.vars().scope(StateScope.USER));
@@ -41,7 +45,7 @@ class SharedStateRunTest {
             assertFalse(cell.get().present());
             cell.put(id.equals("one") ? 1L : 2L);
         }, (scope, result) -> assertTrue(scope.vars().scope(StateScope.SCENARIO).variable("owner", longType).get().present())), Lifecycle.none())).toList();
-        var profile = new ClosedProfile(1, 1, Duration.ofMillis(200));
+        var profile = new ClosedProfile(1, 1, Duration.ofNanos(100));
         var schedule = RunPlan.scheduled(scenarios, List.of(ScenarioSchedule.closed("one", profile),
                 ScenarioSchedule.closed("two", profile)), 2);
         var lifecycle = new Lifecycle<ScopeContext, ScopeResult>(scope -> {
@@ -54,16 +58,26 @@ class SharedStateRunTest {
         }, (scope, result) -> {});
         var plan = new RunPlan(schedule.scenarios(), schedule.settings(), lifecycle, null, null, null, null,
                 schedule.schedules());
-        var runner = new Runner();
-        var first = runner.start(plan);
-        var second = runner.start(plan);
-        for (var run : List.of(first, second, runner.start(plan))) {
+        var clocks = IntStream.range(0, 3).mapToObj(index -> new ManualDeadlineTimer()).toList();
+        var runs = clocks.stream().map(clock -> new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock)
+                .start(plan)).toList();
+        try {
+            RunFixtures.await(entered);
+            for (var clock : clocks) {
+                clock.advance(100);
+                while (clock.runNextReady()) {
+                    // End admission after all scenarios have observed their own state.
+                }
+            }
+        } finally {
+            release.countDown();
+        }
+        for (var run : runs) {
             var outcome = run.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
             assertEquals(RunOutcome.Status.COMPLETED, outcome.status());
             assertNull(outcome.failure());
             assertEquals(0, outcome.actionCounts().failed());
             run.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         }
-        assertTrue(seen.get() >= 6);
     }
 }
