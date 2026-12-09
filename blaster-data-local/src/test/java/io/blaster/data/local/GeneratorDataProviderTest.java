@@ -62,6 +62,14 @@ class GeneratorDataProviderTest {
         }
     }
 
+    @Test
+    void sequenceEndsOnceAtEachOverflowBoundary() throws Exception {
+        var down = new GeneratorDataProvider.Sequence(Long.MIN_VALUE + 1, -1);
+        assertEquals(List.of(Long.MIN_VALUE + 1, Long.MIN_VALUE), read(down, SEED, 5));
+        assertEquals(List.of(Long.MAX_VALUE), read(new GeneratorDataProvider.Sequence(Long.MAX_VALUE, 1), SEED, 5));
+        assertThrows(IllegalArgumentException.class, () -> new GeneratorDataProvider.Sequence(0, 0));
+    }
+
     private static List<Object> read(GeneratorDataProvider.Settings settings, DataSeed seed, int count) throws Exception {
         var schema = new DataSchema(List.of(new DataSchema.Column("value", settings.type())));
         var result = new ArrayList<>();

@@ -18,7 +18,7 @@ import io.blaster.spi.data.DataSeed;
 
 /** Built-in synthetic single-column sources. Each cursor owns its generator state. */
 public final class GeneratorDataProvider implements DataProvider<GeneratorDataProvider.Settings> {
-    public sealed interface Settings permits Integers, Decimals, Text, Template {
+    public sealed interface Settings permits Integers, Decimals, Text, Template, Sequence {
         DataType type();
         Long seed();
         Supplier<?> values(RandomGenerator random);
@@ -175,9 +175,45 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
         }
     }
 
+    public record Sequence(long start, long step) implements Settings {
+        public Sequence {
+            if (step == 0) {
+                throw new IllegalArgumentException("Sequence step must be non-zero");
+            }
+        }
+
+        @Override public Long seed() { return null; }
+        @Override public DataType type() { return DataType.LONG; }
+        @Override public Supplier<Long> values(RandomGenerator random) {
+            return new Supplier<>() {
+                private long next = start;
+                private boolean ended;
+
+                @Override
+                public Long get() {
+                    if (ended) {
+                        return null;
+                    }
+                    long value = next;
+                    try {
+                        next = Math.addExact(next, step);
+                    } catch (ArithmeticException overflow) {
+                        ended = true;
+                    }
+                    return value;
+                }
+            };
+        }
+    }
+
     @Override public String id() { return "generator"; }
     @Override public Class<Settings> settingsType() { return Settings.class; }
     @Override public Set<Capability> capabilities() { return Set.of(Capability.CURSOR); }
+
+    @Override
+    public Set<Capability> capabilities(Settings settings) {
+        return settings instanceof Sequence ? Set.of(Capability.CURSOR, Capability.FINITE) : capabilities();
+    }
 
     @Override
     public void validate(Settings settings, DataSchema schema) {
