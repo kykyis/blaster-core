@@ -16,6 +16,7 @@ import java.util.function.UnaryOperator;
 import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
 import io.blaster.api.data.NamedDataPools;
+import io.blaster.core.internal.data.PoolCancellation;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
@@ -49,6 +50,7 @@ public final class RunControl {
     private final long interruptWaitNanos;
     private final HistorySettings history;
     private final NamedClients clients;
+    private final PoolCancellation poolCancellation = new PoolCancellation();
     private NamedDataPools pools = NamedDataPools.empty();
     private final HttpMeasurements httpMeasurements = new HttpMeasurements(this, this::acceptingHttpEvents);
     private final int vuSampleLimit;
@@ -297,6 +299,10 @@ public final class RunControl {
 
     public NamedClients clients() {
         return clients;
+    }
+
+    public PoolCancellation poolCancellation() {
+        return poolCancellation;
     }
 
     public synchronized void installPools(NamedDataPools pools) {
@@ -609,6 +615,7 @@ public final class RunControl {
             signals = reserveSignals(caller);
         }
         deliver(signals);
+        poolCancellation.stop();
     }
 
     public synchronized boolean admit(BooleanSupplier condition) {
@@ -715,6 +722,7 @@ public final class RunControl {
             signals = reserveSignals(null);
         }
         deliver(signals);
+        poolCancellation.stop();
     }
 
     private List<InterruptDelivery> reserveSignals(VuControl caller) {

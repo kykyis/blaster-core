@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.PriorityQueue;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import io.blaster.api.data.AcquireResult;
@@ -28,6 +29,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     private final ArrayDeque<Integer> free = new ArrayDeque<>();
     private final Handle[] active;
     private final long[] generations;
+    private final BooleanSupplier cancelling;
     private final NanoClock clock;
     private final DeadlineTimer timer;
     private final PriorityQueue<Handle> leases = new PriorityQueue<>(
@@ -44,14 +46,15 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         }
     }
 
-    public static ExclusivePool load(TestPool pool, DataCursor cursor, NanoClock clock, DeadlineTimer timer) throws Exception {
+    public static ExclusivePool load(TestPool pool, DataCursor cursor, NanoClock clock, DeadlineTimer timer, BooleanSupplier cancelling) throws Exception {
         var options = pool.options();
         return new ExclusivePool(pool, RowSnapshot.load(cursor, pool.schema(), options.maxRows(), options.maxBytes()),
-                clock, timer);
+                clock, timer, cancelling);
     }
 
-    ExclusivePool(TestPool pool, List<DataRow> rows, NanoClock clock, DeadlineTimer timer) {
+    ExclusivePool(TestPool pool, List<DataRow> rows, NanoClock clock, DeadlineTimer timer, BooleanSupplier cancelling) {
         this.pool = pool;
+        this.cancelling = cancelling;
         this.clock = clock;
         this.timer = timer;
         this.rows = rows;
@@ -168,7 +171,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         free.removeFirst();
         generations[position] = generation;
         active[position] = handle;
-        if (Thread.interrupted()) {
+        if (Thread.interrupted() || cancelling.getAsBoolean()) {
             release(handle);
             throw new InterruptedException();
         }
@@ -181,8 +184,8 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         return new AcquireResult.Acquired(handle);
     }
 
-    private static void checkInterrupted() throws InterruptedException {
-        if (Thread.interrupted()) {
+    private void checkInterrupted() throws InterruptedException {
+        if (Thread.interrupted() || cancelling.getAsBoolean()) {
             throw new InterruptedException();
         }
     }

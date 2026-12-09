@@ -141,6 +141,6 @@ class ExclusivePoolTest {
     private static ExclusivePool pool(int size, PoolOptions options, NanoClock clock, DeadlineTimer timer) {
         return new ExclusivePool(new TestPool("ids", SCHEMA, () -> fail("No cursor expected"),
                 options, new DataSeed(0, "ids", "TEST")),
-                size == 0 ? List.of() : List.of(DataRow.of(SCHEMA, 1L)), clock, timer);
+                size == 0 ? List.of() : List.of(DataRow.of(SCHEMA, 1L)), clock, timer, () -> false);
     }
 }

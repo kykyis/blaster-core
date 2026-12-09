@@ -47,6 +47,9 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
         while (!stopped && terminal == null && buffer.isEmpty()) {
             wait();
         }
+        if (Thread.interrupted()) {
+            throw new InterruptedException();
+        }
         if (stopped) {
             return new PoolResult.Unavailable(pool.name(), Reason.CLOSED);
         }
@@ -123,6 +126,11 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
         }
     }
 
+    public synchronized void stopDelivery() {
+        stopped = true;
+        notifyAll();
+    }
+
     @Override
     public void close() throws Exception {
         synchronized (this) {
@@ -130,10 +138,17 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
                 return;
             }
             closed = true;
-            stopped = true;
-            notifyAll();
+            stopDelivery();
         }
-        producer.interrupt();
+        Throwable signalFailure = null;
+        if (producer.isAlive()) {
+            producer.interrupt();
+            try {
+                cursor.requestCancel();
+            } catch (Exception | Error failure) {
+                signalFailure = failure;
+            }
+        }
         boolean interrupted = false;
         try {
             while (producer.isAlive()) {
@@ -147,7 +162,22 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
                 buffer.clear();
                 bufferedBytes = 0;
             }
-            cursor.close();
+            try {
+                cursor.close();
+            } catch (Exception | Error failure) {
+                if (signalFailure == null) {
+                    throw failure;
+                }
+                if (signalFailure != failure) {
+                    signalFailure.addSuppressed(failure);
+                }
+            }
+            if (signalFailure instanceof Error error) {
+                throw error;
+            }
+            if (signalFailure instanceof Exception failure) {
+                throw failure;
+            }
         } finally {
             if (interrupted) {
                 Thread.currentThread().interrupt();

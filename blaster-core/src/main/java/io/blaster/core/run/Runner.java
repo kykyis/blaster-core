@@ -258,13 +258,14 @@ public final class Runner {
             if (bindings.containsKey(pool.name())) {
                 throw new IllegalArgumentException("Duplicate resolved pool: " + pool.name());
             }
-            var cursor = pool.cursor().open();
+            var cursor = control.poolCancellation().track(pool.cursor().open());
             if (pool.options().strategy() == Strategy.EXCLUSIVE) {
-                bindings.put(pool.name(), resources.register(ExclusivePool.load(pool, cursor, clock, timer)));
+                bindings.put(pool.name(), resources.register(ExclusivePool.load(pool, cursor, clock, timer, control::forceDue)));
             } else if (pool.options().snapshot()) {
                 bindings.put(pool.name(), resources.register(IndexedPool.load(pool, cursor)));
             } else if (pool.options().prefetch() != null) {
                 var prefetch = resources.register(new PrefetchPool(pool, cursor));
+                cursor.onCancel(prefetch::stopDelivery);
                 prefetch.start();
                 bindings.put(pool.name(), prefetch);
             } else {

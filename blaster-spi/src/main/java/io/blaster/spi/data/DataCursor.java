@@ -24,6 +24,9 @@ public interface DataCursor extends AutoCloseable {
         return new DataBatch(rows, false);
     }
 
+    /** Signals a pending read from another thread. This does not close the cursor. */
+    default void requestCancel() throws Exception {}
+
     @Override
     void close() throws Exception;
 }
