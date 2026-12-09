@@ -14,6 +14,7 @@ import io.blaster.api.data.DataPool;
 import io.blaster.api.data.NamedDataPools;
 import io.blaster.core.internal.data.ExclusivePool;
 import io.blaster.core.internal.data.IndexedPool;
+import io.blaster.core.internal.data.PrefetchPool;
 import io.blaster.core.internal.data.SequentialPool;
 import io.blaster.core.run.plan.PoolOptions.Strategy;
 import io.blaster.core.run.plan.TestPool;
@@ -262,6 +263,10 @@ public final class Runner {
                 bindings.put(pool.name(), resources.register(ExclusivePool.load(pool, cursor, clock, timer)));
             } else if (pool.options().snapshot()) {
                 bindings.put(pool.name(), resources.register(IndexedPool.load(pool, cursor)));
+            } else if (pool.options().prefetch() != null) {
+                var prefetch = resources.register(new PrefetchPool(pool, cursor));
+                prefetch.start();
+                bindings.put(pool.name(), prefetch);
             } else {
                 bindings.put(pool.name(), resources.register(new SequentialPool(pool.name(), pool.schema(), cursor)));
             }
