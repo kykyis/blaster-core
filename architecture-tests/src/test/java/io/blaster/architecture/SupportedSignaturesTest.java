@@ -1,0 +1,140 @@
+package io.blaster.architecture;
+
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaModifier;
+import com.tngtech.archunit.core.domain.JavaType;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import io.blaster.architecture.fixtures.SignatureFixtures;
+import io.blaster.architecture.fixtures.internal.InternalType;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class SupportedSignaturesTest {
+    // Scenario, provider and HTTP contracts and the documented Java entry points.
+    private static final Map<String, Set<String>> SUPPORTED_PACKAGES = Map.of(
+            ":blaster-api", Set.of("io.blaster.api", "io.blaster.api.action", "io.blaster.api.check",
+                    "io.blaster.api.context", "io.blaster.api.data", "io.blaster.api.failure", "io.blaster.api.state"),
+            ":blaster-spi", Set.of("io.blaster.spi", "io.blaster.spi.data", "io.blaster.spi.state"),
+            ":blaster-http-api", Set.of("io.blaster.http.client", "io.blaster.http.failure",
+                    "io.blaster.http.request", "io.blaster.http.response", "io.blaster.http.transport"),
+            ":blaster-core", Set.of("io.blaster.core.lifecycle", "io.blaster.core.run",
+                    "io.blaster.core.run.plan", "io.blaster.core.run.result"),
+            ":blaster-bootstrap", Set.of("io.blaster.bootstrap"));
+    private static final Set<String> CLI_ENTRY_POINTS = Set.of(
+            "io.blaster.cli.Launcher", "io.blaster.cli.OrderApplication");
+
+    @Test
+    void productionSignaturesExposeOnlyExternalTypes() throws IOException {
+        var production = ProductionBytecode.load();
+        SUPPORTED_PACKAGES.forEach((project, packages) -> packages.forEach(packageName ->
+                assertTrue(production.classes().stream().anyMatch(type ->
+                                packageName.equals(type.getPackageName())
+                                        && project.equals(production.owners().get(type.getName()))
+                                        && accessible(type)),
+                        () -> "A3 has no accessible types for " + project + " package " + packageName)));
+        for (String name : CLI_ENTRY_POINTS) {
+            assertTrue(production.classes().stream().anyMatch(type -> name.equals(type.getName()) && accessible(type)
+                            && ":blaster-cli".equals(production.owners().get(name))),
+                    () -> "A3 is missing CLI entry point " + name);
+        }
+        assertSignatures(production.classes().stream()
+                .filter(type -> supported(type, production.owners().get(type.getName())))
+                .toList());
+    }
+
+    @Test
+    void rejectsLeaksThroughNestedGenericsAndRecordComponents() {
+        var fixtures = new ClassFileImporter().importClasses(
+                SignatureFixtures.GenericLeak.class, SignatureFixtures.ComponentLeak.class, InternalType.class);
+        var failure = assertThrows(AssertionError.class, () -> assertSignatures(List.of(
+                fixtures.get(SignatureFixtures.GenericLeak.class), fixtures.get(SignatureFixtures.ComponentLeak.class))));
+        assertTrue(failure.getMessage().contains("GenericLeak.leak()"));
+        assertTrue(failure.getMessage().contains("ComponentLeak.value()"));
+        assertTrue(failure.getMessage().contains(InternalType.class.getName()));
+    }
+
+    @Test
+    void allowsInternalUseInBodiesAndPackagePrivateConstructors() {
+        var fixtures = new ClassFileImporter().importClasses(SignatureFixtures.BodyAndConstructor.class, InternalType.class);
+        assertSignatures(List.of(fixtures.get(SignatureFixtures.BodyAndConstructor.class)));
+    }
+
+    @Test
+    void publicImplementationOutsideTheSupportedSurfaceStillFollowsA1AndA2() {
+        var fixtures = new ClassFileImporter().importClasses(
+                SignatureFixtures.class, SignatureFixtures.ComponentLeak.class, InternalType.class);
+        var implementation = fixtures.get(SignatureFixtures.ComponentLeak.class);
+        var bytecode = new ProductionBytecode(fixtures, Map.of(
+                SignatureFixtures.class.getName(), ":blaster-core",
+                implementation.getName(), ":blaster-core", InternalType.class.getName(), ":blaster-http-netty"));
+        assertTrue(accessible(implementation));
+        assertFalse(supported(implementation, ":blaster-core"));
+        assertThrows(AssertionError.class, () -> InternalBoundariesTest.assertNoViolations(bytecode));
+        assertThrows(AssertionError.class, () -> DependencyBoundariesTest.assertAllowed(bytecode));
+    }
+
+    private static boolean supported(JavaClass type, String project) {
+        return accessible(type) && (SUPPORTED_PACKAGES.getOrDefault(project, Set.of()).contains(type.getPackageName())
+                || (":blaster-cli".equals(project) && CLI_ENTRY_POINTS.contains(type.getName())));
+    }
+
+    private static boolean accessible(JavaClass type) {
+        return visible(type.getModifiers()) && type.getEnclosingClass().map(SupportedSignaturesTest::accessible)
+                .orElse(true);
+    }
+
+    private static boolean visible(Set<JavaModifier> modifiers) {
+        return modifiers.contains(JavaModifier.PUBLIC) || modifiers.contains(JavaModifier.PROTECTED);
+    }
+
+    private static void assertSignatures(List<JavaClass> surface) {
+        var violations = new TreeSet<String>();
+        for (JavaClass type : surface) {
+            var name = type.getName();
+            type.getSuperclass().ifPresent(parent -> inspect(violations, name, parent));
+            type.getInterfaces().forEach(parent -> inspect(violations, name, parent));
+            type.getTypeParameters().forEach(parameter -> inspect(violations, name, parameter));
+            type.getAnnotations().forEach(annotation -> inspect(violations, name, annotation.getRawType()));
+            for (var field : type.getAllFields()) {
+                if (visible(field.getModifiers())) {
+                    inspect(violations, field.getFullName(), field.getType());
+                    field.getAnnotations().forEach(annotation ->
+                            inspect(violations, field.getFullName(), annotation.getRawType()));
+                }
+            }
+            // Public record accessors and canonical constructors expose the component types.
+            for (var member : Stream.concat(type.getAllMethods().stream(), type.getConstructors().stream()).toList()) {
+                if (visible(member.getModifiers())) {
+                    var declaration = member.getFullName();
+                    member.getAllInvolvedRawTypes().forEach(raw -> inspect(violations, declaration, raw));
+                    member.getExceptionTypes().forEach(thrown -> inspect(violations, declaration, thrown));
+                    member.getAnnotations().forEach(annotation -> inspect(violations, declaration, annotation.getRawType()));
+                    member.getParameterAnnotations().forEach(annotations -> annotations.forEach(
+                            annotation -> inspect(violations, declaration, annotation.getRawType())));
+                }
+            }
+        }
+        assertTrue(violations.isEmpty(), () -> "A3 internal types in supported signatures:\n"
+                + String.join("\n", violations));
+    }
+
+    private static void inspect(Collection<String> violations, String declaration, JavaType type) {
+        for (var raw : type.getAllInvolvedRawTypes()) {
+            var base = raw.isArray() ? raw.getBaseComponentType() : raw;
+            if (InternalBoundariesTest.isInternal(base)) {
+                violations.add(declaration + " exposes " + base.getName());
+            }
+        }
+    }
+}

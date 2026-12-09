@@ -56,7 +56,7 @@ class InternalBoundariesTest {
         return name.contains(".internal.");
     }
 
-    private static void assertNoViolations(ProductionBytecode bytecode) {
+    static void assertNoViolations(ProductionBytecode bytecode) {
         var violations = new ArrayList<String>();
         for (var caller : bytecode.classes()) {
             String callerOwner = bytecode.owners().get(caller.getName());
