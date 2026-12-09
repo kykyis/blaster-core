@@ -78,6 +78,34 @@ class DataConfigurationTest {
         assertFalse(invalid.getMessage().contains("private-path"));
     }
 
+    @Test
+    void overlayPreservesIdentityAndRejectsDuplicateOrIncompatibleChanges() throws Exception {
+        var file = write(YAML);
+        var registry = registry(new AtomicInteger());
+        var bootstrap = new Bootstrap();
+        var original = RunConfiguration.prepare(file, registry, bootstrap).dataPools().getFirst();
+        var override = new PoolOverride("first", Map.of("maxRows", 9));
+        var updated = RunConfiguration.prepare(file, registry, bootstrap, name -> null, Map.of(), List.of(override))
+                .dataPools().getFirst();
+        assertEquals(9, updated.maxRows());
+        assertEquals(original.name(), updated.name());
+        assertEquals(original.source(), updated.source());
+        assertEquals(original.scope(), updated.scope());
+        assertEquals(original.strategy(), updated.strategy());
+        assertEquals(original.uniqueKey(), updated.uniqueKey());
+        assertEquals(original.maxBytes(), updated.maxBytes());
+
+        assertEquals("/data/pools/first", assertThrows(ConfigException.class, () -> RunConfiguration.prepare(
+                file, registry, bootstrap, name -> null, Map.of(), List.of(override, override))).pointer());
+        for (var identity : List.of("source", "scope", "strategy", "schema", "name")) {
+            assertEquals("/data/pools/first/" + identity, assertThrows(ConfigException.class, () ->
+                    RunConfiguration.prepare(file, registry, bootstrap, name -> null, Map.of(),
+                            List.of(new PoolOverride("first", Map.of(identity, "other"))))).pointer());
+        }
+        assertEquals("/data/pools/second/maxRows", assertThrows(ConfigException.class, () -> RunConfiguration.prepare(
+                file, registry, bootstrap, name -> null, Map.of(), List.of(new PoolOverride("second", Map.of("maxRows", 1))))).pointer());
+    }
+
     private void reject(String yaml, String pointer) throws Exception {
         var setup = new AtomicInteger();
         var invalid = assertThrows(ConfigException.class, () ->

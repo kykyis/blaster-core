@@ -3,6 +3,7 @@ package io.blaster.config;
 import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -28,6 +29,12 @@ public final class RunConfiguration {
 
     public static Bootstrap.PreparedRun prepare(Path file, ScenarioRegistry registry, Bootstrap bootstrap,
                                                 Function<String, String> environment, Map<String, ModelSettings> overrides) {
+        return prepare(file, registry, bootstrap, environment, overrides, List.of());
+    }
+
+    public static Bootstrap.PreparedRun prepare(Path file, ScenarioRegistry registry, Bootstrap bootstrap,
+                                                Function<String, String> environment, Map<String, ModelSettings> overrides,
+                                                List<PoolOverride> poolOverrides) {
         var config = RunYaml.read(file, environment, registry, overrides);
         var plan = registry.resolvePlan(config);
         var clients = new ArrayList<ClientSpec<?, ?>>();
@@ -45,10 +52,11 @@ public final class RunConfiguration {
             clients.add(new ClientSpec<>(name, client.protocol(), HttpClient.class, settings));
         });
         try {
+            var pools = PoolOverride.apply(config, List.copyOf(poolOverrides));
             var sources = config.data().sources().stream()
                     .<io.blaster.bootstrap.DataSourceSpec<?>>map(source -> bootstrap.decodeDataSource(source.name(), source.provider(), source.schema(), source.settings()))
                     .toList();
-            var data = new DataPlan(sources, config.data().pools(), registry.poolRequirements(config), registry.runPools());
+            var data = new DataPlan(sources, pools, registry.poolRequirements(config), registry.runPools());
             return bootstrap.preflight(plan, clients, data);
         } catch (DataValidationException invalid) {
             throw config.error(ConfigException.Kind.SEMANTIC, invalid.pointer(), invalid.detail());

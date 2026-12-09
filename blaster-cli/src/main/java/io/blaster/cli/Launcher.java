@@ -7,6 +7,8 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -14,6 +16,7 @@ import java.util.function.Function;
 
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.config.ConfigException;
+import io.blaster.config.PoolOverride;
 import io.blaster.config.RunConfiguration;
 import io.blaster.config.ScenarioRegistry;
 
@@ -23,12 +26,23 @@ public final class Launcher {
     private final ScenarioRegistry scenarios;
     private final Bootstrap bootstrap;
     private final Function<String, String> environment;
+    private final List<PoolOverride> poolOverrides;
 
     public Launcher(ScenarioRegistry scenarios, Bootstrap bootstrap) {
         this(scenarios, bootstrap, System::getenv);
     }
 
+    public Launcher(ScenarioRegistry scenarios, Bootstrap bootstrap, List<PoolOverride> poolOverrides) {
+        this(scenarios, bootstrap, System::getenv, poolOverrides);
+    }
+
     Launcher(ScenarioRegistry scenarios, Bootstrap bootstrap, Function<String, String> environment) {
+        this(scenarios, bootstrap, environment, List.of());
+    }
+
+    private Launcher(ScenarioRegistry scenarios, Bootstrap bootstrap, Function<String, String> environment,
+                     List<PoolOverride> poolOverrides) {
+        this.poolOverrides = List.copyOf(poolOverrides);
         this.scenarios = Objects.requireNonNull(scenarios, "scenarios");
         this.bootstrap = Objects.requireNonNull(bootstrap, "bootstrap");
         this.environment = Objects.requireNonNull(environment, "environment");
@@ -53,7 +67,8 @@ public final class Launcher {
             return 2;
         }
         try {
-            var prepared = RunConfiguration.prepare(Path.of(args[1]), scenarios, bootstrap, environment);
+            var prepared = RunConfiguration.prepare(Path.of(args[1]), scenarios, bootstrap, environment,
+                    Map.of(), poolOverrides);
             if (run) {
                 return run(prepared, args.length == 4 ? Path.of(args[3]) : null, out, err);
             }
