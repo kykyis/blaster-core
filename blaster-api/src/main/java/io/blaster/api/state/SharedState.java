@@ -13,5 +13,10 @@ public interface SharedState {
 
     interface Variable<T> {
         Versioned<T> get();
+
+        Versioned<T> put(T value);
+
+        /** Compares the expected version and writes a new version on success. */
+        boolean compareAndSet(long expectedVersion, T value);
     }
 }

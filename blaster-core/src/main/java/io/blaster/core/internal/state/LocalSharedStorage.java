@@ -41,16 +41,42 @@ public final class LocalSharedStorage implements SharedStorage {
             Objects.requireNonNull(type, "type");
             var definition = new Definition("variable", null, type, 0);
             bind(name, definition, () -> new Cell());
-            return () -> {
-                synchronized (this) {
-                    return cell(name, type);
+            return new Variable<>() {
+                @Override
+                public Versioned<T> get() {
+                    synchronized (View.this) {
+                        var cell = (Cell) lookup(name);
+                        return new Versioned<>(cell.version, type.type().cast(cell.value));
+                    }
+                }
+
+                @Override
+                public Versioned<T> put(T value) {
+                    synchronized (View.this) {
+                        var cell = (Cell) lookup(name);
+                        write(cell, type.checked(value));
+                        return new Versioned<>(cell.version, value);
+                    }
+                }
+
+                @Override
+                public boolean compareAndSet(long expectedVersion, T value) {
+                    type.checked(value);
+                    synchronized (View.this) {
+                        var cell = (Cell) lookup(name);
+                        if (cell.version != expectedVersion) {
+                            return false;
+                        }
+                        write(cell, value);
+                        return true;
+                    }
                 }
             };
         }
 
-        private <T> Versioned<T> cell(String name, StateType<T> type) {
-            var cell = (Cell) lookup(name);
-            return new Versioned<>(cell.version, type.type().cast(cell.value));
+        private void write(Cell cell, Object value) {
+            cell.version = Math.incrementExact(cell.version);
+            cell.value = value;
         }
 
         private void bind(String name, Definition definition, java.util.function.Supplier<?> value) {

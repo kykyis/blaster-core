@@ -31,6 +31,24 @@ class LocalSharedStorageTest {
         }
     }
 
+    @Test
+    void casHasOneWinnerAndRejectsAnOldVersionAfterAba() {
+        try (var state = namespace()) {
+            var variable = state.variable("versioned", new StateType<>(String.class, true));
+            assertFalse(variable.get().present());
+            var original = variable.put(null);
+            assertTrue(original.present());
+            assertNull(original.value());
+            var outcomes = java.util.stream.IntStream.range(0, 100).parallel()
+                    .filter(i -> variable.compareAndSet(original.version(), "B")).count();
+            assertEquals(1, outcomes);
+            assertEquals("B", variable.get().value());
+            variable.put(null);
+            assertFalse(variable.compareAndSet(original.version(), "stale"));
+            assertNull(variable.get().value());
+        }
+    }
+
     private static SharedStorage.Namespace namespace() {
         return new LocalSharedStorage().open(new StateAddress(UUID.randomUUID(), StateScope.TEST, "test"));
     }
