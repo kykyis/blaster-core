@@ -8,3 +8,7 @@ blaster-data-local
 blaster-data-jdbc
 blaster-bootstrap
 blaster-config
+blaster-cli
+examples/http
+examples/java
+examples/shared-state

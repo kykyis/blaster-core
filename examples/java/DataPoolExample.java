@@ -37,7 +37,8 @@ class DataPoolExample {
         handle.cleanup().toCompletableFuture().get(10, TimeUnit.SECONDS);
         if (outcome.status() != RunOutcome.Status.COMPLETED || outcome.iterationCounts().succeeded() != 2) {
             throw new IllegalStateException("CSV example did not complete two iterations", outcome.failure() == null
-                    ? null : outcome.failure().cause());
+                    ? null
+                    : outcome.failure().cause());
         }
     }
 }

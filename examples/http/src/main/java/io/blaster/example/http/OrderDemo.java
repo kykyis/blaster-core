@@ -18,7 +18,8 @@ public final class OrderDemo {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(1);
     private static final Duration USER_TIMEOUT = Duration.ofSeconds(5);
 
-    private OrderDemo() {}
+    private OrderDemo() {
+    }
 
     public static void main(String[] args) {
         System.exit(run(args, System.out, System.err));
@@ -32,7 +33,8 @@ public final class OrderDemo {
         }
 
         try (var server = new OrderServer(mode)) {
-            var handle = OrderScenario.start(new Bootstrap(), server.baseUrl(), REQUEST_TIMEOUT, USER_TIMEOUT, id -> {});
+            var handle = OrderScenario.start(new Bootstrap(), server.baseUrl(), REQUEST_TIMEOUT, USER_TIMEOUT, id -> {
+            });
             try {
                 var outcome = handle.outcome().toCompletableFuture().get(15, TimeUnit.SECONDS);
                 handle.cleanup().toCompletableFuture().get(10, TimeUnit.SECONDS);
@@ -69,7 +71,8 @@ public final class OrderDemo {
         var total = metrics.total();
         var create = new Request("POST", "/orders");
         if (mode == Mode.MISSING_FIELD) {
-            return requests.equals(List.of(create)) && metrics.actions().keySet().equals(java.util.Set.of("createOrder"))
+            return requests.equals(List.of(create))
+                    && metrics.actions().keySet().equals(java.util.Set.of("createOrder"))
                     && total.started() == 1 && total.attempts() == 1 && total.completed() == 1
                     && total.errors() == 1 && total.reasons().equals(Map.of("CANNOT_EXTRACT_DATA", 1L));
         }

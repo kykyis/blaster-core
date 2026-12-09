@@ -17,13 +17,15 @@ import io.blaster.http.client.HttpClientSettings;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class LauncherTest {
-    @TempDir Path temp;
+    @TempDir
+    Path temp;
 
     @Test
     void validatesThroughPreflightWithoutExecutingTheScenario() throws Exception {
@@ -54,12 +56,16 @@ class LauncherTest {
         var providerCalls = new AtomicInteger();
         var scenarioCalls = new AtomicInteger();
         var provider = new ProtocolProvider<String, String>() {
-            public String id() { return "http"; }
+            public String id() {
+                return "http";
+            }
             public Class<String> clientType() {
                 providerCalls.incrementAndGet();
                 return String.class;
             }
-            public Class<String> settingsType() { return String.class; }
+            public Class<String> settingsType() {
+                return String.class;
+            }
             public TransportScope<String, String> openTransport() {
                 providerCalls.incrementAndGet();
                 return fail("No transport may open");
@@ -80,7 +86,8 @@ class LauncherTest {
                     model: {type: closed, vus: 1, duration: 10ms}
                 """;
         var file = temp.resolve("required.yaml");
-        var expected = new Output(2, "", file + ":1:1 /clients/orders: Missing required client 'orders'" + System.lineSeparator());
+        var expected = new Output(2, "",
+                file + ":1:1 /clients/orders: Missing required client 'orders'" + System.lineSeparator());
         for (var clients : List.of("", "clients: {}\n",
                 "clients: {unrelated: {protocol: http, baseUrl: 'http://localhost:8080'}}\n")) {
             Files.writeString(file, yaml + clients);
@@ -107,9 +114,15 @@ class LauncherTest {
         var opens = new AtomicInteger();
         for (boolean rejected : List.of(true, false)) {
             var provider = new ProtocolProvider<HttpClient, HttpClientSettings>() {
-                public String id() { return "http"; }
-                public Class<HttpClient> clientType() { return HttpClient.class; }
-                public Class<HttpClientSettings> settingsType() { return HttpClientSettings.class; }
+                public String id() {
+                    return "http";
+                }
+                public Class<HttpClient> clientType() {
+                    return HttpClient.class;
+                }
+                public Class<HttpClientSettings> settingsType() {
+                    return HttpClientSettings.class;
+                }
                 public void validate(HttpClientSettings settings) {
                     validations.incrementAndGet();
                     assertEquals(url, settings.baseUrl().toString());
@@ -157,5 +170,6 @@ class LauncherTest {
         return new Output(code, out.toString(), err.toString());
     }
 
-    private record Output(int code, String out, String err) {}
+    private record Output(int code, String out, String err) {
+    }
 }

@@ -7,15 +7,16 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import io.blaster.bootstrap.Bootstrap;
+import io.blaster.core.run.RunHandle;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
+import io.blaster.core.run.result.RunOutcome;
 import io.blaster.http.response.JsonExtraction;
 import io.blaster.http.response.ResponseException;
 import io.blaster.spi.ProviderCatalog;
-import io.blaster.core.run.RunHandle;
-import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.example.http.OrderServer.Mode.SUCCESS;
@@ -52,7 +53,8 @@ class OrderScenarioTest {
             var plan = new RunPlan(List.of(OrderScenario.plan(id -> fail("Confirmation factory was called"))),
                     new RunSettings(OrderScenario.NAME, 1).withHistory(HistorySettings.debug(2, 1)));
             var bootstrap = new Bootstrap(new Runner(), ProviderCatalog.discover(getClass().getClassLoader()));
-            var outcome = await(bootstrap.start(plan, List.of(OrderScenario.client(server.baseUrl(), Duration.ofSeconds(2)))));
+            var outcome = await(
+                    bootstrap.start(plan, List.of(OrderScenario.client(server.baseUrl(), Duration.ofSeconds(2)))));
 
             assertEquals(RunOutcome.Status.COMPLETED, outcome.status());
             assertEquals(List.of(new OrderServer.Request("POST", "/orders")), server.requests());

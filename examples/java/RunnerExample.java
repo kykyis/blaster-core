@@ -12,12 +12,11 @@ import static io.blaster.api.action.Chain.chain;
 
 class RunnerExample {
     void main() {
-        var scenario = new ScenarioPlan("greeting", user ->
-                chain(action("get-user-id", context -> context.vuId()))
-                        .thenWithResult(id -> action("greet", context -> "Hello, user " + id)
-                                .check("greeting", value -> value.equals("Hello, user " + id)
-                                        ? CheckResult.pass()
-                                        : CheckResult.fail(value))));
+        var scenario = new ScenarioPlan("greeting", user -> chain(action("get-user-id", context -> context.vuId()))
+                .thenWithResult(id -> action("greet", context -> "Hello, user " + id)
+                        .check("greeting", value -> value.equals("Hello, user " + id)
+                                ? CheckResult.pass()
+                                : CheckResult.fail(value))));
 
         var plan = new RunPlan(List.of(scenario), new RunSettings("greeting", 2));
         var run = new Runner().start(plan);

@@ -40,7 +40,8 @@ public final class SharedStateApplication {
             if (item == null) {
                 var result = user.pool("orders").next();
                 if (result instanceof PoolResult.Unavailable failure
-                        && (failure.reason() == PoolResult.Reason.EXHAUSTED || failure.reason() == PoolResult.Reason.EMPTY)) {
+                        && (failure.reason() == PoolResult.Reason.EXHAUSTED
+                                || failure.reason() == PoolResult.Reason.EMPTY)) {
                     local.put("exhausted", Boolean.class, true);
                     out.println("SOURCE_EXHAUSTED");
                     return null;
@@ -54,7 +55,8 @@ public final class SharedStateApplication {
                 local.put("pending", DataRow.class, item);
             }
             return null;
-        }), new Lifecycle<>(scope -> {}, (scope, result) -> out.println("PRODUCER_TEARDOWN")), Lifecycle.none());
+        }), new Lifecycle<>(scope -> {
+        }, (scope, result) -> out.println("PRODUCER_TEARDOWN")), Lifecycle.none());
 
         var consumer = new ScenarioPlan("consume", context -> action("processOrder", user -> {
             Thread.sleep(POLL_INTERVAL);
@@ -63,9 +65,11 @@ public final class SharedStateApplication {
                 out.println("CONSUMED " + item.value().getLong("id"));
             }
             return null;
-        }), new Lifecycle<>(scope -> {}, (scope, result) -> out.println("CONSUMER_TEARDOWN")), Lifecycle.none());
+        }), new Lifecycle<>(scope -> {
+        }, (scope, result) -> out.println("CONSUMER_TEARDOWN")), Lifecycle.none());
 
         return ScenarioRegistry.registered(Map.of("produce", List.of(new PoolRequirement("orders", ORDERS))), List.of(),
-                new ScenarioRegistry.Registration(producer, List.of()), new ScenarioRegistry.Registration(consumer, List.of()));
+                new ScenarioRegistry.Registration(producer, List.of()),
+                new ScenarioRegistry.Registration(consumer, List.of()));
     }
 }

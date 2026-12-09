@@ -18,6 +18,7 @@ import io.blaster.http.client.HttpClientSettings;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -34,7 +35,8 @@ class PackagedProviderTest {
             var handle = HttpStarter.start(URI.create("http://127.0.0.1:" + server.getLocalPort() + "/api"));
             try (var socket = server.accept()) {
                 socket.setSoTimeout(5000);
-                var input = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
+                var input = new BufferedReader(
+                        new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII));
                 assertEquals("GET /api/health HTTP/1.1", input.readLine());
                 String header;
                 while ((header = input.readLine()) != null && !header.isEmpty()) {
@@ -57,22 +59,28 @@ class PackagedProviderTest {
         var descriptor = temp.resolve("META-INF/services/" + ProtocolProvider.class.getName());
         Files.createDirectories(descriptor.getParent());
         Files.writeString(descriptor, Duplicate.class.getName());
-        try (var loader = new URLClassLoader(new URL[] {temp.toUri().toURL()}, getClass().getClassLoader())) {
+        try (var loader = new URLClassLoader(new URL[]{temp.toUri().toURL()}, getClass().getClassLoader())) {
             var failure = assertThrows(IllegalArgumentException.class, () -> ProviderCatalog.discover(loader));
             assertTrue(failure.getMessage().contains("NettyHttpProvider"));
             assertTrue(failure.getMessage().contains(Duplicate.class.getName()));
         }
         Files.writeString(descriptor, "missing.InvalidProvider");
-        try (var loader = new URLClassLoader(new URL[] {temp.toUri().toURL()}, getClass().getClassLoader())) {
+        try (var loader = new URLClassLoader(new URL[]{temp.toUri().toURL()}, getClass().getClassLoader())) {
             assertTrue(assertThrows(IllegalStateException.class, () -> ProviderCatalog.discover(loader))
                     .getMessage().contains("missing.InvalidProvider"));
         }
     }
 
     public static final class Duplicate implements ProtocolProvider<HttpClient, HttpClientSettings> {
-        public String id() { return "http"; }
-        public Class<HttpClient> clientType() { return HttpClient.class; }
-        public Class<HttpClientSettings> settingsType() { return HttpClientSettings.class; }
+        public String id() {
+            return "http";
+        }
+        public Class<HttpClient> clientType() {
+            return HttpClient.class;
+        }
+        public Class<HttpClientSettings> settingsType() {
+            return HttpClientSettings.class;
+        }
         public TransportScope<HttpClient, HttpClientSettings> openTransport() {
             throw new AssertionError("Discovery must not open a transport");
         }

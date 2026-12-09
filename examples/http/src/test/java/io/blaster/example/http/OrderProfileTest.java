@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
 import io.blaster.core.run.result.ConsoleReport;
+
 import jdk.jfr.consumer.RecordingFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,7 +42,8 @@ class OrderProfileTest {
         assertTrue(warmup.httpMetrics().total().completed() > 0);
         assertTrue(measured.httpMetrics().total().completed() > 0);
         assertEquals(measured.actionCounts().total(), measured.httpMetrics().total().completed());
-        assertEquals(measured.iterationCounts().total(), measured.httpMetrics().actions().get("createOrder").completed());
+        assertEquals(measured.iterationCounts().total(),
+                measured.httpMetrics().actions().get("createOrder").completed());
         assertTrue(measured.httpMetrics().windowDuration().orElseThrow().compareTo(window) >= 0);
         assertEquals(temp.resolve(measured.runId().toString()), result.directory());
 

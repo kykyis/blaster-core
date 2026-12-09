@@ -9,6 +9,7 @@ import java.util.List;
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.cli.Launcher;
 import io.blaster.config.ScenarioRegistry;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -19,18 +20,21 @@ class OrderCliTest {
     void runsTheRegisteredOrderChainFromYamlUsingThePackagedProvider(@TempDir Path temp) throws Exception {
         try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
             var file = config(temp, server);
-            var launcher = new Launcher(new ScenarioRegistry(List.of(OrderScenario.plan("create-and-confirm", "orders"))),
+            var launcher = new Launcher(
+                    new ScenarioRegistry(List.of(OrderScenario.plan("create-and-confirm", "orders"))),
                     new Bootstrap());
             var out = new ByteArrayOutputStream();
             var err = new ByteArrayOutputStream();
-            assertEquals(0, launcher.execute(new String[] {"run", file.toString()}, new PrintStream(out), new PrintStream(err)),
+            assertEquals(0,
+                    launcher.execute(new String[]{"run", file.toString()}, new PrintStream(out), new PrintStream(err)),
                     err.toString());
             assertTrue(out.toString().contains("Run status=COMPLETED"), out.toString());
             assertTrue(out.toString().contains("ACTION \"confirmOrder\""), out.toString());
             assertTrue(server.requests().size() >= 2);
             for (int i = 0; i < server.requests().size(); i += 2) {
                 assertEquals(new OrderServer.Request("POST", "/orders"), server.requests().get(i));
-                assertEquals(new OrderServer.Request("POST", "/orders/demo-order/confirm"), server.requests().get(i + 1));
+                assertEquals(new OrderServer.Request("POST", "/orders/demo-order/confirm"),
+                        server.requests().get(i + 1));
             }
         }
     }

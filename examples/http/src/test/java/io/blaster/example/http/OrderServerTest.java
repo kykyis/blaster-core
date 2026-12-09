@@ -14,8 +14,10 @@ import static org.junit.jupiter.api.Assertions.*;
 class OrderServerTest {
     @Test
     void isolatesPortsAndRequestLogsForSimultaneousServers() throws Exception {
-        try (var first = new OrderServer(SUCCESS); var second = new OrderServer(SUCCESS);
-             var create = post(first, "/orders"); var confirm = post(second, "/orders/demo-order/confirm")) {
+        try (var first = new OrderServer(SUCCESS);
+                var second = new OrderServer(SUCCESS);
+                var create = post(first, "/orders");
+                var confirm = post(second, "/orders/demo-order/confirm")) {
             assertNotEquals(first.baseUrl().getPort(), second.baseUrl().getPort());
             assertTrue(response(create).startsWith("HTTP/1.1 201"));
             assertTrue(response(confirm).startsWith("HTTP/1.1 204"));

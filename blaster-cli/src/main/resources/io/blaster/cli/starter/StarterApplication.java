@@ -5,7 +5,8 @@ import io.blaster.cli.Launcher;
 import io.blaster.config.ScenarioRegistry;
 
 public final class StarterApplication {
-    private StarterApplication() {}
+    private StarterApplication() {
+    }
 
     public static void main(String[] args) {
         var registry = ScenarioRegistry.registered(new ScenarioRegistry.Registration(

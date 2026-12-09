@@ -15,7 +15,8 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class RunStateTest {
-    @TempDir Path temp;
+    @TempDir
+    Path temp;
 
     @Test
     void holdsTheOwnerLockAndWatchesOnlyTheMatchingMarker() throws Exception {

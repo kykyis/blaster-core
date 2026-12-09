@@ -18,6 +18,7 @@ import io.blaster.spi.ClientHandle;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.example.http.OrderServer.Mode.TIMEOUT_RECOVERY;
@@ -57,14 +58,21 @@ class ControlledOrderTimeoutTest {
     }
 
     private record ControlledProvider(AtomicLong clock, AtomicBoolean clientClosed, AtomicBoolean transportClosed)
-            implements ProtocolProvider<HttpClient, HttpClientSettings> {
+            implements
+                ProtocolProvider<HttpClient, HttpClientSettings> {
         ControlledProvider(AtomicLong clock) {
             this(clock, new AtomicBoolean(), new AtomicBoolean());
         }
 
-        public String id() { return "http"; }
-        public Class<HttpClient> clientType() { return HttpClient.class; }
-        public Class<HttpClientSettings> settingsType() { return HttpClientSettings.class; }
+        public String id() {
+            return "http";
+        }
+        public Class<HttpClient> clientType() {
+            return HttpClient.class;
+        }
+        public Class<HttpClientSettings> settingsType() {
+            return HttpClientSettings.class;
+        }
 
         public TransportScope<HttpClient, HttpClientSettings> openTransport() {
             return new TransportScope<>() {

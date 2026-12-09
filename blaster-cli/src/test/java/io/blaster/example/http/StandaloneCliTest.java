@@ -57,7 +57,8 @@ class StandaloneCliTest {
             int actualRequests = server.requests().size() - beforeOpen;
             assertTrue(actualRequests > 0, open.output());
             assertTrue(open.output().lines().anyMatch(line -> line.startsWith("TOTAL ")
-                    && line.contains("attempts=" + actualRequests + " successes=" + actualRequests + " ")), open.output());
+                    && line.contains("attempts=" + actualRequests + " successes=" + actualRequests + " ")),
+                    open.output());
             Files.writeString(yaml, closedYaml);
 
             int requests = server.requests().size();
@@ -91,7 +92,8 @@ class StandaloneCliTest {
         assertEquals(2, again.exit(), again.output());
         assertEquals(yaml, Files.readString(home.resolve("run.yaml")));
         boolean windows = System.getProperty("os.name").startsWith("Windows");
-        var command = new ArrayList<>(windows ? List.of("cmd.exe", "/d", "/c", "call", "build.bat")
+        var command = new ArrayList<>(windows
+                ? List.of("cmd.exe", "/d", "/c", "call", "build.bat")
                 : List.of("sh", "build.sh"));
         for (var mode : List.of("validate", "run")) {
             var args = new ArrayList<>(command);
@@ -99,7 +101,8 @@ class StandaloneCliTest {
             var result = launchProcess(args, home);
             retain("starter-" + mode, result);
             assertEquals(0, result.exit(), result.output());
-            assertTrue(result.output().contains(mode.equals("validate") ? "Configuration valid: starter"
+            assertTrue(result.output().contains(mode.equals("validate")
+                    ? "Configuration valid: starter"
                     : "Run status=COMPLETED"), result.output());
         }
     }
@@ -221,9 +224,11 @@ class StandaloneCliTest {
         var root = temp.resolve("local state");
         try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
             var yaml = stoppableConfig(temp, server);
-            try (var first = start(installation, temp, "stop-run-a", "run", yaml.toString(), "--state-dir", root.toString())) {
+            try (var first = start(installation, temp, "stop-run-a", "run", yaml.toString(), "--state-dir",
+                    root.toString())) {
                 var firstId = first.awaitId();
-                try (var second = start(installation, temp, "stop-run-b", "run", yaml.toString(), "--state-dir", root.toString())) {
+                try (var second = start(installation, temp, "stop-run-b", "run", yaml.toString(), "--state-dir",
+                        root.toString())) {
                     var secondId = second.awaitId();
                     assertNotEquals(firstId, secondId);
                     assertTrue(server.awaitCreate(Duration.ofSeconds(15)));
@@ -239,7 +244,8 @@ class StandaloneCliTest {
                 }
             }
 
-            try (var abandoned = start(installation, temp, "abandoned-run", "run", yaml.toString(), "--state-dir", root.toString())) {
+            try (var abandoned = start(installation, temp, "abandoned-run", "run", yaml.toString(), "--state-dir",
+                    root.toString())) {
                 var id = abandoned.awaitId();
                 abandoned.kill();
                 var entry = root.resolve(id.toString());
@@ -257,7 +263,8 @@ class StandaloneCliTest {
         try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
             var yaml = stoppableConfig(temp, server);
             var root = temp.resolve("state");
-            try (var run = start(installation, temp, "signal-run", "run", yaml.toString(), "--state-dir", root.toString())) {
+            try (var run = start(installation, temp, "signal-run", "run", yaml.toString(), "--state-dir",
+                    root.toString())) {
                 var id = run.awaitId();
                 assertTrue(server.awaitCreate(Duration.ofSeconds(15)));
                 run.process().destroy();
@@ -302,7 +309,8 @@ class StandaloneCliTest {
 
         var ownerOnly = Files.createDirectory(temp.resolve("owner state"), attributes);
         applyAcl(ownerOnly, "user:" + System.getProperty("user.name") + " allow list,search");
-        try (var run = start(installation, temp, "owner-state-acl", "run", yaml.toString(), "--state-dir", ownerOnly.toString())) {
+        try (var run = start(installation, temp, "owner-state-acl", "run", yaml.toString(), "--state-dir",
+                ownerOnly.toString())) {
             var result = run.result();
             assertEquals(0, result.exit(), result.output());
             assertTrue(RUN_ID.matcher(result.output()).find(), result.output());
@@ -314,7 +322,8 @@ class StandaloneCliTest {
         assertEquals(0, result.exit(), result.output());
     }
 
-    private static void assertStateAclRejected(Path installation, Path cwd, Path yaml, Path state, String log) throws Exception {
+    private static void assertStateAclRejected(Path installation, Path cwd, Path yaml, Path state, String log)
+            throws Exception {
         try (var run = start(installation, cwd, log, "run", yaml.toString(), "--state-dir", state.toString())) {
             var result = run.result();
             assertEquals(3, result.exit(), result.output());
@@ -354,18 +363,21 @@ class StandaloneCliTest {
                 && line.contains(" attempts=" + attempts + " ")), result.output());
     }
 
-    private static void assertStop(Path installation, Path cwd, Path root, UUID id, int expected, String log) throws Exception {
+    private static void assertStop(Path installation, Path cwd, Path root, UUID id, int expected, String log)
+            throws Exception {
         try (var command = start(installation, cwd, log, "stop", id.toString(), "--state-dir", root.toString())) {
             var result = command.result();
             assertEquals(expected, result.exit(), result.output());
-            assertTrue(result.output().contains((expected == 0 ? "Stop requested: " : "No active run: ") + id), result.output());
+            assertTrue(result.output().contains((expected == 0 ? "Stop requested: " : "No active run: ") + id),
+                    result.output());
         }
     }
 
     private static void assertStopped(Child run) throws InterruptedException {
         var result = run.result();
         assertEquals(5, result.exit(), result.output());
-        assertEquals(1, result.output().lines().filter(line -> line.startsWith("Run status=STOPPED ")).count(), result.output());
+        assertEquals(1, result.output().lines().filter(line -> line.startsWith("Run status=STOPPED ")).count(),
+                result.output());
     }
 
     private static Path acceptanceLog(String name) throws IOException {
@@ -384,7 +396,7 @@ class StandaloneCliTest {
     }
 
     private static void assertInvalidYaml(Path installation, Path outside, Path yaml, String document,
-                                          String feature) throws Exception {
+            String feature) throws Exception {
         Files.writeString(yaml, document);
         var invalid = launch(installation, outside, "validate", yaml);
         assertEquals(2, invalid.exit(), invalid.output());
@@ -486,5 +498,6 @@ class StandaloneCliTest {
         }
     }
 
-    private record Result(int exit, String output) {}
+    private record Result(int exit, String output) {
+    }
 }

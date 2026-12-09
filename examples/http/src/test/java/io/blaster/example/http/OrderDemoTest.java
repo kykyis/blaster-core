@@ -31,7 +31,8 @@ class OrderDemoTest {
     @Test
     void returnsFailureWhenTheProviderIsUnavailable() throws Exception {
         String withoutProvider = Arrays.stream(classpath().split(Pattern.quote(File.pathSeparator)))
-                .filter(entry -> !entry.endsWith("blaster-http-netty.jar")).collect(Collectors.joining(File.pathSeparator));
+                .filter(entry -> !entry.endsWith("blaster-http-netty.jar"))
+                .collect(Collectors.joining(File.pathSeparator));
         var result = launch(withoutProvider, List.of("success"));
         assertEquals(1, result.code(), result.output());
         assertTrue(result.output().contains("Unknown ProtocolProvider ID"), result.output());
@@ -79,5 +80,6 @@ class OrderDemoTest {
         }
     }
 
-    private record Result(int code, String output) {}
+    private record Result(int code, String output) {
+    }
 }

@@ -21,12 +21,14 @@ public final class OrderScenario {
     static final String NAME = "orders";
     private static final String CLIENT = "order-service";
 
-    private OrderScenario() {}
+    private OrderScenario() {
+    }
 
     static RunHandle start(Bootstrap bootstrap, URI baseUrl, Duration requestTimeout, Duration userTimeout,
-                           Consumer<String> onConfirm) throws Exception {
+            Consumer<String> onConfirm) throws Exception {
         var settings = new RunSettings(NAME, 1, 1, IterationPolicy.ONCE, userTimeout);
-        return bootstrap.start(new RunPlan(List.of(plan(onConfirm)), settings), List.of(client(baseUrl, requestTimeout)));
+        return bootstrap.start(new RunPlan(List.of(plan(onConfirm)), settings),
+                List.of(client(baseUrl, requestTimeout)));
     }
 
     static ClientSpec<HttpClient, HttpClientSettings> client(URI baseUrl, Duration requestTimeout) {
@@ -44,7 +46,8 @@ public final class OrderScenario {
 
     /** Registers the order chain against the named HTTP client used by an application. */
     public static ScenarioPlan plan(String name, String clientName) {
-        return plan(name, clientName, id -> {});
+        return plan(name, clientName, id -> {
+        });
     }
 
     private static ScenarioPlan plan(String name, String clientName, Consumer<String> onConfirm) {

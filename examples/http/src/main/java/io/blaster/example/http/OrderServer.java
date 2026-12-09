@@ -26,7 +26,8 @@ final class OrderServer implements AutoCloseable {
         SUCCESS, MISSING_FIELD, TIMEOUT_RECOVERY
     }
 
-    record Request(String method, String path) {}
+    record Request(String method, String path) {
+    }
 
     private final HttpServer server;
     private final ExecutorService executor;
@@ -87,7 +88,8 @@ final class OrderServer implements AutoCloseable {
                 exchange.sendResponseHeaders(405, -1);
             } else if (request.path().equals("/orders")) {
                 create(exchange);
-            } else if (request.path().equals(confirmationPath(mode == Mode.TIMEOUT_RECOVERY ? FALLBACK_ORDER : DEMO_ORDER))) {
+            } else if (request.path()
+                    .equals(confirmationPath(mode == Mode.TIMEOUT_RECOVERY ? FALLBACK_ORDER : DEMO_ORDER))) {
                 exchange.sendResponseHeaders(204, -1);
             } else {
                 exchange.sendResponseHeaders(404, -1);

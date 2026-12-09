@@ -69,8 +69,8 @@ final class RunState implements AutoCloseable {
                     throw new IOException("Owner lock must be a regular file: " + lockFile);
                 }
                 try (var remote = FileChannel.open(lockFile, READ, WRITE, NOFOLLOW_LINKS);
-                     var request = remote.lock(1, 1, false);
-                     var probe = remote.tryLock(0, 1, false)) {
+                        var request = remote.lock(1, 1, false);
+                        var probe = remote.tryLock(0, 1, false)) {
                     if (probe != null) {
                         return false;
                     }

@@ -12,7 +12,8 @@ import java.util.List;
 final class StarterProject {
     private static final String RESOURCES = "starter/";
 
-    private StarterProject() {}
+    private StarterProject() {
+    }
 
     static void create(Path project) throws IOException {
         var location = StarterProject.class.getProtectionDomain().getCodeSource().getLocation();

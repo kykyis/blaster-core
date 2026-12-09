@@ -15,6 +15,7 @@ import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.ResultCounts;
 import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,8 +42,9 @@ class RunShutdownTest {
 
     @Test
     void waitsForTheCommandToFinishWritingItsReportBeforeEndingShutdown() throws Exception {
-        var handle = new Runner().start(new RunPlan(List.of(new ScenarioPlan("work", user ->
-                io.blaster.api.action.Action.action("work", context -> true))), new RunSettings("work", 1)));
+        var handle = new Runner().start(new RunPlan(
+                List.of(new ScenarioPlan("work", user -> io.blaster.api.action.Action.action("work", context -> true))),
+                new RunSettings("work", 1)));
         shutdown.publish(handle);
         var outcome = handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);

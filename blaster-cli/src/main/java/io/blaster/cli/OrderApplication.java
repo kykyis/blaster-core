@@ -8,7 +8,8 @@ import io.blaster.example.http.OrderScenario;
 
 /** Standalone application with one explicitly registered order scenario. */
 public final class OrderApplication {
-    private OrderApplication() {}
+    private OrderApplication() {
+    }
 
     public static void main(String[] args) {
         var client = "orders";

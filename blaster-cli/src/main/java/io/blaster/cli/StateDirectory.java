@@ -29,7 +29,8 @@ final class StateDirectory {
     private static final boolean MACOS = System.getProperty("os.name").startsWith("Mac");
     private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
 
-    private StateDirectory() {}
+    private StateDirectory() {
+    }
 
     static Path open(Path requested, boolean create) throws IOException {
         var path = requested.toAbsolutePath().normalize();
@@ -56,7 +57,8 @@ final class StateDirectory {
             if (create) {
                 boolean created = false;
                 try {
-                    Files.createDirectory(path, WINDOWS ? initialAcl(acl) : PosixFilePermissions.asFileAttribute(permissions));
+                    Files.createDirectory(path,
+                            WINDOWS ? initialAcl(acl) : PosixFilePermissions.asFileAttribute(permissions));
                     created = true;
                 } catch (FileAlreadyExistsException existing) {
                     // Existing state directories must already have private permissions.
@@ -76,7 +78,8 @@ final class StateDirectory {
             if (!initial.isDirectory() || !Files.getFileStore(path).equals(store)) {
                 throw new IOException("State path must be a directory on the same local filesystem as its parent");
             }
-            var view = WINDOWS ? Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS)
+            var view = WINDOWS
+                    ? Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS)
                     : Files.getFileAttributeView(path, PosixFileAttributeView.class, NOFOLLOW_LINKS);
             if (view == null || !owner.equals(view.getOwner())) {
                 throw new IOException("State directory must be owned by the current user");
@@ -109,8 +112,12 @@ final class StateDirectory {
 
     private static FileAttribute<List<AclEntry>> initialAcl(AclEntry acl) {
         return new FileAttribute<>() {
-            public String name() { return "acl:acl"; }
-            public List<AclEntry> value() { return List.of(acl); }
+            public String name() {
+                return "acl:acl";
+            }
+            public List<AclEntry> value() {
+                return List.of(acl);
+            }
         };
     }
 
@@ -131,7 +138,8 @@ final class StateDirectory {
         if (systemRoot == null) {
             throw new IOException("Cannot locate the Windows system tools");
         }
-        return Path.of(systemRoot, "System32").resolve(Path.of(path[0], java.util.Arrays.copyOfRange(path, 1, path.length)));
+        return Path.of(systemRoot, "System32")
+                .resolve(Path.of(path[0], java.util.Arrays.copyOfRange(path, 1, path.length)));
     }
 
     private static void verifyWindowsCommand(String message, String... command) throws IOException {

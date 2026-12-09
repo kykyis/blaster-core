@@ -29,12 +29,14 @@ final class MacStateAcl {
     private static final int EINVAL = 22;
     private static final long UUID_BYTES = 16;
 
-    private MacStateAcl() {}
+    private MacStateAcl() {
+    }
 
     static boolean ownerOnly(Path path) throws IOException {
         try (var arena = Arena.ofConfined()) {
             var state = arena.allocate(Native.CALL_STATE);
-            var acl = (MemorySegment) Native.GET_ACL.invokeExact(state, arena.allocateFrom(path.toString()), ACL_TYPE_EXTENDED);
+            var acl = (MemorySegment) Native.GET_ACL.invokeExact(state, arena.allocateFrom(path.toString()),
+                    ACL_TYPE_EXTENDED);
             if (acl.equals(MemorySegment.NULL)) {
                 if (errno(state) == ENOENT && Files.isDirectory(path, NOFOLLOW_LINKS)) {
                     return true;
@@ -79,7 +81,8 @@ final class MacStateAcl {
                         return false;
                     }
                 }
-                case ACL_EXTENDED_DENY -> { }
+                case ACL_EXTENDED_DENY -> {
+                }
                 default -> throw new IOException("Unsupported state directory ACL entry type");
             }
             position = ACL_NEXT_ENTRY;
@@ -112,15 +115,19 @@ final class MacStateAcl {
         static final VarHandle ERRNO = CALL_STATE.varHandle(groupElement("errno"));
         private static final Linker LINKER = Linker.nativeLinker();
         private static final Linker.Option CAPTURE_ERRNO = Linker.Option.captureCallState("errno");
-        static final MethodHandle GET_ACL = link("acl_get_link_np", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT), CAPTURE_ERRNO);
-        static final MethodHandle GET_ENTRY = link("acl_get_entry", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
+        static final MethodHandle GET_ACL = link("acl_get_link_np", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT),
+                CAPTURE_ERRNO);
+        static final MethodHandle GET_ENTRY = link("acl_get_entry",
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS),
                 CAPTURE_ERRNO);
         static final MethodHandle GET_TAG = link("acl_get_tag_type", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
         static final MethodHandle GET_QUALIFIER = link("acl_get_qualifier", FunctionDescriptor.of(ADDRESS, ADDRESS));
         static final MethodHandle FREE = link("acl_free", FunctionDescriptor.of(JAVA_INT, ADDRESS));
         static final MethodHandle EFFECTIVE_UID = link("geteuid", FunctionDescriptor.of(JAVA_INT));
-        static final MethodHandle UID_TO_UUID = link("mbr_uid_to_uuid", FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS));
-        static final MethodHandle COMPARE = link("memcmp", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG));
+        static final MethodHandle UID_TO_UUID = link("mbr_uid_to_uuid",
+                FunctionDescriptor.of(JAVA_INT, JAVA_INT, ADDRESS));
+        static final MethodHandle COMPARE = link("memcmp",
+                FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, JAVA_LONG));
 
         private static MethodHandle link(String name, FunctionDescriptor descriptor, Linker.Option... options) {
             return LINKER.downcallHandle(LINKER.defaultLookup().find(name).orElseThrow(), descriptor, options);

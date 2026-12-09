@@ -41,7 +41,7 @@ public final class Launcher {
     }
 
     private Launcher(ScenarioRegistry scenarios, Bootstrap bootstrap, Function<String, String> environment,
-                     List<PoolOverride> poolOverrides) {
+            List<PoolOverride> poolOverrides) {
         this.poolOverrides = List.copyOf(poolOverrides);
         this.scenarios = Objects.requireNonNull(scenarios, "scenarios");
         this.bootstrap = Objects.requireNonNull(bootstrap, "bootstrap");
@@ -72,8 +72,8 @@ public final class Launcher {
             if (run) {
                 return run(prepared, args.length == 4 ? Path.of(args[3]) : null, out, err);
             }
-            prepared.plan().excludedScenarios().forEach((name, reason) ->
-                    out.println("Excluded scenario " + name + " (" + reason + ")"));
+            prepared.plan().excludedScenarios()
+                    .forEach((name, reason) -> out.println("Excluded scenario " + name + " (" + reason + ")"));
             out.println("Configuration valid: " + prepared.plan().settings().scenarioId());
             return 0;
         } catch (ConfigException invalid) {
