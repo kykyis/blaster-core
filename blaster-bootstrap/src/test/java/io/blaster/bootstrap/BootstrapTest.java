@@ -3,8 +3,11 @@ package io.blaster.bootstrap;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
+import io.blaster.core.run.RunHandle;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
@@ -119,6 +122,60 @@ class BootstrapTest {
         assertEquals("close transport", provider.events.getLast());
     }
 
+    @Test
+    void isolatesTransportOwnershipBetweenOverlappingRuns() throws Exception {
+        var provider = new RecordingProvider();
+        var bootstrap = new Bootstrap(new Runner(), ProviderCatalog.of(provider));
+        var enteredA = new CountDownLatch(1);
+        var enteredB = new CountDownLatch(1);
+        var releaseA = new CountDownLatch(1);
+        var releaseB = new CountDownLatch(1);
+
+        try {
+            var runA = startHeldRun(bootstrap, "a", enteredA, releaseA);
+            assertTrue(enteredA.await(5, TimeUnit.SECONDS));
+            var runB = startHeldRun(bootstrap, "b", enteredB, releaseB);
+            assertTrue(enteredB.await(5, TimeUnit.SECONDS));
+            assertEquals(2, provider.scopes.size());
+            var scopeA = provider.scopes.getFirst();
+            var scopeB = provider.scopes.getLast();
+            assertNotSame(scopeA, scopeB);
+
+            var stoppedA = runA.stop();
+            releaseA.countDown();
+            assertEquals(RunOutcome.Status.STOPPED, stoppedA.toCompletableFuture().get(5, TimeUnit.SECONDS).status());
+            runA.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            assertEquals(List.of("open transport", "open a", "close a", "close transport"), scopeA.events);
+            assertEquals(List.of("open transport", "open b"), scopeB.events);
+            assertFalse(runB.outcome().toCompletableFuture().isDone());
+
+            releaseB.countDown();
+            var resultB = runB.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            assertEquals(RunOutcome.Status.COMPLETED, resultB.status());
+            assertEquals(1, resultB.actionCounts().succeeded());
+            runB.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            assertEquals(List.of("open transport", "open a", "close a", "close transport"), scopeA.events);
+            assertEquals(List.of("open transport", "open b", "use b", "close b", "close transport"), scopeB.events);
+        } finally {
+            releaseA.countDown();
+            releaseB.countDown();
+        }
+    }
+
+    private static RunHandle startHeldRun(Bootstrap bootstrap, String name, CountDownLatch entered,
+            CountDownLatch release)
+            throws Exception {
+        return bootstrap.start(plan(user -> action("hold-client", context -> {
+            var client = context.client(name, RecordingClient.class);
+            entered.countDown();
+            assertTrue(release.await(10, TimeUnit.SECONDS));
+            if (name.equals("b")) {
+                client.use();
+            }
+            return true;
+        })), List.of(new ClientSpec<>(name, "recording", RecordingClient.class, 1)));
+    }
+
     private static ClientSpec<String, Integer> spec(String name, int settings) {
         return new ClientSpec<>(name, "fake", String.class, settings);
     }
@@ -129,6 +186,52 @@ class BootstrapTest {
 
     private static RunPlan plan(io.blaster.api.Scenario script) {
         return new RunPlan(List.of(new ScenarioPlan("demo", script)), new RunSettings("demo", 1));
+    }
+
+    private static final class RecordingProvider implements ProtocolProvider<RecordingClient, Integer> {
+        final List<RecordingScope> scopes = new CopyOnWriteArrayList<>();
+
+        public String id() {
+            return "recording";
+        }
+
+        public Class<RecordingClient> clientType() {
+            return RecordingClient.class;
+        }
+
+        public Class<Integer> settingsType() {
+            return Integer.class;
+        }
+
+        public void validate(Integer settings) {
+        }
+
+        public TransportScope<RecordingClient, Integer> openTransport() {
+            var scope = new RecordingScope();
+            scopes.add(scope);
+            return scope;
+        }
+    }
+
+    private static final class RecordingScope implements TransportScope<RecordingClient, Integer> {
+        final List<String> events = new CopyOnWriteArrayList<>(List.of("open transport"));
+
+        public ClientHandle<RecordingClient> openClient(String name, Integer settings) {
+            events.add("open " + name);
+            return new ClientHandle<>(new RecordingClient(name, events), () -> events.add("close " + name));
+        }
+
+        public void close() {
+            events.add("close transport");
+        }
+    }
+
+    private record RecordingClient(String name, List<String> events) {
+        void use() {
+            assertFalse(events.contains("close " + name));
+            assertFalse(events.contains("close transport"));
+            events.add("use " + name);
+        }
     }
 
     private static final class Fake implements ProtocolProvider<String, Integer> {
