@@ -2,6 +2,36 @@ import groovy.xml.XmlSlurper
 
 plugins {
     id 'base'
+    id 'com.diffplug.spotless' version '8.11.0'
+}
+
+repositories {
+    mavenCentral()
+}
+
+def javaSourceSets = provider {
+    subprojects.collectMany { project ->
+        def sets = project.extensions.findByType(SourceSetContainer)
+        sets == null ? [] : sets.collect { it.allJava }
+    }
+}
+
+spotless {
+    // Pilot mode. The full formatting scope becomes mandatory after the migration.
+    enforceCheck = false
+    encoding 'UTF-8'
+    lineEndings = com.diffplug.spotless.LineEnding.UNIX
+    java {
+        target files(javaSourceSets, fileTree('examples/java') { include '**/*.java' },
+                'examples/shared-state/SharedStateApplication.java',
+                'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterApplication.java',
+                'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterScenario.java')
+        removeUnusedImports()
+        eclipse('4.38').configFile('gradle/quality/eclipse-jdt.properties')
+        importOrder('java|javax', 'io.blaster', '', '\\#')
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
 }
 
 def coreAcceptanceSuites = [
