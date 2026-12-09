@@ -86,6 +86,38 @@ class ExclusivePoolTest {
         }
     }
 
+    @Test
+    void expiredLeaseCanBeAcquiredAgainAndStaleReleaseCannotAffectIt() throws Exception {
+        var now = new AtomicLong(100);
+        var callbacks = new LinkedBlockingQueue<Runnable>();
+        DeadlineTimer timer = new DeadlineTimer() {
+            public Ticket schedule(long deadline, Runnable callback) {
+                callbacks.add(callback);
+                return () -> true;
+            }
+            public void close() {}
+        };
+        var options = new PoolOptions(Strategy.EXCLUSIVE, 10, 100, null, null, false, null, Duration.ofNanos(8));
+        try (var pool = pool(1, options, new NanoClock(now::get), timer);
+             var first = new ExclusivePool.Owner(); var next = new ExclusivePool.Owner()) {
+            var old = first.acquire(pool, Optional::empty).orThrow();
+            var delayed = callbacks.poll(5, TimeUnit.SECONDS);
+            assertNotNull(delayed);
+            now.set(107);
+            assertTrue(old.active());
+            assertEquals(Reason.EXHAUSTED, reason(next.acquire(pool, Optional::empty)));
+            now.set(108);
+            assertFalse(old.active());
+            var current = next.acquire(pool, Optional::empty).orThrow();
+            delayed.run();
+            old.close();
+            assertTrue(current.active());
+            assertEquals(old.generation() + 1, current.generation());
+            pool.close();
+            assertFalse(current.active());
+        }
+    }
+
     private static CompletableFuture<AcquireResult> acquireOnThread(ExclusivePool.Owner owner, ExclusivePool pool) {
         var result = new CompletableFuture<AcquireResult>();
         Thread.startVirtualThread(() -> {

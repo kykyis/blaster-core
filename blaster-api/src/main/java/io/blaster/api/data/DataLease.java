@@ -8,6 +8,9 @@ public interface DataLease extends AutoCloseable {
 
     long generation();
 
+    /** Whether this generation is still the position's current delivery. */
+    boolean active();
+
     @Override
     void close();
 }

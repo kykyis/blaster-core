@@ -5,6 +5,7 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -29,6 +30,9 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     private final long[] generations;
     private final NanoClock clock;
     private final DeadlineTimer timer;
+    private final PriorityQueue<Handle> leases = new PriorityQueue<>(
+            (left, right) -> Long.compare(NanoClock.elapsed(right.deadline, left.deadline), 0));
+    private DeadlineTimer.Ticket leaseWake;
     private final ArrayDeque<Waiter> waiters = new ArrayDeque<>();
     private boolean closed;
 
@@ -94,6 +98,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
             return unavailable(Reason.EMPTY);
         }
         long now = clock.now();
+        expireLeases(now);
         var waitPolicy = pool.options().waitPolicy();
         if (waitPolicy == null) {
             return free.isEmpty() ? unavailable(Reason.EXHAUSTED) : reserve(owner);
@@ -157,13 +162,21 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         checkInterrupted();
         int position = free.getFirst();
         long generation = Math.incrementExact(generations[position]);
-        var handle = new Handle(owner, position, generation);
+        var duration = pool.options().leaseDuration();
+        long deadline = duration == null ? 0 : clock.now() + duration.toNanos();
+        var handle = new Handle(owner, position, generation, deadline);
         free.removeFirst();
         generations[position] = generation;
         active[position] = handle;
         if (Thread.interrupted()) {
             release(handle);
             throw new InterruptedException();
+        }
+        if (duration != null) {
+            leases.add(handle);
+            if (leases.peek() == handle) {
+                scheduleLeaseWake();
+            }
         }
         return new AcquireResult.Acquired(handle);
     }
@@ -181,10 +194,46 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     private synchronized void release(Handle handle) {
         int position = handle.position();
         if (active[position] == handle) {
-            active[position] = null;
-            free.addLast(position);
-            notifyAll();
+            boolean first = leases.peek() == handle;
+            leases.remove(handle);
+            returnPosition(position);
+            if (first) {
+                scheduleLeaseWake();
+            }
         }
+    }
+
+    private void returnPosition(int position) {
+        active[position] = null;
+        free.addLast(position);
+        notifyAll();
+    }
+
+    private void expireLeases(long now) {
+        boolean changed = false;
+        while (!leases.isEmpty() && expired(leases.peek().deadline, now)) {
+            returnPosition(leases.remove().position);
+            changed = true;
+        }
+        if (changed) {
+            scheduleLeaseWake();
+        }
+    }
+
+    private void scheduleLeaseWake() {
+        if (leaseWake != null) {
+            leaseWake.cancel();
+        }
+        leaseWake = leases.isEmpty() ? null : timer.schedule(leases.peek().deadline, this::onLeaseDeadline);
+    }
+
+    private synchronized void onLeaseDeadline() {
+        expireLeases(clock.now());
+    }
+
+    private synchronized boolean active(Handle handle) {
+        return active[handle.position] == handle
+                && (pool.options().leaseDuration() == null || !expired(handle.deadline, clock.now()));
     }
 
     private synchronized void releaseAll(Owner owner) {
@@ -200,6 +249,8 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         closed = true;
         java.util.Arrays.fill(active, null);
         free.clear();
+        leases.clear();
+        scheduleLeaseWake();
         notifyAll();
     }
 
@@ -207,16 +258,19 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         private final Owner owner;
         private final int position;
         private final long generation;
+        private final long deadline;
 
-        private Handle(Owner owner, int position, long generation) {
+        private Handle(Owner owner, int position, long generation, long deadline) {
             this.owner = owner;
             this.position = position;
             this.generation = generation;
+            this.deadline = deadline;
         }
 
         @Override public DataRow row() { return rows.get(position); }
         @Override public int position() { return position; }
         @Override public long generation() { return generation; }
+        @Override public boolean active() { return ExclusivePool.this.active(this); }
         @Override public void close() { release(this); }
     }
 }
