@@ -45,6 +45,11 @@ public final class IndexedPool implements DataPool, AutoCloseable {
         if (rows.isEmpty()) {
             return new PoolResult.Unavailable(pool.name(), Reason.EMPTY);
         }
+        if (pool.options().strategy() == Strategy.CYCLIC) {
+            var row = rows.get(index);
+            index = (index + 1) % rows.size();
+            return new PoolResult.Delivered(row);
+        }
         if (shuffled == null) {
             return new PoolResult.Delivered(rows.get(random.nextInt(rows.size())));
         }

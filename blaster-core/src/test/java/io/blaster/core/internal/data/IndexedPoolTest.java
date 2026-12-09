@@ -36,6 +36,12 @@ class IndexedPoolTest {
         assertEquals(new PoolResult.Unavailable("ids", PoolResult.Reason.EXHAUSTED), shuffled.next());
     }
 
+    @Test
+    void cyclicWrapsInOrderAndHandlesEmptySnapshots() {
+        assertEquals(List.of(0L, 1L, 2L, 0L, 1L, 2L), values(pool(Strategy.CYCLIC, 3), 6));
+        assertEquals(new PoolResult.Unavailable("ids", PoolResult.Reason.EMPTY), pool(Strategy.CYCLIC, 0).next());
+    }
+
     private static List<Long> values(IndexedPool pool, int count) {
         return IntStream.range(0, count).mapToObj(index -> pool.next().orThrow().getLong("id")).toList();
     }
