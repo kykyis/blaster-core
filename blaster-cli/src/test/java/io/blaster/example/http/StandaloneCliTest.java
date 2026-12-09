@@ -111,7 +111,7 @@ class StandaloneCliTest {
         var classes = Files.createDirectory(outside.resolve("classes"));
         var example = installation.resolve("examples/shared-state");
         var javaBin = Path.of(System.getProperty("java.home"), "bin");
-        var jars = installation.resolve("lib").resolve("*").toString();
+        var jars = installation.resolve("lib") + java.io.File.separator + "*";
         var compile = launchProcess(List.of(javaBin.resolve(WINDOWS ? "javac.exe" : "javac").toString(),
                 "--release", "25", "-cp", jars, "-d", classes.toString(),
                 example.resolve("SharedStateApplication.java").toString()), outside);
