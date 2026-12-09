@@ -8,7 +8,7 @@ import io.blaster.core.run.plan.PoolOptions;
 public record PoolSpec(String name, String source, Scope scope, Strategy strategy, Exhaustion onExhaustion,
                        int maxRows, long maxBytes, Long seed) {
     public enum Scope { USER, SCENARIO, WORKER, TEST }
-    public enum Strategy { SEQUENTIAL, RANDOM }
+    public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE }
     public enum Exhaustion { FAIL }
 
     public PoolSpec {

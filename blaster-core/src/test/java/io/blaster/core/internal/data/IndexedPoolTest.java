@@ -27,6 +27,15 @@ class IndexedPoolTest {
         assertEquals(new PoolResult.Unavailable("ids", PoolResult.Reason.EMPTY), pool(Strategy.RANDOM, 0).next());
     }
 
+    @Test
+    void shuffleEmitsOneRepeatablePermutation() {
+        var shuffled = pool(Strategy.SHUFFLE, 16);
+        var order = values(shuffled, 16);
+        assertEquals(order, values(pool(Strategy.SHUFFLE, 16), 16));
+        assertEquals(LongStream.range(0, 16).boxed().toList(), order.stream().sorted().toList());
+        assertEquals(new PoolResult.Unavailable("ids", PoolResult.Reason.EXHAUSTED), shuffled.next());
+    }
+
     private static List<Long> values(IndexedPool pool, int count) {
         return IntStream.range(0, count).mapToObj(index -> pool.next().orThrow().getLong("id")).toList();
     }
