@@ -8,11 +8,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
-import io.blaster.api.failure.ActionFailureException;
 import io.blaster.api.action.FailureDraft;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.failure.ActionFailureException;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -28,7 +29,8 @@ class FailureHandlerTest {
     private final List<ActionResult<?>> records = new ArrayList<>();
     private final AtomicLong now = new AtomicLong();
     private String cancellation;
-    private final ActionExecutor actions = new ActionExecutor(new NanoClock(now::get), () -> cancellation, records::add);
+    private final ActionExecutor actions = new ActionExecutor(new NanoClock(now::get), () -> cancellation,
+            records::add);
     private final IterationExecutor iterations = new IterationExecutor(actions);
 
     @Test
@@ -79,7 +81,9 @@ class FailureHandlerTest {
     void discardsRecoveryWhenTheHandlerThrows() {
         var original = new ActionFailureException("REJECTED", "Order rejected");
         var handlerError = new IOException("Fallback failed");
-        var action = action("first", context -> { throw original; }).onFailure((failure, draft) -> {
+        var action = action("first", context -> {
+            throw original;
+        }).onFailure((failure, draft) -> {
             draft.recover("fallback");
             throw handlerError;
         });

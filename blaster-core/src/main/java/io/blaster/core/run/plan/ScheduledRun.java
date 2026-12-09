@@ -5,11 +5,13 @@ import java.util.List;
 import java.util.Objects;
 
 /** The Java request for one scheduled scenario. */
-public record ScheduledRun(ScenarioPlan scenario, int users, int maxActiveUsers, Duration duration, ClosedProfile closedProfile, OpenProfile openProfile) {
+public record ScheduledRun(ScenarioPlan scenario, int users, int maxActiveUsers, Duration duration,
+        ClosedProfile closedProfile, OpenProfile openProfile) {
     public ScheduledRun {
         Objects.requireNonNull(scenario, "scenario");
         if (openProfile != null) {
-            if (closedProfile != null || users != 0 || maxActiveUsers <= 0 || !openProfile.duration().equals(duration)) {
+            if (closedProfile != null || users != 0 || maxActiveUsers <= 0
+                    || !openProfile.duration().equals(duration)) {
                 throw new IllegalArgumentException("Invalid open profile and cap");
             }
         } else if (closedProfile == null) {
@@ -24,7 +26,8 @@ public record ScheduledRun(ScenarioPlan scenario, int users, int maxActiveUsers,
         this(scenario, users, maxActiveUsers, duration, null, null);
     }
 
-    public ScheduledRun(ScenarioPlan scenario, int users, int maxActiveUsers, Duration duration, ClosedProfile profile) {
+    public ScheduledRun(ScenarioPlan scenario, int users, int maxActiveUsers, Duration duration,
+            ClosedProfile profile) {
         this(scenario, users, maxActiveUsers, duration, profile, null);
     }
 
@@ -39,6 +42,7 @@ public record ScheduledRun(ScenarioPlan scenario, int users, int maxActiveUsers,
         if (closedProfile != null) {
             return RunPlan.closed(scenario, maxActiveUsers, closedProfile);
         }
-        return new RunPlan(List.of(scenario), RunSettings.constantClosed(scenario.id(), users, maxActiveUsers, duration));
+        return new RunPlan(List.of(scenario),
+                RunSettings.constantClosed(scenario.id(), users, maxActiveUsers, duration));
     }
 }

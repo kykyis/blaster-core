@@ -1,20 +1,5 @@
 package io.blaster.core.run;
 
-import io.blaster.core.lifecycle.Lifecycle;
-import io.blaster.core.lifecycle.ResourceScope;
-import io.blaster.core.lifecycle.ScopeContext;
-import io.blaster.core.lifecycle.ScopeResult;
-import io.blaster.core.internal.execution.ActionObserver.Status;
-import io.blaster.core.internal.runtime.RunControl;
-import io.blaster.core.internal.runtime.VirtualUser;
-import io.blaster.core.internal.time.ManualDeadlineTimer;
-import io.blaster.core.run.plan.IterationPolicy;
-import io.blaster.core.run.plan.RunPlan;
-import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.run.plan.ScenarioPlan;
-import io.blaster.core.run.result.RunOutcome;
-import io.blaster.core.run.result.VuResult;
-
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -22,6 +7,21 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import io.blaster.core.internal.execution.ActionObserver.Status;
+import io.blaster.core.internal.runtime.RunControl;
+import io.blaster.core.internal.runtime.VirtualUser;
+import io.blaster.core.internal.time.ManualDeadlineTimer;
+import io.blaster.core.lifecycle.Lifecycle;
+import io.blaster.core.lifecycle.ResourceScope;
+import io.blaster.core.lifecycle.ScopeContext;
+import io.blaster.core.lifecycle.ScopeResult;
+import io.blaster.core.run.plan.IterationPolicy;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
+import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.RunOutcome;
+import io.blaster.core.run.result.VuResult;
 
 import org.junit.jupiter.api.Test;
 
@@ -84,7 +84,8 @@ class DeferredCleanupTest {
         var cleaning = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var scenario = new ScenarioPlan("orders", context -> action("pass", user -> true));
-        var hooks = new Lifecycle<ScopeContext, ScopeResult>(context -> {}, (context, result) -> {
+        var hooks = new Lifecycle<ScopeContext, ScopeResult>(context -> {
+        }, (context, result) -> {
             cleaning.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));
         });

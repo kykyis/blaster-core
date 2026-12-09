@@ -1,13 +1,13 @@
 package io.blaster.core.internal.data;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.List;
-import java.util.Optional;
 
 import io.blaster.api.data.AcquireResult;
 import io.blaster.api.data.DataRow;
@@ -20,6 +20,7 @@ import io.blaster.core.run.plan.PoolOptions;
 import io.blaster.core.run.plan.PoolOptions.Strategy;
 import io.blaster.core.run.plan.TestPool;
 import io.blaster.spi.data.DataSeed;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -63,13 +64,15 @@ class ExclusivePoolTest {
                 callbacks.add(callback);
                 return () -> true;
             }
-            public void close() {}
+            public void close() {
+            }
         };
         var options = new PoolOptions(Strategy.EXCLUSIVE, 10, 100, null, null, false,
                 new PoolOptions.Wait(2, Duration.ofNanos(10)));
         try (var pool = pool(1, options, new NanoClock(now::get), timer);
-             var initial = new ExclusivePool.Owner(); var oldest = new ExclusivePool.Owner();
-             var newest = new ExclusivePool.Owner()) {
+                var initial = new ExclusivePool.Owner();
+                var oldest = new ExclusivePool.Owner();
+                var newest = new ExclusivePool.Owner()) {
             var active = initial.acquire(pool, Optional::empty).orThrow();
             var first = acquireOnThread(oldest, pool);
             assertNotNull(callbacks.poll(5, TimeUnit.SECONDS));
@@ -98,11 +101,13 @@ class ExclusivePoolTest {
                 callbacks.add(callback);
                 return () -> true;
             }
-            public void close() {}
+            public void close() {
+            }
         };
         var options = new PoolOptions(Strategy.EXCLUSIVE, 10, 100, null, null, false, null, Duration.ofNanos(8));
         try (var pool = pool(1, options, new NanoClock(now::get), timer);
-             var first = new ExclusivePool.Owner(); var next = new ExclusivePool.Owner()) {
+                var first = new ExclusivePool.Owner();
+                var next = new ExclusivePool.Owner()) {
             var old = first.acquire(pool, Optional::empty).orThrow();
             var delayed = callbacks.poll(5, TimeUnit.SECONDS);
             assertNotNull(delayed);
@@ -170,12 +175,14 @@ class ExclusivePoolTest {
                 deadlines.add(callback);
                 return () -> true;
             }
-            public void close() {}
+            public void close() {
+            }
         };
         var options = new PoolOptions(Strategy.EXCLUSIVE, 10, 100, null, null, false,
                 new PoolOptions.Wait(1, Duration.ofSeconds(30)));
         try (var pool = pool(1, options, new NanoClock(() -> 0), timer);
-             var holder = new ExclusivePool.Owner(); var waiter = new ExclusivePool.Owner()) {
+                var holder = new ExclusivePool.Owner();
+                var waiter = new ExclusivePool.Owner()) {
             var active = holder.acquire(pool, Optional::empty).orThrow();
             var waiting = acquireOnThread(waiter, pool);
             assertNotNull(deadlines.poll(5, TimeUnit.SECONDS));

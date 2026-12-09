@@ -13,7 +13,8 @@ import io.blaster.spi.data.SourceReadException;
 
 /** Bounded, immutable rows for an indexed pool. Takes ownership of the source cursor. */
 final class RowSnapshot {
-    private RowSnapshot() {}
+    private RowSnapshot() {
+    }
 
     static List<DataRow> load(String name, DataCursor cursor, DataSchema schema, int maxRows, long maxBytes)
             throws Exception {

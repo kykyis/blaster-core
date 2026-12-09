@@ -16,6 +16,7 @@ import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.result.RevisionDecision.Status;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -47,12 +48,14 @@ class ClosedRevisionTest {
                 }
             });
             var profile = new ClosedProfile(0, 0, Duration.ofSeconds(1));
-            var handle = runner.start(RunPlan.scheduled(List.of(scenario), List.of(ScenarioSchedule.closed("work", profile)), 1));
+            var handle = runner
+                    .start(RunPlan.scheduled(List.of(scenario), List.of(ScenarioSchedule.closed("work", profile)), 1));
             try {
                 assertEquals(1_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
                 assertEquals(1_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
                 var activation = Duration.ofMillis(500);
-                assertEquals(Status.INVALID_TARGET, handle.reviseClosed(new ClosedRevision("work", 0, activation, 2)).status());
+                assertEquals(Status.INVALID_TARGET,
+                        handle.reviseClosed(new ClosedRevision("work", 0, activation, 2)).status());
                 assertEquals(Status.INVALID_OFFSET,
                         handle.reviseClosed(new ClosedRevision("work", 0, Duration.ofSeconds(1), 1)).status());
                 var start = new CountDownLatch(1);
@@ -66,7 +69,8 @@ class ClosedRevisionTest {
                     return handle.reviseClosed(command);
                 });
                 start.countDown();
-                var decisions = List.of(first.get(5, TimeUnit.SECONDS).status(), second.get(5, TimeUnit.SECONDS).status());
+                var decisions = List.of(first.get(5, TimeUnit.SECONDS).status(),
+                        second.get(5, TimeUnit.SECONDS).status());
                 assertTrue(decisions.contains(Status.ACCEPTED));
                 assertTrue(decisions.contains(Status.STALE_REVISION));
                 assertEquals(500_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
@@ -77,7 +81,8 @@ class ClosedRevisionTest {
                 assertTrue(clock.runNextReady());
                 RunFixtures.await(entered);
                 handle.stop();
-                assertEquals(Status.NOT_RUNNING, handle.reviseClosed(new ClosedRevision("work", 1, Duration.ofMillis(900), 0)).status());
+                assertEquals(Status.NOT_RUNNING,
+                        handle.reviseClosed(new ClosedRevision("work", 1, Duration.ofMillis(900), 0)).status());
             } finally {
                 release.countDown();
             }

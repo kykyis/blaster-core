@@ -8,6 +8,7 @@ import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.ResultCounts;
 import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;

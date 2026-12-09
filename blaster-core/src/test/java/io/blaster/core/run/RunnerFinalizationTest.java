@@ -14,6 +14,7 @@ import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -33,7 +34,8 @@ class RunnerFinalizationTest {
             }
             return 0;
         });
-        var lifecycle = new Lifecycle<ScopeContext, ScopeResult>(context -> {},
+        var lifecycle = new Lifecycle<ScopeContext, ScopeResult>(context -> {
+        },
                 (context, result) -> failClock.set(true));
         var scenario = new ScenarioPlan("work", user -> action("pass", context -> true));
         var plan = new RunPlan(List.of(scenario), new RunSettings("work", 1), lifecycle);

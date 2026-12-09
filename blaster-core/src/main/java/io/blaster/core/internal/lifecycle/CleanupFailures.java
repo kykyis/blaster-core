@@ -13,7 +13,8 @@ public final class CleanupFailures {
     private boolean interrupted;
 
     public CleanupFailures() {
-        this(failure -> {});
+        this(failure -> {
+        });
     }
 
     /** Reports each failure when it is registered by its owner. */

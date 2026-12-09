@@ -10,6 +10,7 @@ import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.time.NanoClock;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -19,7 +20,8 @@ class VirtualUserTest {
     @Test
     void publishesTheOutcomeBeforeConfirmingThreadExit() throws Exception {
         var user = new UserContext(UUID.randomUUID(), "orders", 1);
-        var actions = new ActionExecutor(new NanoClock(() -> 0), () -> null, result -> {});
+        var actions = new ActionExecutor(new NanoClock(() -> 0), () -> null, result -> {
+        });
         var iterations = new IterationExecutor(actions);
         var scenarioThread = new AtomicReference<Thread>();
         var actionThread = new AtomicReference<Thread>();

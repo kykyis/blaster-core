@@ -9,7 +9,8 @@ import java.util.List;
 public interface CustomProfile {
     Definition define();
 
-    sealed interface Definition permits Closed, Open {}
+    sealed interface Definition permits Closed, Open {
+    }
 
     record Closed(int initialUsers, List<ProfilePart> parts) implements Definition {
         public Closed {

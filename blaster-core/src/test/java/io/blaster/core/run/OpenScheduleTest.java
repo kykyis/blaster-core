@@ -16,6 +16,7 @@ import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -45,7 +46,8 @@ class OpenScheduleTest {
                 return ActionOutcome.success(true);
             });
             var scenario = new ScenarioPlan("work", user -> step, Lifecycle.none(),
-                    new Lifecycle<>(user -> {}, (user, result) -> {
+                    new Lifecycle<>(user -> {
+                    }, (user, result) -> {
                         cleaning.countDown();
                         RunFixtures.await(cleanupRelease);
                     }));
@@ -60,7 +62,8 @@ class OpenScheduleTest {
                     clock.close();
                 }
             });
-            var handle = runner.start(RunPlan.open(scenario, 1, new OpenProfile(BigDecimal.ONE, Duration.ofSeconds(1))));
+            var handle = runner
+                    .start(RunPlan.open(scenario, 1, new OpenProfile(BigDecimal.ONE, Duration.ofSeconds(1))));
             try {
                 assertEquals(ms(1000), scheduled.poll(5, TimeUnit.SECONDS));
                 assertEquals(ms(500), scheduled.poll(5, TimeUnit.SECONDS));

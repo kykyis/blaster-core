@@ -11,6 +11,7 @@ import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.result.VuResult;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,8 +32,12 @@ class ScheduledHistoryTest {
 
         var second = control.slots().launch("work", user -> new VirtualUser<>(user, () -> {
             var cleanup = control.userCleanup();
-            cleanup.closeResource(() -> { throw primary; }, error -> fail(error));
-            cleanup.closeResource(() -> { throw new IllegalStateException("Omitted cleanup"); }, error -> fail(error));
+            cleanup.closeResource(() -> {
+                throw primary;
+            }, error -> fail(error));
+            cleanup.closeResource(() -> {
+                throw new IllegalStateException("Omitted cleanup");
+            }, error -> fail(error));
             return new VuResult(VuResult.Status.FAILED, cleanup.primary(null), List.of(), cleanup.all(), null);
         }));
         assertTrue(second.user().join(Duration.ofSeconds(5)));

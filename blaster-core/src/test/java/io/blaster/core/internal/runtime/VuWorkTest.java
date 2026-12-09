@@ -13,6 +13,7 @@ import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.VuResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -29,11 +30,15 @@ class VuWorkTest {
 
     @Test
     void distinguishesIterationFailureFromVuFailure() {
-        var result = run(context -> action("fail", active -> { throw new IOException(); }));
+        var result = run(context -> action("fail", active -> {
+            throw new IOException();
+        }));
         assertEquals(VuResult.Status.COMPLETED, result.status());
         assertEquals(IterationResult.Status.FAILED, result.iterations().getFirst().status());
 
-        result = run(context -> { throw new AssertionError(); });
+        result = run(context -> {
+            throw new AssertionError();
+        });
         assertEquals(VuResult.Status.FAILED, result.status());
         assertEquals(BUILD_ITERATION, result.failure().phase());
 
@@ -44,7 +49,9 @@ class VuWorkTest {
     @Test
     void rejectsFailedFactoriesAtTheVuBoundary() {
         var result = run(context -> chain(action("first", active -> 1))
-                .thenWithResult(value -> { throw new IOException(); }));
+                .thenWithResult(value -> {
+                    throw new IOException();
+                }));
         assertEquals(VuResult.Status.FAILED, result.status());
         assertEquals(BUILD_NEXT_ACTION, result.failure().phase());
         assertEquals(1, results.size());
@@ -53,7 +60,9 @@ class VuWorkTest {
     @Test
     void classifiesInterruptedWorkAsCancelled() {
         try {
-            var result = run(context -> action("interrupt", active -> { throw new InterruptedException(); }));
+            var result = run(context -> action("interrupt", active -> {
+                throw new InterruptedException();
+            }));
             assertEquals(VuResult.Status.CANCELLED, result.status());
             assertEquals(IterationResult.Status.CANCELLED, result.iterations().getFirst().status());
             assertEquals("INTERRUPTED", result.failure().reason());

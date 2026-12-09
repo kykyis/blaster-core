@@ -12,6 +12,7 @@ import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -22,7 +23,8 @@ class NamedCheckTest {
     private final UserContext user = new UserContext(UUID.randomUUID(), "orders", 1);
     private final List<ActionResult<?>> records = new ArrayList<>();
     private final VuControl control = new VuControl(new Object());
-    private final ActionExecutor actions = new ActionExecutor(NanoClock.system(), control.lock(), control::currentCancellation, records::add, ActionObserver.NONE);
+    private final ActionExecutor actions = new ActionExecutor(NanoClock.system(), control.lock(),
+            control::currentCancellation, records::add, ActionObserver.NONE);
 
     @Test
     void checksValuesInOrderAndStopsAtTheFirstFailure() {
@@ -63,16 +65,22 @@ class NamedCheckTest {
     void reportsNullResultsAndExceptionsWithTheCheckName() {
         verifyFailure("INVALID_CHECK_RESULT", value -> null, null);
         var checked = new IOException("Check failed");
-        verifyFailure("IOException", value -> { throw checked; }, checked);
+        verifyFailure("IOException", value -> {
+            throw checked;
+        }, checked);
         var assertion = new AssertionError("Check failed");
-        verifyFailure("AssertionError", value -> { throw assertion; }, assertion);
+        verifyFailure("AssertionError", value -> {
+            throw assertion;
+        }, assertion);
     }
 
     @Test
     void interruptionSkipsTheFailureHandlerAndKeepsTheCheckName() {
         var exception = new InterruptedException("Check interrupted");
         try {
-            verifyFailure("INTERRUPTED", value -> { throw exception; }, exception);
+            verifyFailure("INTERRUPTED", value -> {
+                throw exception;
+            }, exception);
             assertTrue(Thread.currentThread().isInterrupted());
         } finally {
             Thread.interrupted();

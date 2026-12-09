@@ -7,11 +7,12 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-import io.blaster.core.run.RunFixtures;
 import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.RunFixtures;
 import io.blaster.core.run.result.ActionResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -20,7 +21,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class ActionCancellationTest {
     private final VuControl control = new VuControl(new Object());
     private final List<ActionResult<?>> records = new ArrayList<>();
-    private final ActionExecutor actions = new ActionExecutor(NanoClock.system(), control.lock(), control::currentCancellation, records::add, ActionObserver.NONE);
+    private final ActionExecutor actions = new ActionExecutor(NanoClock.system(), control.lock(),
+            control::currentCancellation, records::add, ActionObserver.NONE);
     private final UserContext user = new UserContext(UUID.randomUUID(), "orders", 1);
 
     @Test
@@ -44,7 +46,9 @@ class ActionCancellationTest {
     void cancellationInsideTheHandlerWinsWithoutBlockingTheHandler() throws Exception {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var action = action("run", context -> { throw new IOException(); }).onFailure((failure, draft) -> {
+        var action = action("run", context -> {
+            throw new IOException();
+        }).onFailure((failure, draft) -> {
             entered.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));
             draft.recover(42);

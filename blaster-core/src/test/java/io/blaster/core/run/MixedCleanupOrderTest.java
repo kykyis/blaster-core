@@ -17,6 +17,7 @@ import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -67,7 +68,8 @@ class MixedCleanupOrderTest {
                 ScenarioSchedule.closed("short", new ClosedProfile(1, 1, Duration.ofNanos(100))),
                 ScenarioSchedule.closed("long", new ClosedProfile(1, 1, Duration.ofNanos(1_000)))), 2);
         var plan = new RunPlan(scheduled.scenarios(), scheduled.settings(),
-                new Lifecycle<>(scope -> {}, (scope, result) -> runTeardown.set(result)),
+                new Lifecycle<>(scope -> {
+                }, (scope, result) -> runTeardown.set(result)),
                 null, null, null, null, scheduled.schedules());
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(plan);
@@ -105,7 +107,8 @@ class MixedCleanupOrderTest {
         assertEquals(List.of(first, second), outcome.cleanupFailures().stream().map(Failure::cause).toList());
         assertSame(scenarioFailure, outcome.scenarios().get("short").failure().cause());
         assertSame(userFailure, outcome.scenarios().get("long").failure().cause());
-        var failedUser = outcome.users().values().stream().filter(user -> user.failure() != null).findFirst().orElseThrow();
+        var failedUser = outcome.users().values().stream().filter(user -> user.failure() != null).findFirst()
+                .orElseThrow();
         assertSame(userFailure, failedUser.failure().cause());
         assertSame(userFailure, failedUser.cleanupFailures().getFirst().cause());
         var cleanup = assertThrows(ExecutionException.class,
@@ -120,15 +123,21 @@ class MixedCleanupOrderTest {
         var workFailure = new IllegalStateException("Work failed");
         var closeFailure = new IllegalArgumentException("User resource failed to close");
         var runTeardown = new AtomicReference<ScopeResult>();
-        var scenario = new ScenarioPlan("work", user -> { throw workFailure; },
+        var scenario = new ScenarioPlan("work", user -> {
+            throw workFailure;
+        },
                 Lifecycle.none(), new Lifecycle<>(user -> {
-                    user.registerResource(() -> { throw closeFailure; });
+                    user.registerResource(() -> {
+                        throw closeFailure;
+                    });
                     if (failPreparation) {
                         throw workFailure;
                     }
-                }, (user, result) -> {}));
+                }, (user, result) -> {
+                }));
         var plan = new RunPlan(List.of(scenario), new RunSettings("work", 1),
-                new Lifecycle<>(scope -> {}, (scope, result) -> runTeardown.set(result)));
+                new Lifecycle<>(scope -> {
+                }, (scope, result) -> runTeardown.set(result)));
         var handle = new Runner().start(plan);
         var outcome = RunFixtures.result(handle);
         assertEquals(RunOutcome.Status.FAILED, outcome.status());

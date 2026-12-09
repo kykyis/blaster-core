@@ -26,6 +26,7 @@ import io.blaster.core.run.plan.TestPool;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataSeed;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -47,8 +48,12 @@ class PoolPreparationStopTest {
             entered.countDown();
             RunFixtures.await(release);
             return new DataCursor() {
-                public Optional<DataRow> read() { return fail("No reads expected"); }
-                public void close() { firstCloses.incrementAndGet(); }
+                public Optional<DataRow> read() {
+                    return fail("No reads expected");
+                }
+                public void close() {
+                    firstCloses.incrementAndGet();
+                }
             };
         });
         var second = pool("second", scope, PoolOptions.SEQUENTIAL, seed -> {
@@ -56,10 +61,12 @@ class PoolPreparationStopTest {
             return fail("Stop must not open the next cursor");
         });
         var scenario = new ScenarioPlan("work", user -> fail("No iteration expected"), flags, Lifecycle.none());
-        var settings = new RunSettings("work", 1, 1, IterationPolicy.ONCE, null, Duration.ofSeconds(5), Duration.ofSeconds(1));
+        var settings = new RunSettings("work", 1, 1, IterationPolicy.ONCE, null, Duration.ofSeconds(5),
+                Duration.ofSeconds(1));
         var plan = new RunPlan(List.of(scenario), settings, scope == StateScope.SCENARIO ? Lifecycle.none() : flags);
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
-        var handle = runner.start(plan, new ResourceScope(), Map.of(), List.of(first, second), run -> {});
+        var handle = runner.start(plan, new ResourceScope(), Map.of(), List.of(first, second), run -> {
+        });
         try {
             RunFixtures.await(entered);
             handle.stop();
@@ -77,7 +84,8 @@ class PoolPreparationStopTest {
         assertEquals(0, hooks.get());
     }
 
-    private static TestPool pool(String name, StateScope scope, PoolOptions options, TestPool.ScopedCursorFactory factory) {
+    private static TestPool pool(String name, StateScope scope, PoolOptions options,
+            TestPool.ScopedCursorFactory factory) {
         return TestPool.scoped(name, new DataSchema(List.of()), factory, options,
                 new DataSeed(0, name, scope.name()), scope, Set.of("work"));
     }

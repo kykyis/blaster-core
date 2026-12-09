@@ -17,8 +17,8 @@ import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
-import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.VuResult;
 
@@ -41,11 +41,12 @@ public final class UserDrive {
     private boolean interrupted;
 
     public UserDrive(NanoClock clock, RunPlan plan, RunControl control, DeadlineTimer timer) {
-        this(clock, plan, control, timer, scenario -> {});
+        this(clock, plan, control, timer, scenario -> {
+        });
     }
 
     public UserDrive(NanoClock clock, RunPlan plan, RunControl control, DeadlineTimer timer,
-                     Consumer<String> completedScenario) {
+            Consumer<String> completedScenario) {
         this.completedScenario = completedScenario;
         this.clock = clock;
         this.plan = plan;
@@ -108,7 +109,8 @@ public final class UserDrive {
             boolean resample = false;
             while (retained < target && active.size() < plan.settings().maxActiveUsers()) {
                 int occupied = retained;
-                var status = launch(() -> elapsed() < end && occupied < control.closedAdmissionTarget(scenario, elapsed()), false);
+                var status = launch(
+                        () -> elapsed() < end && occupied < control.closedAdmissionTarget(scenario, elapsed()), false);
                 if (status != VuAdmission.Status.STARTED) {
                     if (status == VuAdmission.Status.ADMISSION_CLOSED) {
                         resample = true;
@@ -225,7 +227,7 @@ public final class UserDrive {
     }
 
     private VuAdmission.Status launch(ScenarioPlan scenario, IterationPolicy policy, BooleanSupplier eligible,
-                                      boolean lastFixed, long dueAt, boolean queued) {
+            boolean lastFixed, long dueAt, boolean queued) {
         var settings = plan.settings();
         var launch = control.slots().launch(scenario.id(), eligible, (user, reservedAt) -> {
             var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
@@ -300,7 +302,8 @@ public final class UserDrive {
             outcome = user.outcome().toCompletableFuture().join();
         } catch (CompletionException exception) {
             var cause = exception.getCause();
-            outcome = new VuResult(VuResult.Status.FAILED, new Failure(ActionExecutor.exceptionReason(cause), BODY, cause),
+            outcome = new VuResult(VuResult.Status.FAILED,
+                    new Failure(ActionExecutor.exceptionReason(cause), BODY, cause),
                     List.of(), List.of(), null);
         }
         control.confirmExit(id, user, outcome);

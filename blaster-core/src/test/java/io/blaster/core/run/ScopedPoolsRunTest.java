@@ -29,6 +29,7 @@ import io.blaster.core.run.plan.TestPool;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataSeed;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -100,7 +101,9 @@ class ScopedPoolsRunTest {
         }, PoolOptions.SEQUENTIAL, new DataSeed(0, "local", "SCENARIO"), StateScope.SCENARIO, Set.of("short", "long"));
         var common = new TestPool("common", SCHEMA, () -> rows(commonClosed::incrementAndGet));
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
-        var handle = runner.start(plan, new ResourceScope(), Map.of(), scopedPool ? List.of(local, common) : List.of(common), run -> {});
+        var handle = runner.start(plan, new ResourceScope(), Map.of(),
+                scopedPool ? List.of(local, common) : List.of(common), run -> {
+                });
         try {
             RunFixtures.await(enteredShort);
             RunFixtures.await(enteredLong);
@@ -135,9 +138,13 @@ class ScopedPoolsRunTest {
             return rows(closed::incrementAndGet);
         }, PoolOptions.SEQUENTIAL, new DataSeed(0, "personal", "USER"), StateScope.USER, Set.of("users"));
         var runner = new Runner();
-        var first = runner.start(plan, new ResourceScope(), Map.of(), List.of(pool), run -> {});
-        var second = runner.start(plan, new ResourceScope(), Map.of(), List.of(pool), run -> {});
-        for (var run : List.of(first, second, runner.start(plan, new ResourceScope(), Map.of(), List.of(pool), started -> {}))) {
+        var first = runner.start(plan, new ResourceScope(), Map.of(), List.of(pool), run -> {
+        });
+        var second = runner.start(plan, new ResourceScope(), Map.of(), List.of(pool), run -> {
+        });
+        for (var run : List.of(first, second,
+                runner.start(plan, new ResourceScope(), Map.of(), List.of(pool), started -> {
+                }))) {
             var result = RunFixtures.result(run);
             assertNull(result.failure());
             assertEquals(2, result.actionCounts().succeeded());
@@ -166,7 +173,9 @@ class ScopedPoolsRunTest {
             public Optional<DataRow> read() {
                 return ++index <= 2 ? Optional.of(DataRow.of(SCHEMA, (long) index)) : Optional.empty();
             }
-            public void close() { close.run(); }
+            public void close() {
+                close.run();
+            }
         };
     }
 }

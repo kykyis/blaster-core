@@ -4,12 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import io.blaster.api.failure.ActionFailureException;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.failure.ActionFailureException;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.IterationResult.Status;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -21,12 +22,15 @@ class ChainFailurePolicyTest {
     private final List<ActionResult<?>> records = new ArrayList<>();
     private final VuControl control = new VuControl(new Object());
     private final IterationExecutor executor = new IterationExecutor(
-            new ActionExecutor(new NanoClock(() -> 0), control.lock(), control::currentCancellation, records::add, ActionObserver.NONE));
+            new ActionExecutor(new NanoClock(() -> 0), control.lock(), control::currentCancellation, records::add,
+                    ActionObserver.NONE));
 
     @Test
     void skipsDependentFactoryAndKeepsTheFirstFailureAfterIndependentWork() {
         var rejected = new ActionFailureException("REJECTED", "Order rejected");
-        var first = action("first", context -> { throw rejected; });
+        var first = action("first", context -> {
+            throw rejected;
+        });
         var independent = action("independent", context -> "checked");
         var steps = chain(first).continueOnFailure()
                 .thenWithResult(value -> fail("Dependent factory must be skipped"))
@@ -41,7 +45,9 @@ class ChainFailurePolicyTest {
 
     @Test
     void preservesRequiredInputMissingAndDoesNotPassAStaleValueToSkippedSteps() {
-        var noValue = action("noValue", context -> { throw new IllegalStateException(); })
+        var noValue = action("noValue", context -> {
+            throw new IllegalStateException();
+        })
                 .onFailure((failure, draft) -> draft.recover());
         var steps = chain(noValue)
                 .thenWithResult(value -> fail("First dependent factory must be skipped"))
@@ -63,7 +69,9 @@ class ChainFailurePolicyTest {
     @Test
     void treatsTheSameActionAsOptionalOrRequiredAtEachOccurrence() {
         var cause = new ActionFailureException("REJECTED", "Order rejected");
-        var reusable = action("reusable", context -> { throw cause; });
+        var reusable = action("reusable", context -> {
+            throw cause;
+        });
         var independent = action("independent", context -> "checked");
         var required = chain(reusable);
         var optional = required.optional()
@@ -90,7 +98,9 @@ class ChainFailurePolicyTest {
                     assertEquals(42, value);
                     throw new IllegalStateException();
                 })).optional()
-                .then(action("required", context -> { throw requiredCause; }))
+                .then(action("required", context -> {
+                    throw requiredCause;
+                }))
                 .then(action("unreached", context -> fail()));
 
         var result = executor.execute(context -> steps, user);

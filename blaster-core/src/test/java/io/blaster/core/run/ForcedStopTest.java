@@ -1,18 +1,18 @@
 package io.blaster.core.run;
 
-import io.blaster.core.lifecycle.Lifecycle;
+import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicLong;
+
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.RunOutcome;
-
-import java.time.Duration;
-import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.jupiter.api.Test;
 

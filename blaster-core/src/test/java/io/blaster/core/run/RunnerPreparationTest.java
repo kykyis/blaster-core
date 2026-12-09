@@ -32,7 +32,8 @@ class RunnerPreparationTest {
                     throw new IOException("Second setup failed");
                 }, (scope, result) -> order.add("second teardown")), Lifecycle.none());
 
-        var handle = new Runner().start(new RunPlan(List.of(first, second), new RunSettings("first", 1), hooks("run", order)), external);
+        var handle = new Runner()
+                .start(new RunPlan(List.of(first, second), new RunSettings("first", 1), hooks("run", order)), external);
         var result = handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(RunOutcome.Status.FAILED, result.status());
         assertEquals(RunOutcome.Window.NOT_STARTED, result.window());
@@ -49,7 +50,8 @@ class RunnerPreparationTest {
     @Test
     void validatesDuplicateScenarioIds() {
         var scenario = new ScenarioPlan("orders", user -> fail());
-        assertThrows(IllegalArgumentException.class, () -> new RunPlan(List.of(scenario, scenario), new RunSettings("orders", 1)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new RunPlan(List.of(scenario, scenario), new RunSettings("orders", 1)));
     }
 
     private static Lifecycle<ScopeContext, ScopeResult> hooks(String name, List<String> order) {

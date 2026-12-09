@@ -12,8 +12,9 @@ import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
 
 public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
-                      Lifecycle<ScopeContext, ScopeResult> lifecycle, ClosedProfile closedProfile, OpenProfile openProfile,
-                      ArrivalWait arrivalWait, Duration startDelayThreshold, List<ScenarioSchedule> schedules, Map<String, String> excludedScenarios) {
+        Lifecycle<ScopeContext, ScopeResult> lifecycle, ClosedProfile closedProfile, OpenProfile openProfile,
+        ArrivalWait arrivalWait, Duration startDelayThreshold, List<ScenarioSchedule> schedules,
+        Map<String, String> excludedScenarios) {
     public RunPlan {
         scenarios = List.copyOf(scenarios);
         schedules = List.copyOf(schedules);
@@ -68,8 +69,8 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,
-                   ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait, Duration threshold,
-                   List<ScenarioSchedule> schedules) {
+            ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait, Duration threshold,
+            List<ScenarioSchedule> schedules) {
         this(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait, threshold, schedules, Map.of());
     }
 
@@ -79,7 +80,7 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,
-                   ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait, Duration threshold) {
+            ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait, Duration threshold) {
         this(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait, threshold, List.of());
     }
 
@@ -100,7 +101,7 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,
-                   ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait) {
+            ClosedProfile closedProfile, OpenProfile openProfile, ArrivalWait arrivalWait) {
         this(scenarios, settings, lifecycle, closedProfile, openProfile, arrivalWait, null);
     }
 
@@ -111,7 +112,7 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
     }
 
     public RunPlan(List<ScenarioPlan> scenarios, RunSettings settings, Lifecycle<ScopeContext, ScopeResult> lifecycle,
-                   ClosedProfile closedProfile, OpenProfile openProfile) {
+            ClosedProfile closedProfile, OpenProfile openProfile) {
         this(scenarios, settings, lifecycle, closedProfile, openProfile, null);
     }
 
@@ -120,7 +121,8 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
     }
 
     public static RunPlan closed(ScenarioPlan scenario, int cap, ClosedProfile profile) {
-        var settings = RunSettings.constantClosed(scenario.id(), Math.max(1, profile.peakUsers()), cap, profile.duration());
+        var settings = RunSettings.constantClosed(scenario.id(), Math.max(1, profile.peakUsers()), cap,
+                profile.duration());
         return new RunPlan(List.of(scenario), settings, Lifecycle.none(), profile, null);
     }
 

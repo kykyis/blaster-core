@@ -14,7 +14,8 @@ public final class VirtualUser<T> {
     private final Thread thread;
 
     public VirtualUser(UserContext user, Supplier<T> work) {
-        this(user, work, () -> {});
+        this(user, work, () -> {
+        });
     }
 
     public VirtualUser(UserContext user, Supplier<T> work, Runnable readyToJoin) {
@@ -22,7 +23,8 @@ public final class VirtualUser<T> {
     }
 
     VirtualUser(ThreadFactory threads, Supplier<T> work) {
-        this(threads, work, () -> {});
+        this(threads, work, () -> {
+        });
     }
 
     private VirtualUser(ThreadFactory threads, Supplier<T> work, Runnable readyToJoin) {

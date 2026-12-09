@@ -7,7 +7,7 @@ import java.util.OptionalDouble;
 
 /** Immutable HTTP measurements from one run window, keyed by action name. */
 public record HttpMetricsSnapshot(Map<String, HttpActionCounts> actions, HttpActionCounts total,
-                                  Optional<Duration> windowDuration) {
+        Optional<Duration> windowDuration) {
     private static final LatencySummary NO_LATENCY = new LatencySummary(0, 0,
             LatencySummary.Limit.EMPTY, LatencySummary.Limit.EMPTY, LatencySummary.Limit.EMPTY);
     private static final HttpMetricsSnapshot EMPTY = new HttpMetricsSnapshot(Map.of(),

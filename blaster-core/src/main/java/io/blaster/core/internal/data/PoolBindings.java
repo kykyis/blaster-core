@@ -54,7 +54,7 @@ public final class PoolBindings {
     }
 
     private NamedDataPools prepare(NamedDataPools parents, ResourceScope resources, Predicate<TestPool> selected,
-                                   String owner, boolean userSetup) throws Exception {
+            String owner, boolean userSetup) throws Exception {
         var bindings = new LinkedHashMap<String, DataPool>();
         for (var pool : declarations) {
             if (!selected.test(pool)) {

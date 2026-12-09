@@ -17,6 +17,7 @@ import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -28,23 +29,27 @@ class SharedStateRunTest {
         var longType = StateType.of(Long.class);
         var entered = new CountDownLatch(6);
         var release = new CountDownLatch(1);
-        var scenarios = List.of("one", "two").stream().map(id -> new ScenarioPlan(id, context -> action("state", user -> {
-            assertEquals(11L, user.vars().instance().variable("same", longType).get().value());
-            assertEquals(21L, user.vars().global().variable("same", longType).get().value());
-            assertEquals(31L, user.vars().scope(StateScope.TEST).variable("same", longType).get().value());
-            assertEquals(id.equals("one") ? 1L : 2L,
-                    user.vars().scope(StateScope.SCENARIO).variable("owner", longType).get().value());
-            user.vars().scope(StateScope.USER).counter("seen").increment(1);
-            user.vars().local().put("mutable", StringBuilder.class, new StringBuilder("local"));
-            entered.countDown();
-            RunFixtures.await(release);
-            return null;
-        }), new Lifecycle<>(scope -> {
-            assertThrows(IllegalArgumentException.class, () -> scope.vars().scope(StateScope.USER));
-            var cell = scope.vars().scope(StateScope.SCENARIO).variable("owner", longType);
-            assertFalse(cell.get().present());
-            cell.put(id.equals("one") ? 1L : 2L);
-        }, (scope, result) -> assertTrue(scope.vars().scope(StateScope.SCENARIO).variable("owner", longType).get().present())), Lifecycle.none())).toList();
+        var scenarios = List.of("one", "two").stream()
+                .map(id -> new ScenarioPlan(id, context -> action("state", user -> {
+                    assertEquals(11L, user.vars().instance().variable("same", longType).get().value());
+                    assertEquals(21L, user.vars().global().variable("same", longType).get().value());
+                    assertEquals(31L, user.vars().scope(StateScope.TEST).variable("same", longType).get().value());
+                    assertEquals(id.equals("one") ? 1L : 2L,
+                            user.vars().scope(StateScope.SCENARIO).variable("owner", longType).get().value());
+                    user.vars().scope(StateScope.USER).counter("seen").increment(1);
+                    user.vars().local().put("mutable", StringBuilder.class, new StringBuilder("local"));
+                    entered.countDown();
+                    RunFixtures.await(release);
+                    return null;
+                }), new Lifecycle<>(scope -> {
+                    assertThrows(IllegalArgumentException.class, () -> scope.vars().scope(StateScope.USER));
+                    var cell = scope.vars().scope(StateScope.SCENARIO).variable("owner", longType);
+                    assertFalse(cell.get().present());
+                    cell.put(id.equals("one") ? 1L : 2L);
+                }, (scope, result) -> assertTrue(
+                        scope.vars().scope(StateScope.SCENARIO).variable("owner", longType).get().present())),
+                        Lifecycle.none()))
+                .toList();
         var profile = new ClosedProfile(1, 1, Duration.ofNanos(100));
         var schedule = RunPlan.scheduled(scenarios, List.of(ScenarioSchedule.closed("one", profile),
                 ScenarioSchedule.closed("two", profile)), 2);
@@ -55,7 +60,8 @@ class SharedStateRunTest {
             worker.put(11L);
             scope.vars().global().variable("same", longType).put(21L);
             scope.vars().scope(StateScope.TEST).variable("same", longType).put(31L);
-        }, (scope, result) -> {});
+        }, (scope, result) -> {
+        });
         var plan = new RunPlan(schedule.scenarios(), schedule.settings(), lifecycle, null, null, null, null,
                 schedule.schedules());
         var clocks = IntStream.range(0, 3).mapToObj(index -> new ManualDeadlineTimer()).toList();

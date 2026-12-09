@@ -12,6 +12,7 @@ import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.result.VuResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -24,7 +25,8 @@ class RunnerAbortTest {
         var peerInterrupted = new CountDownLatch(1);
         var fatal = new LinkageError("Broken linkage");
         var teardown = new IOException("Teardown failed");
-        var hooks = new Lifecycle<UserContext, VuResult>(user -> {}, (user, result) -> {
+        var hooks = new Lifecycle<UserContext, VuResult>(user -> {
+        }, (user, result) -> {
             if (user.vuId() == 1) {
                 assertTrue(peerInterrupted.await(5, TimeUnit.SECONDS));
                 throw teardown;

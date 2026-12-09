@@ -9,7 +9,9 @@ public record Lifecycle<C, R>(Setup<C> setup, Teardown<C, R> teardown) {
     }
 
     public static <C, R> Lifecycle<C, R> none() {
-        return new Lifecycle<>(context -> {}, (context, result) -> {});
+        return new Lifecycle<>(context -> {
+        }, (context, result) -> {
+        });
     }
 
     @FunctionalInterface

@@ -13,6 +13,7 @@ import io.blaster.core.run.result.LatencySummary.Value;
 import io.blaster.core.run.result.RunOutcome.PendingStage;
 import io.blaster.core.run.result.RunOutcome.Status;
 import io.blaster.core.run.result.RunOutcome.Window;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -81,7 +82,7 @@ class ConsoleReportTest {
     }
 
     private static RunOutcome outcome(Status status, Window window, Failure failure, PendingStage pendingStage,
-                                      List<Long> pendingUsers, HttpMetricsSnapshot metrics) {
+            List<Long> pendingUsers, HttpMetricsSnapshot metrics) {
         var empty = new ResultCounts(0, 0, 0);
         return new RunOutcome(UUID.randomUUID(), status, window, failure, List.of(), Map.of(), List.of(),
                 pendingUsers, pendingStage, empty, empty, metrics);

@@ -10,6 +10,7 @@ import io.blaster.core.run.plan.ProfilePart;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -29,7 +30,8 @@ class CustomProfileTest {
 
     @Test
     void validatesInvalidCurvesAndCapsBeforePreparation() {
-        var scenario = new ScenarioPlan("work", user -> fail(), new Lifecycle<>(scope -> fail(), (scope, result) -> fail()),
+        var scenario = new ScenarioPlan("work", user -> fail(),
+                new Lifecycle<>(scope -> fail(), (scope, result) -> fail()),
                 Lifecycle.none());
         assertThrows(IllegalArgumentException.class, () -> ScenarioSchedule.custom("work",
                 () -> new CustomProfile.Closed(1, List.of())));

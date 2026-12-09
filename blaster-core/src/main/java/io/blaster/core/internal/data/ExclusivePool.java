@@ -51,9 +51,11 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         }
     }
 
-    public static ExclusivePool load(TestPool pool, DataCursor cursor, NanoClock clock, DeadlineTimer timer, BooleanSupplier cancelling) throws Exception {
+    public static ExclusivePool load(TestPool pool, DataCursor cursor, NanoClock clock, DeadlineTimer timer,
+            BooleanSupplier cancelling) throws Exception {
         var options = pool.options();
-        return new ExclusivePool(pool, RowSnapshot.load(pool.name(), cursor, pool.schema(), options.maxRows(), options.maxBytes()),
+        return new ExclusivePool(pool,
+                RowSnapshot.load(pool.name(), cursor, pool.schema(), options.maxRows(), options.maxBytes()),
                 clock, timer, cancelling);
     }
 
@@ -121,7 +123,10 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         }
     }
 
-    @Override public DataSchema schema() { return schema; }
+    @Override
+    public DataSchema schema() {
+        return schema;
+    }
 
     @Override
     public PoolResult next() {
@@ -345,10 +350,25 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
             this.deadline = deadline;
         }
 
-        @Override public DataRow row() { return row; }
-        @Override public int position() { return position; }
-        @Override public long generation() { return generation; }
-        @Override public boolean active() { return ExclusivePool.this.active(this); }
-        @Override public void close() { release(this); }
+        @Override
+        public DataRow row() {
+            return row;
+        }
+        @Override
+        public int position() {
+            return position;
+        }
+        @Override
+        public long generation() {
+            return generation;
+        }
+        @Override
+        public boolean active() {
+            return ExclusivePool.this.active(this);
+        }
+        @Override
+        public void close() {
+            release(this);
+        }
     }
 }

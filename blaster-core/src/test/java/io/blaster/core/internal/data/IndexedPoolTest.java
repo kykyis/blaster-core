@@ -1,8 +1,8 @@
 package io.blaster.core.internal.data;
 
 import java.util.List;
-import java.util.stream.LongStream;
 import java.util.stream.IntStream;
+import java.util.stream.LongStream;
 
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
@@ -12,6 +12,7 @@ import io.blaster.core.run.plan.PoolOptions;
 import io.blaster.core.run.plan.PoolOptions.Strategy;
 import io.blaster.core.run.plan.TestPool;
 import io.blaster.spi.data.DataSeed;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

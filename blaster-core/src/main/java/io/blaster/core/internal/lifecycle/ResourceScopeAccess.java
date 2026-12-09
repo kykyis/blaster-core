@@ -12,11 +12,13 @@ public final class ResourceScopeAccess {
         void close(S scope, CleanupFailures failures, Consumer<Error> onFatal);
     }
 
-    private record Closers(Close<ResourceScope> scope, Close<ResourceScope.Ownership> ownership) {}
+    private record Closers(Close<ResourceScope> scope, Close<ResourceScope.Ownership> ownership) {
+    }
 
     private static volatile Closers closers;
 
-    private ResourceScopeAccess() {}
+    private ResourceScopeAccess() {
+    }
 
     // ResourceScope installs these operations during its class initialization, before any scope exists.
     public static synchronized void install(Close<ResourceScope> scope, Close<ResourceScope.Ownership> ownership) {

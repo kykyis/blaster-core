@@ -1,8 +1,8 @@
 package io.blaster.core.run.plan;
 
-import io.blaster.core.internal.time.NanoClock;
-
 import java.time.Duration;
+
+import io.blaster.core.internal.time.NanoClock;
 
 public record IterationPolicy(long maxIterations, Duration window) {
     public static final IterationPolicy ONCE = new IterationPolicy(1, null);

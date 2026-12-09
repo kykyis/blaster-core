@@ -33,7 +33,8 @@ public final class ClosedProfile {
             }
             endVus = curve.segments().getLast().to().intValueExact();
         } catch (ArithmeticException invalid) {
-            throw new IllegalArgumentException("Closed targets must be whole user counts in the supported range", invalid);
+            throw new IllegalArgumentException("Closed targets must be whole user counts in the supported range",
+                    invalid);
         }
         peakUsers = peak;
     }

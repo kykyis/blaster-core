@@ -16,6 +16,7 @@ import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;

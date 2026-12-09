@@ -6,10 +6,11 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import io.blaster.api.failure.ActionFailureException;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.failure.ActionFailureException;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -42,7 +43,9 @@ class ChainTest {
     @Test
     void stopsOnTheFirstFailureAndKeepsItsCause() {
         var cause = new ActionFailureException("REJECTED", "Order rejected");
-        var first = action("first", context -> { throw cause; });
+        var first = action("first", context -> {
+            throw cause;
+        });
         var second = action("second", context -> fail("Second action must not run"));
 
         var outcome = executor.execute(context -> chain(first).then(second), user);
@@ -83,7 +86,9 @@ class ChainTest {
     @Test
     void attributesFactoryExceptionsToTheIterationWithoutRecordingANextAction() {
         var cause = new IOException("factory failed");
-        var chain = chain(action("first", context -> 42)).thenWithResult(value -> { throw cause; });
+        var chain = chain(action("first", context -> 42)).thenWithResult(value -> {
+            throw cause;
+        });
 
         var result = executor.execute(context -> chain, user);
         assertEquals(BUILD_NEXT_ACTION, result.failure().phase());

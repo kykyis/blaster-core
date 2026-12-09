@@ -2,35 +2,35 @@ package io.blaster.core.run;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadFactory;
-import java.util.function.Function;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
-import io.blaster.core.run.plan.TestPool;
-import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
+import io.blaster.api.failure.Failure;
+import io.blaster.core.internal.data.PoolBindings;
+import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
 import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
-import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
-import io.blaster.core.lifecycle.ScopeContext;
-import io.blaster.core.lifecycle.ScopeResult;
-import io.blaster.core.internal.data.PoolBindings;
-import io.blaster.core.internal.state.RunSharedState;
-import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.UserDrive;
+import io.blaster.core.internal.state.RunSharedState;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.lifecycle.ResourceScope;
+import io.blaster.core.lifecycle.ScopeContext;
+import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.plan.ClosedProfile;
-import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.ScenarioSchedule;
+import io.blaster.core.run.plan.TestPool;
 
 import static io.blaster.api.failure.Failure.Phase.SETUP;
 
@@ -70,17 +70,18 @@ public final class Runner {
     }
 
     public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients) {
-        return start(plan, externalResources, clients, handle -> {});
+        return start(plan, externalResources, clients, handle -> {
+        });
     }
 
     /** Publishes the handle before the coordinator can start preparing the run. */
     public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients,
-                           Consumer<RunHandle> onHandoff) {
+            Consumer<RunHandle> onHandoff) {
         return start(plan, externalResources, clients, List.of(), onHandoff);
     }
 
     public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients,
-                           List<TestPool> pools, Consumer<RunHandle> onHandoff) {
+            List<TestPool> pools, Consumer<RunHandle> onHandoff) {
         Objects.requireNonNull(onHandoff, "onHandoff");
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
@@ -95,7 +96,8 @@ public final class Runner {
             openedTimer = timer;
             var settings = plan.settings();
             var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
-                    settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(), bindings,
+                    settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(),
+                    bindings,
                     plan.profileDuration() != null ? 32 : Integer.MAX_VALUE);
             if (plan.openProfile() != null) {
                 control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
@@ -104,7 +106,8 @@ public final class Runner {
                 control.configureSchedules(List.of(ScenarioSchedule.open(settings.scenarioId(), plan.openProfile())));
             } else if (settings.scheduledClosed()) {
                 var curve = plan.closedProfile() == null
-                        ? new ClosedProfile(settings.users(), settings.users(), plan.profileDuration()) : plan.closedProfile();
+                        ? new ClosedProfile(settings.users(), settings.users(), plan.profileDuration())
+                        : plan.closedProfile();
                 control.configureSchedules(List.of(ScenarioSchedule.closed(settings.scenarioId(), curve)));
             } else {
                 control.configureSchedules(plan.schedules());
@@ -113,11 +116,13 @@ public final class Runner {
             published = handle;
             control.attach(handle::publish);
             onHandoff.accept(handle);
-            coordinators.newThread(() -> runCoordinator(runId, plan, ownership, handle, control, timer, testPools)).start();
+            coordinators.newThread(() -> runCoordinator(runId, plan, ownership, handle, control, timer, testPools))
+                    .start();
             return handle;
         } catch (RuntimeException | Error failure) {
             var cleanup = new CleanupFailures();
-            ResourceScopeAccess.close(ownership, cleanup, error -> {});
+            ResourceScopeAccess.close(ownership, cleanup, error -> {
+            });
             for (var item : cleanup.all()) {
                 if (item.cause() != failure) {
                     failure.addSuppressed(item.cause());
@@ -143,7 +148,7 @@ public final class Runner {
     }
 
     private void runCoordinator(UUID runId, RunPlan plan, ResourceScope.Ownership ownership, RunHandle handle,
-                                RunControl control, DeadlineTimer timer, List<TestPool> testPools) {
+            RunControl control, DeadlineTimer timer, List<TestPool> testPools) {
         List<Failure> failures;
         try {
             failures = coordinate(runId, plan, ownership, control, timer, testPools);
@@ -169,7 +174,7 @@ public final class Runner {
     }
 
     private List<Failure> coordinate(UUID runId, RunPlan plan, ResourceScope.Ownership ownership,
-                                     RunControl control, DeadlineTimer timer, List<TestPool> testPools) {
+            RunControl control, DeadlineTimer timer, List<TestPool> testPools) {
         var poolResources = new ResourceScope();
         var poolBindings = new PoolBindings(testPools, control, clock, timer);
         control.poolBindings(poolBindings);
@@ -219,7 +224,8 @@ public final class Runner {
             }
         } catch (Throwable cause) {
             var reason = cause instanceof InterruptedException && control.forceDue()
-                    ? "RUN_STOP" : ActionExecutor.exceptionReason(cause);
+                    ? "RUN_STOP"
+                    : ActionExecutor.exceptionReason(cause);
             failure = new Failure(reason, SETUP, cause);
             control.failScenario(preparingScenario, failure);
             if (cause instanceof Error && !(cause instanceof AssertionError)) {
@@ -231,14 +237,16 @@ public final class Runner {
                 control.beginCleanup(failure);
             } finally {
                 java.util.function.Consumer<Error> onFatal = error -> control.abort(
-                        new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
+                        new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error),
+                        null);
                 for (var entry : scopes.reversed().entrySet()) {
                     var id = entry.getKey();
                     var early = earlyCleanup.get(id);
                     if (early != null) {
                         cleanup.closeResource(early::join, onFatal);
                     } else {
-                        var ran = windowOpened && (!plan.schedules().isEmpty() || id.equals(plan.settings().scenarioId()));
+                        var ran = windowOpened
+                                && (!plan.schedules().isEmpty() || id.equals(plan.settings().scenarioId()));
                         closeScenario(entry.getValue(), control.scenarioResult(id, ran), control);
                     }
                 }
@@ -258,6 +266,7 @@ public final class Runner {
                 new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null));
         var failure = cleanup.primary(result.failure());
         control.finishScenario(scenario.plan().id(), result.failure() == null && failure != null
-                ? new ScopeResult(failure) : result);
+                ? new ScopeResult(failure)
+                : result);
     }
 }

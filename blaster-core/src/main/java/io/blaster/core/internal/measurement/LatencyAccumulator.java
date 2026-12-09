@@ -6,6 +6,7 @@ import io.blaster.core.run.result.LatencySummary;
 import io.blaster.core.run.result.LatencySummary.Limit;
 import io.blaster.core.run.result.LatencySummary.Percentile;
 import io.blaster.core.run.result.LatencySummary.Value;
+
 import org.HdrHistogram.Histogram;
 
 public final class LatencyAccumulator {

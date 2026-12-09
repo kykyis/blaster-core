@@ -2,15 +2,15 @@ package io.blaster.core.internal.execution;
 
 import java.util.Objects;
 
+import io.blaster.api.Scenario;
 import io.blaster.api.action.Action;
 import io.blaster.api.action.ActionOutcome;
 import io.blaster.api.action.Chain;
-import io.blaster.api.failure.Failure;
 import io.blaster.api.action.Iteration;
-import io.blaster.api.Scenario;
 import io.blaster.api.context.UserContext;
-import io.blaster.core.run.result.IterationResult.Status;
+import io.blaster.api.failure.Failure;
 import io.blaster.core.run.result.IterationResult;
+import io.blaster.core.run.result.IterationResult.Status;
 
 import static io.blaster.api.failure.Failure.Phase.BUILD_ITERATION;
 import static io.blaster.api.failure.Failure.Phase.BUILD_NEXT_ACTION;
@@ -105,7 +105,8 @@ public final class IterationExecutor {
         var cancellation = actions.currentCancellation(failure == null ? Failure.Phase.BODY : failure.phase(), failure);
         if (cancellation != null) {
             return cancelled(failure != null && failure.reason().equals(cancellation.reason())
-                    ? failure : cancellation);
+                    ? failure
+                    : cancellation);
         }
         return completed(failure);
     }

@@ -1,17 +1,17 @@
 package io.blaster.core.run;
 
-import io.blaster.core.lifecycle.Lifecycle;
-import io.blaster.core.lifecycle.ResourceScope;
-import io.blaster.core.internal.time.NanoClock;
-import io.blaster.core.run.plan.RunPlan;
-import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.run.plan.ScenarioPlan;
-import io.blaster.core.run.result.RunOutcome;
-
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.lifecycle.Lifecycle;
+import io.blaster.core.lifecycle.ResourceScope;
+import io.blaster.core.run.plan.RunPlan;
+import io.blaster.core.run.plan.RunSettings;
+import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.RunOutcome;
 
 import org.junit.jupiter.api.Test;
 
@@ -52,7 +52,9 @@ class ResourceHandoffTest {
         var closed = new AtomicInteger();
         scope.register(closed::incrementAndGet);
         var failStart = new IllegalStateException("Coordinator unavailable");
-        var runner = new Runner(NanoClock.system(), task -> { throw failStart; });
+        var runner = new Runner(NanoClock.system(), task -> {
+            throw failStart;
+        });
         var plan = new RunPlan(List.of(new ScenarioPlan("scope", user -> fail())), new RunSettings("scope", 1));
 
         assertSame(failStart, assertThrows(IllegalStateException.class, () -> runner.start(plan, scope)));

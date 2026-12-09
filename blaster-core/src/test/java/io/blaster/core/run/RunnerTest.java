@@ -31,7 +31,8 @@ class RunnerTest {
             ids.add(user.vuId());
             barrier.await(5, TimeUnit.SECONDS);
             return null;
-        }), new Lifecycle<>(scope -> setup.incrementAndGet(), (scope, result) -> {}), Lifecycle.none());
+        }), new Lifecycle<>(scope -> setup.incrementAndGet(), (scope, result) -> {
+        }), Lifecycle.none());
         var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("orders", 4)));
         var result = handle.outcome().toCompletableFuture().get(8, TimeUnit.SECONDS);
 

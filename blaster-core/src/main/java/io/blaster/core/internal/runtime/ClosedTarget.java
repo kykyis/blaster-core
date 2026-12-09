@@ -59,7 +59,8 @@ final class ClosedTarget {
 
     void advance(long now) {
         if (pending != null && now >= activatesAt && now < horizon) {
-            applied = new AppliedRevision(revision, pending.effectiveFrom(), Duration.ofNanos(now), pending.targetUsers());
+            applied = new AppliedRevision(revision, pending.effectiveFrom(), Duration.ofNanos(now),
+                    pending.targetUsers());
             peak = Math.max(peak, pending.targetUsers());
             pending = null;
         }

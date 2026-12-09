@@ -14,35 +14,35 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
 
-import io.blaster.api.failure.Failure;
 import io.blaster.api.context.NamedClients;
 import io.blaster.api.data.NamedDataPools;
-import io.blaster.core.internal.data.PoolCancellation;
+import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.data.PoolBindings;
-import io.blaster.core.internal.state.RunSharedState;
+import io.blaster.core.internal.data.PoolCancellation;
 import io.blaster.core.internal.execution.ActionObserver;
+import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
-import io.blaster.core.run.result.ActionResult;
+import io.blaster.core.internal.state.RunSharedState;
+import io.blaster.core.internal.time.DeadlineTimer;
+import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.plan.ClosedRevision;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.ScenarioSchedule;
+import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.HttpMetricsSnapshot;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.RevisionDecision;
 import io.blaster.core.run.result.RevisionDecision.Status;
 import io.blaster.core.run.result.RunOutcome;
-import io.blaster.core.run.result.SchedulingSnapshot;
 import io.blaster.core.run.result.ScenarioMetrics;
+import io.blaster.core.run.result.SchedulingSnapshot;
 import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
-import io.blaster.core.internal.lifecycle.CleanupFailures;
-import io.blaster.core.lifecycle.ScopeResult;
-import io.blaster.core.run.result.VuResult;
 import io.blaster.core.run.result.VuHistory;
-import io.blaster.core.internal.time.DeadlineTimer;
-import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.result.VuResult;
 
 public final class RunControl {
     private final UUID runId;
@@ -76,7 +76,8 @@ public final class RunControl {
     private final List<Failure> cleanupFailures = new ArrayList<>();
     private final Set<Failure> sampledVuCleanup = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private Consumer<RunOutcome> publisher;
-    private Runnable wakeDriver = () -> {};
+    private Runnable wakeDriver = () -> {
+    };
     private RunOutcome snapshot;
     private RunOutcome.Window window = RunOutcome.Window.NOT_STARTED;
     private RunOutcome.PendingStage stage = RunOutcome.PendingStage.PREPARATION;
@@ -101,22 +102,26 @@ public final class RunControl {
         this(runId, maxUsers, NanoClock.system(), null, 0, 0);
     }
 
-    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos) {
+    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos,
+            long interruptWaitNanos) {
         this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, HistorySettings.DEFAULT);
     }
 
-    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
-               HistorySettings history) {
+    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos,
+            long interruptWaitNanos,
+            HistorySettings history) {
         this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, history, NamedClients.empty());
     }
 
-    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
-               HistorySettings history, NamedClients clients) {
+    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos,
+            long interruptWaitNanos,
+            HistorySettings history, NamedClients clients) {
         this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, history, clients, Integer.MAX_VALUE);
     }
 
-    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos, long interruptWaitNanos,
-                      HistorySettings history, NamedClients clients, int vuSampleLimit) {
+    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos,
+            long interruptWaitNanos,
+            HistorySettings history, NamedClients clients, int vuSampleLimit) {
         if (vuSampleLimit <= 0) {
             throw new IllegalArgumentException("Expected a positive virtual user sample limit");
         }
@@ -138,7 +143,8 @@ public final class RunControl {
 
     public synchronized void configureSchedules(List<ScenarioSchedule> schedules) {
         for (var entry : schedules) {
-            scenarioMetrics.put(entry.scenarioId(), new ScenarioMeasurements(entry, this, this::acceptingHttpEvents, open));
+            scenarioMetrics.put(entry.scenarioId(),
+                    new ScenarioMeasurements(entry, this, this::acceptingHttpEvents, open));
         }
     }
 
@@ -282,7 +288,8 @@ public final class RunControl {
     }
 
     private long admissionElapsed(long boundary) {
-        return window == RunOutcome.Window.NOT_STARTED ? -1
+        return window == RunOutcome.Window.NOT_STARTED
+                ? -1
                 : NanoClock.elapsed(windowStart, stopped ? stoppedAt : boundary);
     }
 
@@ -292,7 +299,8 @@ public final class RunControl {
             open.finishWindow(elapsed);
             return Optional.of(open.snapshot(elapsed, stopped));
         }
-        var rows = scenarioMetrics.values().stream().map(row -> row.arrivals).filter(java.util.Objects::nonNull).toList();
+        var rows = scenarioMetrics.values().stream().map(row -> row.arrivals).filter(java.util.Objects::nonNull)
+                .toList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(OpenMeasurements.aggregate(rows, elapsed, stopped));
     }
 
@@ -395,7 +403,8 @@ public final class RunControl {
             if (retained <= target) {
                 break;
             }
-            if (working.contains(entry.getKey()) && belongsTo(entry.getKey(), scenario) && !entry.getValue().retiring()) {
+            if (working.contains(entry.getKey()) && belongsTo(entry.getKey(), scenario)
+                    && !entry.getValue().retiring()) {
                 entry.getValue().retire();
                 var row = scenarioMetrics.get(scenarioByUser.get(entry.getKey()));
                 if (row != null) {
@@ -542,8 +551,8 @@ public final class RunControl {
 
     private Map<String, ScopeResult> scenarioSnapshot() {
         var results = new LinkedHashMap<String, ScopeResult>();
-        scenarioFailures.forEach((id, failure) ->
-                results.put(id, scenarioResults.getOrDefault(id, scenarioResult(id, window != RunOutcome.Window.NOT_STARTED))));
+        scenarioFailures.forEach((id, failure) -> results.put(id,
+                scenarioResults.getOrDefault(id, scenarioResult(id, window != RunOutcome.Window.NOT_STARTED))));
         return results;
     }
 
@@ -608,16 +617,19 @@ public final class RunControl {
             if (result.status() == VuResult.Status.FAILED) {
                 failScenario(scenario, result.failure());
             }
-            userExits.record(result.status() == VuResult.Status.COMPLETED, result.status() == VuResult.Status.CANCELLED);
+            userExits.record(result.status() == VuResult.Status.COMPLETED,
+                    result.status() == VuResult.Status.CANCELLED);
             if (confirmed.size() < vuSampleLimit) {
                 var retained = result.cleanupFailures().stream().filter(sampledVuCleanup::contains).toList();
-                confirmed.put(id, retained.size() == result.cleanupFailures().size() ? result
+                confirmed.put(id, retained.size() == result.cleanupFailures().size()
+                        ? result
                         : new VuResult(result.status(), result.failure(), result.iterations(), retained,
                                 result.detail(), result.iterationCounts()));
             }
             // A cleanup-only failure uses the first registered cleanup diagnostic as its VU cause.
             if (workFailure == null && result.status() == VuResult.Status.FAILED
-                    && (result.cleanupFailures().isEmpty() || result.cleanupFailures().getFirst() != result.failure())) {
+                    && (result.cleanupFailures().isEmpty()
+                            || result.cleanupFailures().getFirst() != result.failure())) {
                 workFailure = result.failure();
             }
         }
@@ -736,7 +748,8 @@ public final class RunControl {
 
     private HttpMetricsSnapshot httpSnapshot(long boundary) {
         long end = windowEnd == null ? boundary : windowEnd;
-        var duration = window == RunOutcome.Window.NOT_STARTED ? Optional.<Duration>empty()
+        var duration = window == RunOutcome.Window.NOT_STARTED
+                ? Optional.<Duration>empty()
                 : Optional.of(Duration.ofNanos(NanoClock.elapsed(windowStart, end)));
         return httpMeasurements.freeze(duration);
     }
@@ -751,7 +764,8 @@ public final class RunControl {
             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
             publish(new RunOutcome(runId, status, window, primaryFailure(),
                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(), scheduling(resultAt), scenarioSnapshot(), scenarioMetrics(resultAt)));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(),
+                    scheduling(resultAt), scenarioSnapshot(), scenarioMetrics(resultAt)));
         }
     }
 
@@ -818,12 +832,16 @@ public final class RunControl {
         sampledVuCleanup.clear();
         if (snapshot == null) {
             var primary = primaryFailure();
-            var status = fatal != null ? RunOutcome.Status.ABORTED : stopped ? RunOutcome.Status.STOPPED
-                    : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
+            var status = fatal != null
+                    ? RunOutcome.Status.ABORTED
+                    : stopped
+                            ? RunOutcome.Status.STOPPED
+                            : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
             long boundary = clock.now();
             publish(new RunOutcome(runId, status, window, primary,
                     cleanupFailures, confirmed, actions, List.of(), null,
-                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(boundary), vuHistory(), scheduling(boundary), scenarioSnapshot(), scenarioMetrics(boundary)));
+                    actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(boundary), vuHistory(),
+                    scheduling(boundary), scenarioSnapshot(), scenarioMetrics(boundary)));
         }
         return List.copyOf(cleanupFailures);
     }

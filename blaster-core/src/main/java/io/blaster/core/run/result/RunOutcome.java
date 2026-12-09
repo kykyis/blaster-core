@@ -11,10 +11,10 @@ import io.blaster.api.failure.Failure;
 import io.blaster.core.lifecycle.ScopeResult;
 
 public record RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
-                         Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
-                         PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
-                         HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling,
-                         Map<String, ScopeResult> scenarios, Map<String, ScenarioMetrics> scenarioMetrics) {
+        Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+        PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
+        HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling,
+        Map<String, ScopeResult> scenarios, Map<String, ScenarioMetrics> scenarioMetrics) {
     public enum Status {
         COMPLETED, STOPPED, FAILED, STOP_INCOMPLETE, ABORTED
     }
@@ -28,41 +28,41 @@ public record RunOutcome(UUID runId, Status status, Window window, Failure failu
     }
 
     public RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
-                      Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
-                      PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts) {
+            Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+            PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts) {
         this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
                 actionCounts, iterationCounts, HttpMetricsSnapshot.empty());
     }
 
     public RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
-                      Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
-                      PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
-                      HttpMetricsSnapshot httpMetrics) {
+            Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+            PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
+            HttpMetricsSnapshot httpMetrics) {
         this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
                 actionCounts, iterationCounts, httpMetrics, VuHistory.of(users.values()));
     }
 
     public RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
-                      Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
-                      PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
-                      HttpMetricsSnapshot httpMetrics, VuHistory vuHistory) {
+            Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+            PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
+            HttpMetricsSnapshot httpMetrics, VuHistory vuHistory) {
         this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
                 actionCounts, iterationCounts, httpMetrics, vuHistory, Optional.empty());
     }
 
     public RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
-                      Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
-                      PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
-                      HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling) {
+            Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+            PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
+            HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling) {
         this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
                 actionCounts, iterationCounts, httpMetrics, vuHistory, scheduling, Map.of());
     }
 
     public RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
-                      Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
-                      PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
-                      HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling,
-                      Map<String, ScopeResult> scenarios) {
+            Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+            PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
+            HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling,
+            Map<String, ScopeResult> scenarios) {
         this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage,
                 actionCounts, iterationCounts, httpMetrics, vuHistory, scheduling, scenarios, Map.of());
     }

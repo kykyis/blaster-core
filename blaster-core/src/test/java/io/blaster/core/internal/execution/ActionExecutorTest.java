@@ -1,14 +1,15 @@
 package io.blaster.core.internal.execution;
 
 import java.io.IOException;
-import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
-import io.blaster.api.failure.ActionFailureException;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.failure.ActionFailureException;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -19,7 +20,8 @@ class ActionExecutorTest {
     private final List<ActionResult<?>> results = new ArrayList<>();
     private final UserContext user = new UserContext(UUID.randomUUID(), "scenario", 1);
     private String cancellation;
-    private final ActionExecutor executor = new ActionExecutor(new NanoClock(() -> 0), () -> cancellation, results::add);
+    private final ActionExecutor executor = new ActionExecutor(new NanoClock(() -> 0), () -> cancellation,
+            results::add);
 
     @Test
     void runsOnTheCallingThreadAndRecordsPresentNull() {
@@ -72,7 +74,9 @@ class ActionExecutorTest {
     void recordsFatalErrorsOnceAndRethrowsTheOriginal() {
         var error = new LinkageError("broken");
         assertSame(error, assertThrows(LinkageError.class,
-                () -> executor.execute(action("fatal", context -> { throw error; }), user)));
+                () -> executor.execute(action("fatal", context -> {
+                    throw error;
+                }), user)));
         assertEquals(1, results.size());
         assertSame(error, results.getFirst().outcome().failure().cause());
     }

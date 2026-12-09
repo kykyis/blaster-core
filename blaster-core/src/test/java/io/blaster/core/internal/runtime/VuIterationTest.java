@@ -14,6 +14,7 @@ import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.VuResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -25,7 +26,8 @@ class VuIterationTest {
     private final AtomicLong now = new AtomicLong();
     private final NanoClock clock = new NanoClock(now::get);
     private final IterationExecutor iterations = new IterationExecutor(
-            new ActionExecutor(clock, () -> null, result -> {}));
+            new ActionExecutor(clock, () -> null, result -> {
+            }));
 
     @Test
     void countsFailedIterationsAndKeepsUserStateOnTheSameThread() {
@@ -65,7 +67,7 @@ class VuIterationTest {
         var hooks = new Lifecycle<UserContext, VuResult>(user -> calls.incrementAndGet(),
                 (user, result) -> calls.incrementAndGet());
         assertThrows(IllegalArgumentException.class, () -> new IterationPolicy(-1, null));
-        for (var policy : new IterationPolicy[] {
+        for (var policy : new IterationPolicy[]{
                 new IterationPolicy(1, Duration.ZERO), new IterationPolicy(0, null)
         }) {
             var work = new VuWork(iterations, context -> fail(), user, hooks, policy, clock, 0);

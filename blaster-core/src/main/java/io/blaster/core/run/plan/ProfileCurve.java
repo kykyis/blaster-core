@@ -7,7 +7,8 @@ import java.util.List;
 import java.util.Objects;
 
 record ProfileCurve(List<Segment> segments, long length, BigDecimal area) {
-    record Segment(long start, long end, BigDecimal from, BigDecimal to, BigDecimal prefix) {}
+    record Segment(long start, long end, BigDecimal from, BigDecimal to, BigDecimal prefix) {
+    }
 
     static ProfileCurve compile(BigDecimal start, List<ProfilePart> parts) {
         if (Objects.requireNonNull(start, "start").signum() < 0) {

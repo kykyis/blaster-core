@@ -31,7 +31,8 @@ public final class IndexedPool implements DataPool, AutoCloseable {
 
     public static IndexedPool load(TestPool pool, DataSeed seed, DataCursor cursor) throws Exception {
         var options = pool.options();
-        return new IndexedPool(pool, RowSnapshot.load(pool.name(), cursor, pool.schema(), options.maxRows(), options.maxBytes()), seed);
+        return new IndexedPool(pool,
+                RowSnapshot.load(pool.name(), cursor, pool.schema(), options.maxRows(), options.maxBytes()), seed);
     }
 
     IndexedPool(TestPool pool, List<DataRow> rows) {
@@ -50,10 +51,14 @@ public final class IndexedPool implements DataPool, AutoCloseable {
         }
         random = seed.generator(strategy.name(), pool.options().seed());
         shuffled = strategy == Strategy.SHUFFLE
-                ? shuffle(rows.size(), random) : null;
+                ? shuffle(rows.size(), random)
+                : null;
     }
 
-    @Override public DataSchema schema() { return schema; }
+    @Override
+    public DataSchema schema() {
+        return schema;
+    }
 
     @Override
     public synchronized PoolResult next() {
@@ -75,7 +80,8 @@ public final class IndexedPool implements DataPool, AutoCloseable {
             index = 0;
             repeat = true;
         }
-        return index == rows.size() ? new PoolResult.Unavailable(name, Reason.EXHAUSTED)
+        return index == rows.size()
+                ? new PoolResult.Unavailable(name, Reason.EXHAUSTED)
                 : new PoolResult.Delivered(rows.get(shuffled == null ? index++ : shuffled[index++]), repeat);
     }
 
@@ -85,7 +91,8 @@ public final class IndexedPool implements DataPool, AutoCloseable {
             var value = rows.get(i).get(key);
             var normalized = value instanceof BigDecimal decimal ? decimal.stripTrailingZeros() : value;
             if (normalized == null || !keys.add(normalized)) {
-                throw new IllegalArgumentException("Null or duplicate unique key in column " + key + " at record " + (i + 1));
+                throw new IllegalArgumentException(
+                        "Null or duplicate unique key in column " + key + " at record " + (i + 1));
             }
         }
     }

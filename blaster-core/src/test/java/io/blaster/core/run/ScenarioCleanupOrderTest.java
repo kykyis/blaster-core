@@ -16,6 +16,7 @@ import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -44,7 +45,8 @@ class ScenarioCleanupOrderTest {
                 ScenarioSchedule.closed("short", new ClosedProfile(1, 1, Duration.ofNanos(100))),
                 ScenarioSchedule.closed("long", new ClosedProfile(1, 1, Duration.ofNanos(1_000)))), 2);
         var plan = new RunPlan(scheduled.scenarios(), scheduled.settings(),
-                new Lifecycle<>(scope -> {}, (scope, result) -> runTeardown.set(result)),
+                new Lifecycle<>(scope -> {
+                }, (scope, result) -> runTeardown.set(result)),
                 null, null, null, null, scheduled.schedules());
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(plan);
@@ -80,7 +82,7 @@ class ScenarioCleanupOrderTest {
     }
 
     private static ScenarioPlan scenario(String id, CountDownLatch entered, CountDownLatch release,
-                                         RuntimeException failure, AutoCloseable resource) {
+            RuntimeException failure, AutoCloseable resource) {
         return new ScenarioPlan(id, ignored -> action("work", user -> {
             entered.countDown();
             RunFixtures.await(release);

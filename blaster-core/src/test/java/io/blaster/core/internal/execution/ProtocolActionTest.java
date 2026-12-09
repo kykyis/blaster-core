@@ -6,10 +6,11 @@ import java.util.UUID;
 
 import io.blaster.api.action.Action;
 import io.blaster.api.action.ActionOutcome;
-import io.blaster.api.failure.Failure;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;

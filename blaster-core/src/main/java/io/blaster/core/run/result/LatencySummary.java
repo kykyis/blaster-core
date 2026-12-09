@@ -10,7 +10,6 @@ public record LatencySummary(long count, long overflow, Percentile p50, Percenti
     }
 
     public enum Limit implements Percentile {
-        EMPTY,
-        ABOVE_RANGE
+        EMPTY, ABOVE_RANGE
     }
 }

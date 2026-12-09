@@ -14,6 +14,7 @@ import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.VuResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -22,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class VuLifecycleTest {
     private final UserContext identity = new UserContext(UUID.randomUUID(), "orders", 1);
     private final IterationExecutor executor = new IterationExecutor(
-            new ActionExecutor(new NanoClock(() -> 0), () -> null, result -> {}));
+            new ActionExecutor(new NanoClock(() -> 0), () -> null, result -> {
+            }));
 
     @Test
     void runsHooksOnTheSameThreadAndClearsVariablesAfterTeardown() throws Exception {

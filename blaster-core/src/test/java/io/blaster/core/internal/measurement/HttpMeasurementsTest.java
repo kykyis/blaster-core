@@ -1,19 +1,20 @@
 package io.blaster.core.internal.measurement;
 
-import java.util.Optional;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import io.blaster.api.action.Action;
 import io.blaster.api.action.ActionOutcome;
-import io.blaster.api.failure.Failure;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.VuControl;
 import io.blaster.core.internal.time.NanoClock;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Chain.chain;
@@ -24,13 +25,15 @@ class HttpMeasurementsTest {
     void groupsByNameAndOnlyCountsExecutedActions() {
         var lock = new Object();
         var measurements = new HttpMeasurements(lock);
-        var executor = new IterationExecutor(new ActionExecutor(NanoClock.system(), lock, new VuControl(lock)::currentCancellation,
-                result -> {}, measurements));
+        var executor = new IterationExecutor(
+                new ActionExecutor(NanoClock.system(), lock, new VuControl(lock)::currentCancellation,
+                        result -> {
+                        }, measurements));
         var user = new UserContext(UUID.randomUUID(), "orders", 1);
 
         var ok = Action.measuredProtocolAction("http", "create", (context, invocation) -> ActionOutcome.success("id"));
-        var failed = Action.measuredProtocolAction("http", "create", (context, invocation) ->
-                ActionOutcome.failed(new Failure("INVALID_REQUEST", Failure.Phase.BODY, null)));
+        var failed = Action.measuredProtocolAction("http", "create", (context, invocation) -> ActionOutcome
+                .failed(new Failure("INVALID_REQUEST", Failure.Phase.BODY, null)));
         var skipped = Action.measuredProtocolAction("http", "confirm", (context, invocation) -> fail());
         executor.execute(context -> ok, user);
         executor.execute(context -> chain(failed).then(skipped), user);
@@ -50,7 +53,9 @@ class HttpMeasurementsTest {
     void countsOneAttemptWhenAFailedExchangeRecovers() {
         var lock = new Object();
         var measurements = new HttpMeasurements(lock);
-        var executor = new ActionExecutor(NanoClock.system(), lock, new VuControl(lock)::currentCancellation, result -> {}, measurements);
+        var executor = new ActionExecutor(NanoClock.system(), lock, new VuControl(lock)::currentCancellation,
+                result -> {
+                }, measurements);
         var user = new UserContext(UUID.randomUUID(), "orders", 1);
         var action = Action.<String>measuredProtocolAction("http", "create", (context, invocation) -> {
             invocation.attempt().run();

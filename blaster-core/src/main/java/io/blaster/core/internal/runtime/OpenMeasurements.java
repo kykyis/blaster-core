@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.TreeMap;
 
 import io.blaster.core.internal.measurement.LatencyAccumulator;
-import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.plan.ArrivalSlots;
+import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.ResultCounts;
 import io.blaster.core.run.result.SchedulingSnapshot;
@@ -18,7 +18,8 @@ import io.blaster.core.run.result.SchedulingSnapshot.PressureBucket;
 
 /** Counters owned by the run state lock. No arrival history grows with the profile. */
 final class OpenMeasurements {
-    record Arrival(long dueAt, long expiresAt) {}
+    record Arrival(long dueAt, long expiresAt) {
+    }
 
     private final ArrivalSlots profile;
     private final ArrayDeque<Arrival> queued = new ArrayDeque<>();

@@ -17,6 +17,7 @@ import io.blaster.core.run.plan.TestPool;
 import io.blaster.spi.data.DataBatch;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataSeed;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,9 +31,18 @@ class PrefetchPoolTest {
         var closes = new AtomicInteger();
         var second = new CountDownLatch(1);
         var cursor = new DataCursor() {
-            @Override public Optional<DataRow> read() { return fail("Expected batch read"); }
-            @Override public boolean guaranteesBatchPayload(long maxRowBytes) { return maxRowBytes == 8; }
-            @Override public void close() { closes.incrementAndGet(); }
+            @Override
+            public Optional<DataRow> read() {
+                return fail("Expected batch read");
+            }
+            @Override
+            public boolean guaranteesBatchPayload(long maxRowBytes) {
+                return maxRowBytes == 8;
+            }
+            @Override
+            public void close() {
+                closes.incrementAndGet();
+            }
 
             @Override
             public DataBatch readBatch(int maxRows) throws IOException {
@@ -90,7 +100,9 @@ class PrefetchPoolTest {
                     return fail("Unchecked batches must not run");
                 }
 
-                @Override public void close() {}
+                @Override
+                public void close() {
+                }
             };
             var binding = new TestPool("text", schema, () -> cursor, options, new DataSeed(0, "text", "TEST"));
             try (var pool = new PrefetchPool(binding, cursor)) {

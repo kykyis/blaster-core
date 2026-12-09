@@ -10,7 +10,7 @@ import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.result.VuResult;
 
 public record ScenarioPlan(String id, Scenario scenario, Lifecycle<ScopeContext, ScopeResult> lifecycle,
-                           Lifecycle<UserContext, VuResult> users) {
+        Lifecycle<UserContext, VuResult> users) {
     public ScenarioPlan {
         if (Objects.requireNonNull(id, "id").isBlank()) {
             throw new IllegalArgumentException("Scenario ID must not be blank");

@@ -7,11 +7,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.core.internal.time.DeadlineTimer;
-import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
+import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -31,7 +32,8 @@ class ClosedRampTest {
                 entered.countDown();
                 RunFixtures.await(release);
                 return true;
-            }), Lifecycle.none(), new Lifecycle<>(user -> {}, (user, result) -> cleaning.countDown()));
+            }), Lifecycle.none(), new Lifecycle<>(user -> {
+            }, (user, result) -> cleaning.countDown()));
             var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> new DeadlineTimer() {
                 public Ticket schedule(long deadline, Runnable callback) {
                     var ticket = clock.schedule(deadline, callback);
@@ -62,7 +64,8 @@ class ClosedRampTest {
             }
             var result = RunFixtures.result(handle);
             assertEquals(Duration.ofNanos(100), result.httpMetrics().windowDuration().orElseThrow());
-            assertTrue(io.blaster.core.run.result.ConsoleReport.format(result).contains("CLOSED peak_target=1 target=0"));
+            assertTrue(
+                    io.blaster.core.run.result.ConsoleReport.format(result).contains("CLOSED peak_target=1 target=0"));
             assertEquals(1, calls.get());
             assertEquals(1, result.iterationCounts().succeeded());
             handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);

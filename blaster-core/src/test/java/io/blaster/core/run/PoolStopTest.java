@@ -25,6 +25,7 @@ import io.blaster.core.run.plan.TestPool;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataSeed;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -84,7 +85,9 @@ class PoolStopTest {
             return user.acquire("ids").orThrow();
         }));
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
-        var handle = runner.start(new RunPlan(List.of(scenario), settings), new ResourceScope(), Map.of(), pools, run -> {});
+        var handle = runner.start(new RunPlan(List.of(scenario), settings), new ResourceScope(), Map.of(), pools,
+                run -> {
+                });
         RunOutcome partial;
         try {
             RunFixtures.await(entered);
@@ -120,7 +123,8 @@ class PoolStopTest {
                 return Optional.of(DataRow.of(SCHEMA, 1L));
             }
 
-            public void close() {}
+            public void close() {
+            }
         };
     }
 }

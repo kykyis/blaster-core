@@ -19,6 +19,7 @@ import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.result.VuResult;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,7 +77,8 @@ class VuCleanupWindowTest {
     }
 
     private static RunPlan plan(ManualDeadlineTimer clock, Runnable teardown) {
-        var hooks = new Lifecycle<UserContext, VuResult>(user -> {}, (user, result) -> teardown.run());
+        var hooks = new Lifecycle<UserContext, VuResult>(user -> {
+        }, (user, result) -> teardown.run());
         var scenario = new ScenarioPlan("work", user -> Action.measuredProtocolAction("http", "work",
                 (context, invocation) -> {
                     clock.advance(ACTIVE.toNanos());

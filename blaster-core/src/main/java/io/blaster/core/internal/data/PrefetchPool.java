@@ -28,7 +28,8 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
     private boolean produced;
     private PoolResult.Unavailable terminal;
 
-    private record Buffered(DataRow row, long bytes) {}
+    private record Buffered(DataRow row, long bytes) {
+    }
 
     public PrefetchPool(TestPool pool, DataCursor cursor) {
         this.pool = pool;
@@ -41,7 +42,10 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
         producer.start();
     }
 
-    @Override public DataSchema schema() { return pool.schema(); }
+    @Override
+    public DataSchema schema() {
+        return pool.schema();
+    }
 
     @Override
     public synchronized PoolResult next() throws InterruptedException {

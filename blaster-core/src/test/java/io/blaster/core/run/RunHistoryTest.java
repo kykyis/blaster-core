@@ -18,8 +18,8 @@ class RunHistoryTest {
     @Test
     void countsEveryIterationWhileKeepingOnlySmallSamples() throws Exception {
         var first = action("allocate", user -> new byte[128 * 1024]);
-        var scenario = new ScenarioPlan("load", user -> chain(first).thenWithResult(payload ->
-                action("consume", context -> {
+        var scenario = new ScenarioPlan("load",
+                user -> chain(first).thenWithResult(payload -> action("consume", context -> {
                     assertEquals(128 * 1024, payload.length);
                     return payload.length;
                 })));

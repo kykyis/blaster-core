@@ -53,7 +53,8 @@ public final class SequentialPool implements DataPool, AutoCloseable {
                 } catch (InterruptedException interrupted) {
                     throw interrupted;
                 } catch (SourceReadException failure) {
-                    terminal = new PoolResult.Unavailable(name, Reason.SOURCE_FAILURE, Optional.of(failure.diagnostic()));
+                    terminal = new PoolResult.Unavailable(name, Reason.SOURCE_FAILURE,
+                            Optional.of(failure.diagnostic()));
                 } catch (Exception failure) {
                     terminal = new PoolResult.Unavailable(name, Reason.SOURCE_FAILURE);
                 }

@@ -23,9 +23,11 @@ public final class LocalSharedStorage implements SharedStorage {
         return namespace;
     }
 
-    private record Definition(String kind, StateType<?> key, StateType<?> value, int capacity) {}
+    private record Definition(String kind, StateType<?> key, StateType<?> value, int capacity) {
+    }
 
-    private record Binding(Definition definition, Object value) {}
+    private record Binding(Definition definition, Object value) {
+    }
 
     private final class View implements Namespace {
         private final StateAddress address;

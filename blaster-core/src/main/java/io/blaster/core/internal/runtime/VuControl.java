@@ -1,11 +1,11 @@
 package io.blaster.core.internal.runtime;
 
-import io.blaster.core.internal.time.DeadlineTimer;
-import io.blaster.core.internal.time.NanoClock;
-
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+
+import io.blaster.core.internal.time.DeadlineTimer;
+import io.blaster.core.internal.time.NanoClock;
 
 public final class VuControl {
     private final Object lock;
@@ -104,7 +104,8 @@ public final class VuControl {
     }
 
     public String enterCleanup() {
-        return enterCleanup(() -> {});
+        return enterCleanup(() -> {
+        });
     }
 
     String enterCleanup(Runnable workEnded) {

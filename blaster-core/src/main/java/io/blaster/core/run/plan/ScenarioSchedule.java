@@ -18,7 +18,8 @@ public final class ScenarioSchedule {
         this(scenarioId, closed, open, null, 0);
     }
 
-    private ScenarioSchedule(String scenarioId, ClosedProfile closed, OpenProfile open, WeightedOrder weights, int member) {
+    private ScenarioSchedule(String scenarioId, ClosedProfile closed, OpenProfile open, WeightedOrder weights,
+            int member) {
         if (Objects.requireNonNull(scenarioId, "scenarioId").isBlank() || (closed == null) == (open == null)) {
             throw new IllegalArgumentException("Expected a scenario ID and one profile");
         }
@@ -41,7 +42,8 @@ public final class ScenarioSchedule {
     public static ScenarioSchedule custom(String id, CustomProfile profile) {
         return switch (Objects.requireNonNull(profile.define(), "Custom profile definition")) {
             case CustomProfile.Closed closed -> closed(id, new ClosedProfile(closed.initialUsers(), closed.parts()));
-            case CustomProfile.Open open -> open(id, new OpenProfile(open.initialRate(), open.rateUnit(), open.parts()));
+            case CustomProfile.Open open ->
+                open(id, new OpenProfile(open.initialRate(), open.rateUnit(), open.parts()));
         };
     }
 

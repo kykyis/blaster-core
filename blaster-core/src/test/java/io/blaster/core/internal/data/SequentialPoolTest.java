@@ -15,6 +15,7 @@ import io.blaster.api.data.PoolException;
 import io.blaster.api.data.PoolResult;
 import io.blaster.api.data.PoolResult.Reason;
 import io.blaster.spi.data.DataCursor;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -26,8 +27,8 @@ class SequentialPoolTest {
     void issuesEachPositionOnceToConcurrentConsumersWithIndependentPoolPositions() throws Exception {
         var closes = new AtomicInteger();
         try (var first = new SequentialPool("first", schema, cursor(closes));
-             var second = new SequentialPool("second", schema, cursor(closes));
-             var threads = Executors.newVirtualThreadPerTaskExecutor()) {
+                var second = new SequentialPool("second", schema, cursor(closes));
+                var threads = Executors.newVirtualThreadPerTaskExecutor()) {
             var ready = new CountDownLatch(2);
             var results = new java.util.ArrayList<java.util.concurrent.Future<List<Long>>>();
             for (int i = 0; i < 2; i++) {
@@ -81,8 +82,11 @@ class SequentialPoolTest {
         assertEquals(2, reads.get());
         assertEquals(1, closes.get());
         try (var empty = new SequentialPool("empty", schema, new DataCursor() {
-            public Optional<DataRow> read() { return Optional.empty(); }
-            public void close() {}
+            public Optional<DataRow> read() {
+                return Optional.empty();
+            }
+            public void close() {
+            }
         })) {
             assertEquals(new PoolResult.Unavailable("empty", Reason.EMPTY), empty.next());
         }

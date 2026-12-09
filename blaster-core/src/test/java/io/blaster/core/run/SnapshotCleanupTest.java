@@ -28,6 +28,7 @@ import io.blaster.core.run.plan.TestPool;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataSeed;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
@@ -67,7 +68,9 @@ class SnapshotCleanupTest {
                 return Optional.of(row);
             }
 
-            @Override public void close() {}
+            @Override
+            public void close() {
+            }
         }, new PoolOptions(strategy), new DataSeed(0, "ids", "TEST"));
         var scenario = new ScenarioPlan("work", context -> action("hold", user -> {
             savedPool.set(user.pool("ids"));
@@ -84,7 +87,8 @@ class SnapshotCleanupTest {
         var settings = new RunSettings("work", 1, 1, IterationPolicy.ONCE, null, Duration.ZERO, Duration.ofNanos(10));
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(new RunPlan(List.of(scenario), settings), new ResourceScope(), Map.of(),
-                List.of(pool), run -> {});
+                List.of(pool), run -> {
+                });
         RunOutcome outcome;
         try {
             RunFixtures.await(entered);

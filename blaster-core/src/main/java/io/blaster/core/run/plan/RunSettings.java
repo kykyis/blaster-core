@@ -1,13 +1,13 @@
 package io.blaster.core.run.plan;
 
-import io.blaster.core.internal.time.NanoClock;
-
 import java.time.Duration;
 import java.util.Objects;
 
+import io.blaster.core.internal.time.NanoClock;
+
 public record RunSettings(String scenarioId, int users, int maxActiveUsers, IterationPolicy iterations,
-                          Duration vuTimeout, Duration stopGracePeriod, Duration stopInterruptWait,
-                          HistorySettings history, boolean scheduledClosed) {
+        Duration vuTimeout, Duration stopGracePeriod, Duration stopInterruptWait,
+        HistorySettings history, boolean scheduledClosed) {
     private static final Duration DEFAULT_STOP_WAIT = Duration.ofSeconds(5);
 
     public RunSettings {
@@ -29,8 +29,9 @@ public record RunSettings(String scenarioId, int users, int maxActiveUsers, Iter
     }
 
     public RunSettings(String scenarioId, int users, int maxActiveUsers, IterationPolicy iterations,
-                       Duration vuTimeout, Duration stopGracePeriod, Duration stopInterruptWait, HistorySettings history) {
-        this(scenarioId, users, maxActiveUsers, iterations, vuTimeout, stopGracePeriod, stopInterruptWait, history, false);
+            Duration vuTimeout, Duration stopGracePeriod, Duration stopInterruptWait, HistorySettings history) {
+        this(scenarioId, users, maxActiveUsers, iterations, vuTimeout, stopGracePeriod, stopInterruptWait, history,
+                false);
     }
 
     /** Runs a constant closed target within a half-open admission window. */
@@ -40,7 +41,7 @@ public record RunSettings(String scenarioId, int users, int maxActiveUsers, Iter
     }
 
     public RunSettings(String scenarioId, int users, int maxActiveUsers, IterationPolicy iterations,
-                       Duration vuTimeout, Duration stopGracePeriod, Duration stopInterruptWait) {
+            Duration vuTimeout, Duration stopGracePeriod, Duration stopInterruptWait) {
         this(scenarioId, users, maxActiveUsers, iterations, vuTimeout, stopGracePeriod, stopInterruptWait,
                 HistorySettings.DEFAULT);
     }
@@ -50,7 +51,8 @@ public record RunSettings(String scenarioId, int users, int maxActiveUsers, Iter
                 stopInterruptWait, settings);
     }
 
-    public RunSettings(String scenarioId, int users, int maxActiveUsers, IterationPolicy iterations, Duration vuTimeout) {
+    public RunSettings(String scenarioId, int users, int maxActiveUsers, IterationPolicy iterations,
+            Duration vuTimeout) {
         this(scenarioId, users, maxActiveUsers, iterations, vuTimeout, DEFAULT_STOP_WAIT, DEFAULT_STOP_WAIT);
     }
 

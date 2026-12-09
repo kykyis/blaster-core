@@ -17,6 +17,7 @@ import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.RunFixtures;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.result.VuResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -34,14 +35,17 @@ class VuCleanupCancellationTest {
         var release = new CountDownLatch(1);
         var teardown = new CountDownLatch(1);
         var interruptedAtExit = new AtomicBoolean();
-        var hooks = new Lifecycle<UserContext, VuResult>(context -> {}, (context, result) -> {
+        var hooks = new Lifecycle<UserContext, VuResult>(context -> {
+        }, (context, result) -> {
             assertFalse(Thread.currentThread().isInterrupted());
             assertEquals(VuResult.Status.CANCELLED, result.status());
             assertTrue(new CountDownLatch(0).await(1, TimeUnit.SECONDS));
             teardown.countDown();
             throw new InterruptedException("teardown failure");
         });
-        var executor = new IterationExecutor(new ActionExecutor(clock, state.lock(), state::currentCancellation, result -> {}, ActionObserver.NONE));
+        var executor = new IterationExecutor(
+                new ActionExecutor(clock, state.lock(), state::currentCancellation, result -> {
+                }, ActionObserver.NONE));
         var work = new VuWork(executor, context -> action("wait", active -> {
             started.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));

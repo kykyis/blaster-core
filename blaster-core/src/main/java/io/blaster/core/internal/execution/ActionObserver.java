@@ -9,11 +9,13 @@ public interface ActionObserver {
 
     @FunctionalInterface
     interface Measurement {
-        Measurement NONE = (status, reason, durationNanos) -> {};
+        Measurement NONE = (status, reason, durationNanos) -> {
+        };
 
         void finish(Status status, String reason, long durationNanos);
 
-        default void attempt() {}
+        default void attempt() {
+        }
     }
 
     enum Status {

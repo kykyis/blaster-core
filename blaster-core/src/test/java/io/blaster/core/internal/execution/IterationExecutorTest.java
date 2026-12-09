@@ -4,11 +4,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-import io.blaster.api.action.Action;
 import io.blaster.api.Scenario;
+import io.blaster.api.action.Action;
 import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;

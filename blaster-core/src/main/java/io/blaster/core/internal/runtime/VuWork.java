@@ -3,17 +3,17 @@ package io.blaster.core.internal.runtime;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.blaster.api.failure.Failure;
 import io.blaster.api.Scenario;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.failure.Failure;
 import io.blaster.api.state.ScopedState;
 import io.blaster.core.internal.data.ExclusivePool;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
 import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
-import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.internal.scheduling.ScheduleWindow;
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.run.plan.IterationPolicy;
@@ -39,28 +39,32 @@ public final class VuWork {
         this(executor, scenario, user, Lifecycle.none());
     }
 
-    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks) {
+    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity,
+            Lifecycle<UserContext, VuResult> hooks) {
         this(executor, scenario, identity, hooks, IterationPolicy.ONCE, NanoClock.system(), 0);
     }
 
-    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
-           IterationPolicy policy, NanoClock clock, long windowStart) {
+    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity,
+            Lifecycle<UserContext, VuResult> hooks,
+            IterationPolicy policy, NanoClock clock, long windowStart) {
         this(executor, scenario, identity, hooks, policy, clock, windowStart,
                 new RunControl(identity.runId(), 1));
     }
 
-    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
-           IterationPolicy policy, NanoClock clock, long windowStart, RunControl run) {
+    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity,
+            Lifecycle<UserContext, VuResult> hooks,
+            IterationPolicy policy, NanoClock clock, long windowStart, RunControl run) {
         this(executor, scenario, identity, hooks, policy, clock, windowStart, run, new VuControl(run));
     }
 
-    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
-           IterationPolicy policy, NanoClock clock, long windowStart, RunControl run, VuControl control) {
+    public VuWork(IterationExecutor executor, Scenario scenario, UserContext identity,
+            Lifecycle<UserContext, VuResult> hooks,
+            IterationPolicy policy, NanoClock clock, long windowStart, RunControl run, VuControl control) {
         this(executor, scenario, identity, hooks, policy, clock, windowStart, run, control, -1);
     }
 
     VuWork(IterationExecutor executor, Scenario scenario, UserContext identity, Lifecycle<UserContext, VuResult> hooks,
-           IterationPolicy policy, NanoClock clock, long windowStart, RunControl run, VuControl control, long dueAt) {
+            IterationPolicy policy, NanoClock clock, long windowStart, RunControl run, VuControl control, long dueAt) {
         this.run = run;
         this.control = control;
         this.dueAt = dueAt;
@@ -85,13 +89,16 @@ public final class VuWork {
         try {
             if (run.admit(() -> control.currentCancellation() == null)) {
                 var bindings = run.poolBindings();
-                var pools = bindings == null ? run.pools()
+                var pools = bindings == null
+                        ? run.pools()
                         : bindings.prepareUser(identity.scenarioId(), identity.vuId(), resources);
                 var shared = run.sharedState();
-                var state = shared == null ? ScopedState.EMPTY
+                var state = shared == null
+                        ? ScopedState.EMPTY
                         : shared.prepareUser(identity.scenarioId(), identity.vuId(), resources);
                 user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
-                        control::remainingBudget, run.clients(), pools, resources.register(new ExclusivePool.Owner())::acquire, state);
+                        control::remainingBudget, run.clients(), pools,
+                        resources.register(new ExclusivePool.Owner())::acquire, state);
                 scope = new LifecycleScope<>(user, hooks, resources);
                 scope.prepare();
                 phase = Failure.Phase.BODY;
@@ -101,10 +108,12 @@ public final class VuWork {
             }
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            result = new VuResult(VuResult.Status.CANCELLED, new Failure("INTERRUPTED", phase, exception), iterations, List.of(), null, counts.snapshot());
+            result = new VuResult(VuResult.Status.CANCELLED, new Failure("INTERRUPTED", phase, exception), iterations,
+                    List.of(), null, counts.snapshot());
         } catch (Exception | AssertionError failure) {
             result = new VuResult(VuResult.Status.FAILED,
-                    new Failure(ActionExecutor.exceptionReason(failure), phase, failure), iterations, List.of(), null, counts.snapshot());
+                    new Failure(ActionExecutor.exceptionReason(failure), phase, failure), iterations, List.of(), null,
+                    counts.snapshot());
         } catch (Error error) {
             fatal = true;
             var failure = new Failure(ActionExecutor.exceptionReason(error), phase, error);
@@ -115,9 +124,11 @@ public final class VuWork {
             if (!fatal && cancellation != null) {
                 var previous = result.failure();
                 var cause = previous == null ? null : previous.cause();
-                var cancelled = previous != null && previous.reason().equals(cancellation) ? previous
+                var cancelled = previous != null && previous.reason().equals(cancellation)
+                        ? previous
                         : new Failure(cancellation, previous == null ? phase : previous.phase(), cause, previous);
-                result = new VuResult(VuResult.Status.CANCELLED, cancelled, result.iterations(), List.of(), null, counts.snapshot());
+                result = new VuResult(VuResult.Status.CANCELLED, cancelled, result.iterations(), List.of(), null,
+                        counts.snapshot());
             }
             boolean interrupted = Thread.interrupted();
             try {
@@ -137,7 +148,8 @@ public final class VuWork {
         }
         var cleanupFailures = cleanup.all();
         var status = result.status() == VuResult.Status.COMPLETED && !cleanupFailures.isEmpty()
-                ? VuResult.Status.FAILED : result.status();
+                ? VuResult.Status.FAILED
+                : result.status();
         return new VuResult(status, cleanup.primary(result.failure()), result.iterations(), cleanupFailures,
                 result.detail(), result.iterationCounts());
     }
@@ -167,7 +179,8 @@ public final class VuWork {
                         counts.snapshot());
             }
         }
-        return counts.total() == 0 && run.stopped() ? stoppedBeforeFirstIteration()
+        return counts.total() == 0 && run.stopped()
+                ? stoppedBeforeFirstIteration()
                 : new VuResult(VuResult.Status.COMPLETED, null, iterations, List.of(), null, counts.snapshot());
     }
 

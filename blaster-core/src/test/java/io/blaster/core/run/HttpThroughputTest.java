@@ -16,6 +16,7 @@ import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Chain.chain;
@@ -27,13 +28,15 @@ class HttpThroughputTest {
         try (var clock = new ManualDeadlineTimer()) {
             var enteredLast = new CountDownLatch(1);
             var releaseLast = new CountDownLatch(1);
-            var first = Action.measuredProtocolAction("http", "fast", (user, invocation) -> ActionOutcome.success(true));
+            var first = Action.measuredProtocolAction("http", "fast",
+                    (user, invocation) -> ActionOutcome.success(true));
             var last = Action.measuredProtocolAction("http", "last", (user, invocation) -> {
                 enteredLast.countDown();
                 RunFixtures.await(releaseLast);
                 return ActionOutcome.success(true);
             });
-            var scenario = new ScenarioPlan("orders", context -> chain(first).then(first).then(first).then(first).then(last));
+            var scenario = new ScenarioPlan("orders",
+                    context -> chain(first).then(first).then(first).then(first).then(last));
             var hooks = new Lifecycle<ScopeContext, ScopeResult>(
                     context -> clock.advance(Duration.ofSeconds(10).toNanos()),
                     (context, result) -> clock.advance(Duration.ofSeconds(20).toNanos()));
@@ -67,7 +70,8 @@ class HttpThroughputTest {
                 clock.advance(1);
                 return true;
             }));
-            var metrics = RunFixtures.result(runner(clock).start(new RunPlan(List.of(scenario), settings))).httpMetrics();
+            var metrics = RunFixtures.result(runner(clock).start(new RunPlan(List.of(scenario), settings)))
+                    .httpMetrics();
             assertEquals(Optional.of(Duration.ofNanos(1)), metrics.windowDuration());
             assertEquals(0.0, metrics.throughput().orElseThrow());
         }

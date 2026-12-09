@@ -6,7 +6,8 @@ import java.util.TreeMap;
 
 /** Formats the measurements captured in a run outcome. */
 public final class ConsoleReport {
-    private ConsoleReport() {}
+    private ConsoleReport() {
+    }
 
     public static String format(RunOutcome outcome) {
         var metrics = outcome.httpMetrics();
@@ -14,16 +15,18 @@ public final class ConsoleReport {
                 .map(duration -> String.format(Locale.ROOT, "%.3f s", duration.toNanos() / 1_000_000_000.0))
                 .orElse("n/a");
         var report = new StringBuilder();
-        report.append(String.format(Locale.ROOT, "Run status=%s completeness=%s window=%s pending_vus=%d cleanup_deferred=%s",
-                outcome.status(), outcome.window().name().toLowerCase(Locale.ROOT), window,
-                outcome.pendingUsers().size(), outcome.pendingStage() != null));
+        report.append(
+                String.format(Locale.ROOT, "Run status=%s completeness=%s window=%s pending_vus=%d cleanup_deferred=%s",
+                        outcome.status(), outcome.window().name().toLowerCase(Locale.ROOT), window,
+                        outcome.pendingUsers().size(), outcome.pendingStage() != null));
         if (outcome.pendingStage() != null) {
             report.append(" pending_stage=").append(outcome.pendingStage());
         }
         report.append('\n');
         outcome.scheduling().ifPresent(scheduling -> appendScheduling(report, scheduling));
         appendRow(report, "TOTAL", metrics.total(), metrics);
-        new TreeMap<>(metrics.actions()).forEach((name, row) -> appendRow(report, "ACTION " + quote(name), row, metrics));
+        new TreeMap<>(metrics.actions())
+                .forEach((name, row) -> appendRow(report, "ACTION " + quote(name), row, metrics));
         outcome.scenarioMetrics().forEach((id, scenario) -> appendScenario(report, id, scenario, outcome));
         return report.toString();
     }
@@ -59,18 +62,20 @@ public final class ConsoleReport {
         report.append(String.format(Locale.ROOT,
                 "OPEN planned=%d due=%d started=%d dropped=%d start_failed=%d cancelled=%d pending=%d iterations_started=%d%n",
                 scheduling.plannedSlots(), scheduling.dueSlots(), scheduling.started(), scheduling.dropped(),
-                scheduling.startFailed(), scheduling.cancelled(), scheduling.pending(), scheduling.iterationsStarted()));
+                scheduling.startFailed(), scheduling.cancelled(), scheduling.pending(),
+                scheduling.iterationsStarted()));
         if (!scheduling.droppedByReason().isEmpty()) {
             report.append("  drops");
-            new TreeMap<>(scheduling.droppedByReason()).forEach((reason, count) ->
-                    report.append(' ').append(reason).append('=').append(count));
+            new TreeMap<>(scheduling.droppedByReason())
+                    .forEach((reason, count) -> report.append(' ').append(reason).append('=').append(count));
             report.append('\n');
         }
         appendSchedulingLatency(report, "start_delay", scheduling.startDelay());
         var timing = scheduling.scheduledToIterationEnd();
         report.append(String.format(Locale.ROOT,
                 "  iteration_timing observed=%d without_timestamp=%d cancelled=%d unfinished=%d no_iteration=%d%n",
-                timing.observed(), timing.withoutTimestamp(), timing.cancelled(), timing.unfinished(), timing.noIteration()));
+                timing.observed(), timing.withoutTimestamp(), timing.cancelled(), timing.unfinished(),
+                timing.noIteration()));
         appendSchedulingLatency(report, "scheduled_to_iteration_end", timing.latency());
         long blocked = 0;
         long late = 0;
@@ -80,7 +85,8 @@ public final class ConsoleReport {
             late += bucket.schedulerLate();
             delayed += bucket.delayedStarts();
         }
-        report.append(String.format(Locale.ROOT, "  recent_pressure buckets=%d capacity_blocked=%d scheduler_late=%d delayed_starts=%d%n",
+        report.append(String.format(Locale.ROOT,
+                "  recent_pressure buckets=%d capacity_blocked=%d scheduler_late=%d delayed_starts=%d%n",
                 scheduling.recentPressure().size(), blocked, late, delayed));
     }
 
@@ -90,7 +96,8 @@ public final class ConsoleReport {
                 percentile(latency.p99())));
     }
 
-    private static void appendRow(StringBuilder report, String label, HttpActionCounts row, HttpMetricsSnapshot metrics) {
+    private static void appendRow(StringBuilder report, String label, HttpActionCounts row,
+            HttpMetricsSnapshot metrics) {
         var rate = metrics.throughput(row);
         var throughput = rate.isPresent() ? String.format(Locale.ROOT, "%.2f actions/s", rate.getAsDouble()) : "n/a";
         var latency = row.latency();

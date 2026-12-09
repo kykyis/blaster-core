@@ -8,7 +8,8 @@ import io.blaster.core.run.result.RunOutcome;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public final class RunFixtures {
-    private RunFixtures() {}
+    private RunFixtures() {
+    }
 
     public static void await(CountDownLatch latch) {
         try {

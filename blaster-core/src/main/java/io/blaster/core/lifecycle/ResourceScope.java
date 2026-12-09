@@ -75,7 +75,8 @@ public final class ResourceScope implements AutoCloseable {
         var closing = detach(owner);
         failures.captureInterrupt();
         try {
-            close(closing, failures, error -> {});
+            close(closing, failures, error -> {
+            });
         } finally {
             if (failures.interrupted()) {
                 Thread.currentThread().interrupt();
@@ -104,7 +105,8 @@ public final class ResourceScope implements AutoCloseable {
 
     /** The run's exclusive right to close a transferred scope. */
     public final class Ownership implements AutoCloseable {
-        private Ownership() {}
+        private Ownership() {
+        }
 
         @Override
         public void close() throws Exception {

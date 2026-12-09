@@ -9,6 +9,7 @@ import io.blaster.api.state.StateScope;
 import io.blaster.api.state.StateType;
 import io.blaster.spi.state.SharedStorage;
 import io.blaster.spi.state.StateAddress;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -130,7 +131,8 @@ class LocalSharedStorageTest {
             second.get(5, TimeUnit.SECONDS);
             var delivered = LongStream.range(0, 200).mapToObj(i -> queue.poll().value()).toList();
             assertEquals(LongStream.range(0, 100).boxed().toList(), delivered.stream().filter(id -> id < 100).toList());
-            assertEquals(LongStream.range(100, 200).boxed().toList(), delivered.stream().filter(id -> id >= 100).toList());
+            assertEquals(LongStream.range(100, 200).boxed().toList(),
+                    delivered.stream().filter(id -> id >= 100).toList());
             assertFalse(queue.poll().present());
         }
     }

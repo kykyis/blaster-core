@@ -4,8 +4,11 @@ import java.time.Duration;
 import java.util.Objects;
 
 /** Delivery policy and per-instance snapshot budgets for a resolved pool. */
-public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey, boolean reuse, Wait waitPolicy, Duration leaseDuration, Prefetch prefetch) {
-    public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE, EXCLUSIVE }
+public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey, boolean reuse,
+        Wait waitPolicy, Duration leaseDuration, Prefetch prefetch) {
+    public enum Strategy {
+        SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE, EXCLUSIVE
+    }
 
     public static final int DEFAULT_MAX_ROWS = 100_000;
     public static final long DEFAULT_MAX_BYTES = 16L * 1024 * 1024;
@@ -53,12 +56,12 @@ public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long se
     }
 
     public PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey, boolean reuse,
-                       Wait waitPolicy, Duration leaseDuration) {
+            Wait waitPolicy, Duration leaseDuration) {
         this(strategy, maxRows, maxBytes, seed, uniqueKey, reuse, waitPolicy, leaseDuration, null);
     }
 
     public PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey, boolean reuse,
-                       Wait waitPolicy) {
+            Wait waitPolicy) {
         this(strategy, maxRows, maxBytes, seed, uniqueKey, reuse, waitPolicy, null);
     }
 

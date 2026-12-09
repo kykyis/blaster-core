@@ -5,14 +5,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.LongConsumer;
 
 import io.blaster.api.context.UserContext;
-import io.blaster.core.run.result.VuResult;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.result.VuResult;
 
 public final class VuAdmission {
     public enum Status {
@@ -55,12 +55,16 @@ public final class VuAdmission {
         return launch(scenarioId, () -> true, factory);
     }
 
-    Result launch(String scenarioId, BooleanSupplier eligible, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory) {
-        return launch(scenarioId, eligible, factory, ignored -> {}, () -> {});
+    Result launch(String scenarioId, BooleanSupplier eligible,
+            BiFunction<UserContext, Long, VirtualUser<VuResult>> factory) {
+        return launch(scenarioId, eligible, factory, ignored -> {
+        }, () -> {
+        });
     }
 
-    Result launch(String scenarioId, BooleanSupplier eligible, BiFunction<UserContext, Long, VirtualUser<VuResult>> factory,
-                  LongConsumer onStarted, Runnable onStartFailed) {
+    Result launch(String scenarioId, BooleanSupplier eligible,
+            BiFunction<UserContext, Long, VirtualUser<VuResult>> factory,
+            LongConsumer onStarted, Runnable onStartFailed) {
         long id;
         long reservedAt;
         synchronized (lock) {

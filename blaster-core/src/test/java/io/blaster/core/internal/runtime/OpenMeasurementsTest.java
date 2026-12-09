@@ -8,6 +8,7 @@ import io.blaster.core.run.result.IterationResult;
 import io.blaster.core.run.result.LatencySummary.Limit;
 import io.blaster.core.run.result.LatencySummary.Value;
 import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -15,7 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class OpenMeasurementsTest {
     @Test
     void assignsPlanAndDelayedStartToTheirOwnBucketsAndKeepsBoundedHistory() {
-        var metrics = new OpenMeasurements(new OpenProfile(BigDecimal.ONE, Duration.ofMinutes(2)), Duration.ofMillis(50));
+        var metrics = new OpenMeasurements(new OpenProfile(BigDecimal.ONE, Duration.ofMinutes(2)),
+                Duration.ofMillis(50));
         metrics.started(500_000_000L, 2_000_000_000L);
         var pressure = metrics.snapshot(2_000_000_000L, false).recentPressure();
         assertEquals(1, pressure.get(0).plannedDue());

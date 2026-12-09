@@ -24,11 +24,13 @@ final class ScenarioMeasurements {
     long lastWorkEnd;
     long cancelledUsers;
 
-    ScenarioMeasurements(ScenarioSchedule schedule, Object lock, BooleanSupplier measuring, OpenMeasurements sharedArrivals) {
+    ScenarioMeasurements(ScenarioSchedule schedule, Object lock, BooleanSupplier measuring,
+            OpenMeasurements sharedArrivals) {
         this.schedule = schedule;
         closed = schedule.closed() == null ? null : new ClosedTarget(schedule);
         arrivals = sharedArrivals != null || schedule.open() == null
-                ? sharedArrivals : new OpenMeasurements(schedule.arrivals());
+                ? sharedArrivals
+                : new OpenMeasurements(schedule.arrivals());
         http = new HttpMeasurements(lock, measuring);
     }
 
@@ -41,13 +43,16 @@ final class ScenarioMeasurements {
     ScenarioMetrics snapshot(long admission, long boundary, boolean stopped) {
         var duration = schedule.duration();
         long horizon = duration.toNanos();
-        var rows = arrivals == null ? Optional.<SchedulingSnapshot>empty()
+        var rows = arrivals == null
+                ? Optional.<SchedulingSnapshot>empty()
                 : Optional.of(arrivals.snapshot(admission, stopped));
         int target = closed == null || stopped ? 0 : closed.at(admission);
         long end = Math.min(boundary, Math.max(Math.min(admission, horizon), lastWorkEnd));
         int peak = closed == null ? 0 : closed.peak();
         return new ScenarioMetrics(duration, started, peakOccupied, peak, target, occupied, retired,
                 iterationsStarted, iterations.snapshot(), http.freeze(admission < 0
-                        ? Optional.empty() : Optional.of(Duration.ofNanos(end))), rows, closed == null ? Optional.empty() : closed.applied());
+                        ? Optional.empty()
+                        : Optional.of(Duration.ofNanos(end))),
+                rows, closed == null ? Optional.empty() : closed.applied());
     }
 }

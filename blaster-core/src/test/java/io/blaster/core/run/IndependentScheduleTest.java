@@ -15,6 +15,7 @@ import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -33,9 +34,11 @@ class IndependentScheduleTest {
                 calls.add("second");
                 RunFixtures.await(releaseSecond);
                 return true;
-            }), new Lifecycle<>(scope -> {}, (scope, result) -> closed.add("second")), Lifecycle.none());
+            }), new Lifecycle<>(scope -> {
+            }, (scope, result) -> closed.add("second")), Lifecycle.none());
             var unused = new ScenarioPlan("unused", user -> fail("Unselected scenario must not run"),
-                    new Lifecycle<>(scope -> fail("Unselected setup must not run"), (scope, result) -> {}),
+                    new Lifecycle<>(scope -> fail("Unselected setup must not run"), (scope, result) -> {
+                    }),
                     Lifecycle.none());
             var plan = RunPlan.scheduled(List.of(unused, second, first), List.of(
                     ScenarioSchedule.open("first", new OpenProfile(BigDecimal.TWO, Duration.ofSeconds(1))),
@@ -112,13 +115,15 @@ class IndependentScheduleTest {
         }
     }
 
-    private static ScenarioPlan scenario(String id, LinkedBlockingQueue<String> calls, LinkedBlockingQueue<String> closed) {
+    private static ScenarioPlan scenario(String id, LinkedBlockingQueue<String> calls,
+            LinkedBlockingQueue<String> closed) {
         return new ScenarioPlan(id, user -> {
             calls.add(id);
             if (id.equals("first")) {
                 throw new IllegalStateException("First scenario failed");
             }
             return action("work", ignored -> true);
-        }, new Lifecycle<>(scope -> {}, (scope, result) -> closed.add(id)), Lifecycle.none());
+        }, new Lifecycle<>(scope -> {
+        }, (scope, result) -> closed.add(id)), Lifecycle.none());
     }
 }

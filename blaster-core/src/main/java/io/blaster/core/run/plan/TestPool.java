@@ -10,7 +10,7 @@ import io.blaster.spi.data.DataSeed;
 
 /** A resolved pool declaration and its fresh cursor factory. */
 public record TestPool(String name, DataSchema schema, CursorFactory cursor, PoolOptions options, DataSeed seed,
-                       StateScope scope, Set<String> scenarios) {
+        StateScope scope, Set<String> scenarios) {
     @FunctionalInterface
     public interface CursorFactory {
         DataCursor open() throws Exception;
@@ -30,11 +30,17 @@ public record TestPool(String name, DataSchema schema, CursorFactory cursor, Poo
     }
 
     public static TestPool scoped(String name, DataSchema schema, ScopedCursorFactory factory, PoolOptions options,
-                                  DataSeed seed, StateScope scope, Set<String> scenarios) {
+            DataSeed seed, StateScope scope, Set<String> scenarios) {
         Objects.requireNonNull(factory, "factory");
         return new TestPool(name, schema, new CursorFactory() {
-            @Override public DataCursor open() throws Exception { return factory.open(seed); }
-            @Override public DataCursor open(DataSeed owner) throws Exception { return factory.open(owner); }
+            @Override
+            public DataCursor open() throws Exception {
+                return factory.open(seed);
+            }
+            @Override
+            public DataCursor open(DataSeed owner) throws Exception {
+                return factory.open(owner);
+            }
         }, options, seed, scope, scenarios);
     }
 

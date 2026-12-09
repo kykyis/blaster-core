@@ -25,7 +25,9 @@ class RuntimeIntegrationTest {
     void preservesInterruptedCheckDiagnosticsAtTheUserBoundary() throws Exception {
         var interruption = new InterruptedException("Check interrupted");
         var scenario = new ScenarioPlan("orders", context -> action("read", user -> 1)
-                .check("quantity", value -> { throw interruption; }));
+                .check("quantity", value -> {
+                    throw interruption;
+                }));
         var result = RunFixtures.result(new Runner().start(new RunPlan(List.of(scenario),
                 new RunSettings("orders", 1))));
         var user = result.users().get(1L);
@@ -41,11 +43,15 @@ class RuntimeIntegrationTest {
         var earlier = new AtomicReference<ScopeResult>();
         var run = new AtomicReference<ScopeResult>();
         var cause = new IOException("Second setup failed");
-        var first = new ScenarioPlan("first", user -> fail(), new Lifecycle<>(context -> {},
+        var first = new ScenarioPlan("first", user -> fail(), new Lifecycle<>(context -> {
+        },
                 (context, result) -> earlier.set(result)), Lifecycle.none());
-        var second = new ScenarioPlan("second", user -> fail(), new Lifecycle<>(context -> { throw cause; },
+        var second = new ScenarioPlan("second", user -> fail(), new Lifecycle<>(context -> {
+            throw cause;
+        },
                 (context, result) -> fail()), Lifecycle.none());
-        var hooks = new Lifecycle<ScopeContext, ScopeResult>(context -> {}, (context, result) -> run.set(result));
+        var hooks = new Lifecycle<ScopeContext, ScopeResult>(context -> {
+        }, (context, result) -> run.set(result));
         var result = RunFixtures.result(new Runner().start(
                 new RunPlan(List.of(first, second), new RunSettings("first", 1), hooks)));
 

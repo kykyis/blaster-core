@@ -11,6 +11,7 @@ import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -43,7 +44,9 @@ class RunHandoffTest {
         scope.register(() -> closed.set(true));
         var cause = new IllegalStateException("Cannot hand off the run");
         assertSame(cause, assertThrows(IllegalStateException.class,
-                () -> new Runner().start(plan(), scope, Map.of(), handle -> { throw cause; })));
+                () -> new Runner().start(plan(), scope, Map.of(), handle -> {
+                    throw cause;
+                })));
         assertTrue(closed.get());
     }
 }

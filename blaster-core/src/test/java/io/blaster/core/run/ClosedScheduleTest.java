@@ -2,20 +2,20 @@ package io.blaster.core.run;
 
 import java.time.Duration;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.blaster.api.context.UserContext;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.RunPlan;
-import io.blaster.core.run.result.RunOutcome;
-import io.blaster.core.run.result.VuResult;
-import io.blaster.api.context.UserContext;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScheduledRun;
+import io.blaster.core.run.result.RunOutcome;
+import io.blaster.core.run.result.VuResult;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -38,7 +38,8 @@ class ClosedScheduleTest {
                 return true;
             }));
             var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
-            var outcome = RunFixtures.result(runner.start(new ScheduledRun(scenario, 1, 1, Duration.ofNanos(25)).plan()));
+            var outcome = RunFixtures
+                    .result(runner.start(new ScheduledRun(scenario, 1, 1, Duration.ofNanos(25)).plan()));
             assertEquals(3, iterations.get());
             assertEquals(3, outcome.iterationCounts().succeeded());
             assertEquals(1, outcome.vuHistory().exits().total());
