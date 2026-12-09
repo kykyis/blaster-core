@@ -23,8 +23,7 @@ final class RowSnapshot {
             var rows = new ArrayList<DataRow>();
             long remaining = maxBytes;
             while (true) {
-                int request = (int) Math.min(256, (long) maxRows - rows.size() + 1);
-                var batch = DataBatch.read(cursor, request);
+                var batch = DataBatch.read(cursor, 1);
                 for (var row : batch.rows()) {
                     if (rows.size() >= maxRows) {
                         throw new IllegalStateException("Snapshot row limit exceeded");

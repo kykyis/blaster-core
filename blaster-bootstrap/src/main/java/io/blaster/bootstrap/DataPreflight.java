@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 
 import io.blaster.api.data.DataSchema;
+import io.blaster.core.run.plan.PoolOptions;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.TestPool;
 import io.blaster.spi.data.DataCursor;
@@ -20,11 +21,15 @@ final class DataPreflight {
         DataCursor open(DataSeed seed) throws Exception {
             return provider.open(settings, schema, seed);
         }
+
+        boolean finite() {
+            return provider.capabilities(settings).contains(DataProvider.Capability.FINITE);
+        }
     }
 
-    record Selection(PoolSpec pool, Source<?> source, DataSeed seed) {
+    record Selection(PoolSpec pool, Source<?> source, DataSeed seed, PoolOptions options) {
         TestPool binding() {
-            return new TestPool(pool.name(), source.schema(), () -> source.open(seed));
+            return new TestPool(pool.name(), source.schema(), () -> source.open(seed), options, seed);
         }
     }
 
@@ -55,7 +60,16 @@ final class DataPreflight {
             if (pool.scope() != PoolSpec.Scope.TEST) {
                 throw new DataValidationException(path + "/scope", "Only TEST pools are available");
             }
-            pools.put(pool.name(), new Selection(pool, source, new DataSeed(data.seed(), pool.name(), "TEST")));
+            PoolOptions options;
+            try {
+                options = pool.options();
+            } catch (IllegalArgumentException invalid) {
+                throw new DataValidationException(path, invalid.getMessage());
+            }
+            if (options.snapshot() && !source.finite()) {
+                throw new DataValidationException(path + "/strategy", "Policy requires a finite source");
+            }
+            pools.put(pool.name(), new Selection(pool, source, new DataSeed(data.seed(), pool.name(), "TEST"), options));
         }
         var needed = new LinkedHashSet<String>();
         require(data.runRequirements(), "/run/pools", pools, needed);
