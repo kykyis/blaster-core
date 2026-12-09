@@ -24,6 +24,7 @@ import io.blaster.spi.data.DataProvider.FileSettings;
 import io.blaster.config.ConfigException.Kind;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.OpenProfile;
+import io.blaster.core.run.plan.PoolOptions;
 import io.blaster.core.run.plan.ProfilePart;
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -383,13 +384,29 @@ public final class RunYaml {
             var sourceName = string(fields.get("source"), path + "/source");
             var scope = fields.containsKey("scope") ? enumValue(PoolSpec.Scope.class, fields.get("scope"), path + "/scope")
                     : PoolSpec.Scope.TEST;
-            if (fields.containsKey("strategy") && !string(fields.get("strategy"), path + "/strategy").equals("sequential")) {
+            var strategy = fields.containsKey("strategy")
+                    ? enumValue(PoolSpec.Strategy.class, fields.get("strategy"), path + "/strategy")
+                    : PoolSpec.Strategy.SEQUENTIAL;
+            if (strategy != PoolSpec.Strategy.SEQUENTIAL && strategy != PoolSpec.Strategy.UNIQUE) {
                 throw error(Kind.SEMANTIC, path + "/strategy", "Unsupported data pool strategy in YAML");
             }
             if (fields.containsKey("onExhaustion") && !string(fields.get("onExhaustion"), path + "/onExhaustion").equals("fail")) {
                 throw error(Kind.SEMANTIC, path + "/onExhaustion", "Unsupported exhaustion policy in YAML");
             }
-            pools.add(new PoolSpec(name, sourceName, scope, PoolSpec.Strategy.SEQUENTIAL, PoolSpec.Exhaustion.FAIL));
+            if (strategy != PoolSpec.Strategy.UNIQUE) {
+                for (var option : List.of("uniqueKey", "maxRows", "maxBytes")) {
+                    if (fields.containsKey(option)) {
+                        throw error(Kind.SEMANTIC, path + "/" + option, "Option requires unique snapshot delivery");
+                    }
+                }
+            }
+            var key = fields.containsKey("uniqueKey") ? string(fields.get("uniqueKey"), path + "/uniqueKey") : null;
+            int maxRows = fields.containsKey("maxRows") ? positive(fields.get("maxRows"), path + "/maxRows")
+                    : PoolOptions.DEFAULT_MAX_ROWS;
+            long maxBytes = fields.containsKey("maxBytes") ? positive(fields.get("maxBytes"), path + "/maxBytes")
+                    : PoolOptions.DEFAULT_MAX_BYTES;
+            pools.add(new PoolSpec(name, sourceName, scope, strategy, PoolSpec.Exhaustion.FAIL,
+                    maxRows, maxBytes, null, key));
         });
         return new DataConfiguration(sources, pools);
     }

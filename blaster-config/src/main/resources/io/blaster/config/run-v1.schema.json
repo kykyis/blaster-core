@@ -115,6 +115,18 @@
               "onExhaustion": {
                 "type": "string",
                 "minLength": 1
+              },
+              "uniqueKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "maxRows": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "maxBytes": {
+                "type": "integer",
+                "minimum": 1
               }
             }
           }
