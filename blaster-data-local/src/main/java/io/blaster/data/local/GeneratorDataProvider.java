@@ -2,6 +2,8 @@ package io.blaster.data.local;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -16,7 +18,7 @@ import io.blaster.spi.data.DataSeed;
 
 /** Built-in synthetic single-column sources. Each cursor owns its generator state. */
 public final class GeneratorDataProvider implements DataProvider<GeneratorDataProvider.Settings> {
-    public sealed interface Settings permits Integers, Decimals, Text {
+    public sealed interface Settings permits Integers, Decimals, Text, Template {
         DataType type();
         Long seed();
         Supplier<?> values(RandomGenerator random);
@@ -84,6 +86,93 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             text.appendCodePoint(alphabet[random.nextInt(alphabet.length)]);
         }
         return text;
+    }
+
+    public static final class Template implements Settings {
+        private static final int[] DIGIT = "0123456789".codePoints().toArray();
+        private static final int[] ALPHA = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".codePoints().toArray();
+
+        private final Long seed;
+        private final List<Part> parts;
+
+        public Template(String template, Long seed) {
+            this.seed = seed;
+            parts = parseTemplate(template);
+        }
+
+        @Override public Long seed() { return seed; }
+        @Override public DataType type() { return DataType.STRING; }
+
+        @Override
+        public Supplier<String> values(RandomGenerator random) {
+            return () -> {
+                var text = new StringBuilder();
+                for (var part : parts) {
+                    if (part.literal() == null) {
+                        randomText(text, part.alphabet(), part.length(), random);
+                    } else {
+                        text.append(part.literal());
+                    }
+                }
+                return text.toString();
+            };
+        }
+
+        private record Part(String literal, int[] alphabet, int length) {}
+
+        private static List<Part> parseTemplate(String template) {
+            var parts = new ArrayList<Part>();
+            var literal = new StringBuilder();
+            int length = 0;
+            for (int i = 0; i < template.length();) {
+                int point = template.codePointAt(i);
+                i += Character.charCount(point);
+                if (point != '{' && point != '}') {
+                    literal.appendCodePoint(point);
+                    length++;
+                } else if (i < template.length() && template.charAt(i) == point) {
+                    literal.appendCodePoint(point);
+                    length++;
+                    i++;
+                } else if (point == '{') {
+                    int end = template.indexOf('}', i);
+                    if (end < 0 || end - i > 16) {
+                        throw new IllegalArgumentException("Invalid template token");
+                    }
+                    var token = template.substring(i, end).split(":", -1);
+                    if (token.length != 2 || !token[1].matches("[0-9]{1,5}")) {
+                        throw new IllegalArgumentException("Invalid template token");
+                    }
+                    int count = Integer.parseInt(token[1]);
+                    if (count < 1) {
+                        throw new IllegalArgumentException("Template token length must be positive");
+                    }
+                    var alphabet = switch (token[0]) {
+                        case "digit" -> DIGIT;
+                        case "alpha" -> ALPHA;
+                        default -> throw new IllegalArgumentException("Unknown template token");
+                    };
+                    addLiteral(parts, literal);
+                    parts.add(new Part(null, alphabet, count));
+                    length += count;
+                    i = end + 1;
+                } else {
+                    throw new IllegalArgumentException("Unescaped template brace");
+                }
+                if (length > MAX_TEXT_LENGTH) {
+                    throw new IllegalArgumentException("Template output length exceeds its limit");
+                }
+            }
+            addLiteral(parts, literal);
+            return List.copyOf(parts);
+        }
+
+        private static void addLiteral(List<Part> parts, StringBuilder literal) {
+            if (!literal.isEmpty()) {
+                parts.add(new Part(literal.toString(), null, 0));
+                literal.setLength(0);
+            }
+        }
     }
 
     @Override public String id() { return "generator"; }

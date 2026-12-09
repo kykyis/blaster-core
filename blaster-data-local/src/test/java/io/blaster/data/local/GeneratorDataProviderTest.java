@@ -49,6 +49,19 @@ class GeneratorDataProviderTest {
         assertThrows(IllegalArgumentException.class, () -> new GeneratorDataProvider.Text("a", 65_537, null));
     }
 
+    @Test
+    void templatesCompileEscapesAndBoundedTokensOnce() throws Exception {
+        var settings = new GeneratorDataProvider.Template("😀{{x}}-{digit:3}{alpha:2}", 20L);
+        var rows = read(settings, SEED, 4);
+        assertEquals(rows, read(settings, SEED, 4));
+        for (var row : rows) {
+            assertTrue(row.toString().matches("😀[{}]x[{}]-[0-9]{3}[a-zA-Z]{2}"));
+        }
+        for (var bad : List.of("{x:2}", "{", "}", "{digit:0}", "{alpha:65537}")) {
+            assertThrows(IllegalArgumentException.class, () -> new GeneratorDataProvider.Template(bad, null));
+        }
+    }
+
     private static List<Object> read(GeneratorDataProvider.Settings settings, DataSeed seed, int count) throws Exception {
         var schema = new DataSchema(List.of(new DataSchema.Column("value", settings.type())));
         var result = new ArrayList<>();
