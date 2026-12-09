@@ -100,6 +100,43 @@ public final class LocalSharedStorage implements SharedStorage {
             };
         }
 
+        @Override
+        public synchronized <K, V> StateMap<K, V> map(String name, StateType<K> keys, StateType<V> values) {
+            Objects.requireNonNull(keys, "keys");
+            Objects.requireNonNull(values, "values");
+            bind(name, new Definition("map", keys, values, 0), HashMap::new);
+            return new StateMap<>() {
+                @Override
+                public Value<V> get(K key) {
+                    return entry(key, null, false, false);
+                }
+
+                @Override
+                public Value<V> put(K key, V value) {
+                    return entry(key, values.checked(value), true, false);
+                }
+
+                @Override
+                public Value<V> putIfAbsent(K key, V value) {
+                    return entry(key, values.checked(value), true, true);
+                }
+
+                @SuppressWarnings("unchecked")
+                private Value<V> entry(K key, V value, boolean put, boolean onlyAbsent) {
+                    keys.checked(key);
+                    synchronized (View.this) {
+                        var map = (Map<K, V>) lookup(name);
+                        boolean present = map.containsKey(key);
+                        var previous = map.get(key);
+                        if (put && (!present || !onlyAbsent)) {
+                            map.put(key, value);
+                        }
+                        return new Value<>(present, previous);
+                    }
+                }
+            };
+        }
+
         private void bind(String name, Definition definition, java.util.function.Supplier<?> value) {
             ensureOpen();
             if (Objects.requireNonNull(name, "name").isBlank()) {

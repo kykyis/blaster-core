@@ -61,6 +61,33 @@ class LocalSharedStorageTest {
         }
     }
 
+    @Test
+    void mapHasOneWinnerEvenWhenTheStoredValueIsNull() {
+        try (var state = namespace()) {
+            var map = state.map("ids", LONG, new StateType<>(String.class, true));
+            long winners = java.util.stream.IntStream.range(0, 100).parallel()
+                    .filter(i -> !map.putIfAbsent(1L, null).present()).count();
+            assertEquals(1, winners);
+            assertTrue(map.get(1L).present());
+            assertNull(map.get(1L).value());
+        }
+    }
+
+    @Test
+    void conflictingMapDeclarationsPublishOnlyOneType() {
+        try (var state = namespace()) {
+            var won = java.util.stream.Stream.of(LONG, StateType.of(String.class)).parallel().filter(type -> {
+                try {
+                    state.map("ids", LONG, type);
+                    return true;
+                } catch (IllegalArgumentException mismatch) {
+                    return false;
+                }
+            }).count();
+            assertEquals(1, won);
+        }
+    }
+
     private static SharedStorage.Namespace namespace() {
         return new LocalSharedStorage().open(new StateAddress(UUID.randomUUID(), StateScope.TEST, "test"));
     }

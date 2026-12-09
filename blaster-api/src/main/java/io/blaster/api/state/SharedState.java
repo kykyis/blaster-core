@@ -6,6 +6,16 @@ public interface SharedState {
 
     Counter counter(String name);
 
+    <K, V> StateMap<K, V> map(String name, StateType<K> keys, StateType<V> values);
+
+    record Value<T>(boolean present, T value) {}
+
+    interface StateMap<K, V> {
+        Value<V> get(K key);
+        Value<V> put(K key, V value);
+        Value<V> putIfAbsent(K key, V value);
+    }
+
     interface Counter {
         long get();
         long increment(long delta);
