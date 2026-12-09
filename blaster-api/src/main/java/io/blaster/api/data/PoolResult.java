@@ -5,7 +5,7 @@ import java.util.Optional;
 
 /** The result of one explicit delivery request. */
 public sealed interface PoolResult {
-    enum Reason { EMPTY, EXHAUSTED, SOURCE_FAILURE, CLOSED }
+    enum Reason { EMPTY, EXHAUSTED, SOURCE_FAILURE, CLOSED, QUEUE_FULL, WAIT_TIMEOUT }
 
     record Delivered(DataRow row, boolean repeat) implements PoolResult {
         public Delivered(DataRow row) {

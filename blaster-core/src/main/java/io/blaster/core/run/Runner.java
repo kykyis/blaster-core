@@ -183,7 +183,7 @@ public final class Runner {
         try {
             try {
                 if (control.beginPreparation()) {
-                    var pools = preparePools(testPools, poolResources, control);
+                    var pools = preparePools(testPools, poolResources, control, timer);
                     if (testPools.isEmpty() || !control.stopped()) {
                         control.installPools(pools);
                         var resources = new ResourceScope(pools);
@@ -244,8 +244,8 @@ public final class Runner {
         return control.finish(cleanup.all());
     }
 
-    private static NamedDataPools preparePools(List<TestPool> pools, ResourceScope resources, RunControl control)
-            throws Exception {
+    private NamedDataPools preparePools(List<TestPool> pools, ResourceScope resources, RunControl control,
+                                        DeadlineTimer timer) throws Exception {
         if (pools.isEmpty()) {
             return NamedDataPools.empty();
         }
@@ -259,7 +259,7 @@ public final class Runner {
             }
             var cursor = pool.cursor().open();
             if (pool.options().strategy() == Strategy.EXCLUSIVE) {
-                bindings.put(pool.name(), resources.register(ExclusivePool.load(pool, cursor)));
+                bindings.put(pool.name(), resources.register(ExclusivePool.load(pool, cursor, clock, timer)));
             } else if (pool.options().snapshot()) {
                 bindings.put(pool.name(), resources.register(IndexedPool.load(pool, cursor)));
             } else {

@@ -1,5 +1,10 @@
 package io.blaster.core.internal.data;
 
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.List;
 import java.util.Optional;
 
@@ -8,6 +13,8 @@ import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
 import io.blaster.api.data.PoolResult.Reason;
+import io.blaster.core.internal.time.DeadlineTimer;
+import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.PoolOptions;
 import io.blaster.core.run.plan.PoolOptions.Strategy;
 import io.blaster.core.run.plan.TestPool;
@@ -44,13 +51,64 @@ class ExclusivePoolTest {
         }
     }
 
+    @Test
+    void waitUsesFifoCapacityAndAnExactMonotonicDeadline() throws Exception {
+        var now = new AtomicLong();
+        var callbacks = new LinkedBlockingQueue<Runnable>();
+        DeadlineTimer timer = new DeadlineTimer() {
+            public Ticket schedule(long deadline, Runnable callback) {
+                callbacks.add(callback);
+                return () -> true;
+            }
+            public void close() {}
+        };
+        var options = new PoolOptions(Strategy.EXCLUSIVE, 10, 100, null, null, false,
+                new PoolOptions.Wait(2, Duration.ofNanos(10)));
+        try (var pool = pool(1, options, new NanoClock(now::get), timer);
+             var initial = new ExclusivePool.Owner(); var oldest = new ExclusivePool.Owner();
+             var newest = new ExclusivePool.Owner()) {
+            var active = initial.acquire(pool, Optional::empty).orThrow();
+            var first = acquireOnThread(oldest, pool);
+            assertNotNull(callbacks.poll(5, TimeUnit.SECONDS));
+            var second = acquireOnThread(newest, pool);
+            var timeout = callbacks.poll(5, TimeUnit.SECONDS);
+            assertNotNull(timeout);
+            assertEquals(Reason.QUEUE_FULL, reason(initial.acquire(pool, Optional::empty)));
+            active.close();
+            try (var lease = first.get(5, TimeUnit.SECONDS).orThrow()) {
+                now.set(10);
+                timeout.run();
+                assertEquals(Reason.WAIT_TIMEOUT, reason(second.get(5, TimeUnit.SECONDS)));
+            }
+        }
+        try (var empty = pool(0, options, new NanoClock(now::get), timer); var owner = new ExclusivePool.Owner()) {
+            assertEquals(Reason.EMPTY, reason(owner.acquire(empty, Optional::empty)));
+        }
+    }
+
+    private static CompletableFuture<AcquireResult> acquireOnThread(ExclusivePool.Owner owner, ExclusivePool pool) {
+        var result = new CompletableFuture<AcquireResult>();
+        Thread.startVirtualThread(() -> {
+            try {
+                result.complete(owner.acquire(pool, Optional::empty));
+            } catch (Exception failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        return result;
+    }
+
     private static Reason reason(AcquireResult result) {
         return assertInstanceOf(AcquireResult.Unavailable.class, result).failure().reason();
     }
 
     private static ExclusivePool pool(int size) {
+        return pool(size, new PoolOptions(Strategy.EXCLUSIVE), NanoClock.system(), null);
+    }
+
+    private static ExclusivePool pool(int size, PoolOptions options, NanoClock clock, DeadlineTimer timer) {
         return new ExclusivePool(new TestPool("ids", SCHEMA, () -> fail("No cursor expected"),
-                new PoolOptions(Strategy.EXCLUSIVE), new DataSeed(0, "ids", "TEST")),
-                size == 0 ? List.of() : List.of(DataRow.of(SCHEMA, 1L)));
+                options, new DataSeed(0, "ids", "TEST")),
+                size == 0 ? List.of() : List.of(DataRow.of(SCHEMA, 1L)), clock, timer);
     }
 }

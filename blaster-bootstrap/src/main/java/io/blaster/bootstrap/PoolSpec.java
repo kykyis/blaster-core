@@ -6,10 +6,10 @@ import io.blaster.core.run.plan.PoolOptions;
 
 /** Selects the owner and delivery policy of a named source binding. */
 public record PoolSpec(String name, String source, Scope scope, Strategy strategy, Exhaustion onExhaustion,
-                       int maxRows, long maxBytes, Long seed, String uniqueKey) {
+                       int maxRows, long maxBytes, Long seed, String uniqueKey, PoolOptions.Wait waitPolicy) {
     public enum Scope { USER, SCENARIO, WORKER, TEST }
     public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE, EXCLUSIVE }
-    public enum Exhaustion { FAIL, REUSE }
+    public enum Exhaustion { FAIL, REUSE, WAIT }
 
     public PoolSpec {
         Objects.requireNonNull(name, "name");
@@ -28,9 +28,17 @@ public record PoolSpec(String name, String source, Scope scope, Strategy strateg
         this(name, source, scope, strategy, onExhaustion, maxRows, maxBytes, seed, null);
     }
 
+    public PoolSpec(String name, String source, Scope scope, Strategy strategy, Exhaustion onExhaustion,
+                    int maxRows, long maxBytes, Long seed, String uniqueKey) {
+        this(name, source, scope, strategy, onExhaustion, maxRows, maxBytes, seed, uniqueKey, null);
+    }
+
     PoolOptions options() {
+        if ((onExhaustion == Exhaustion.WAIT) != (waitPolicy != null)) {
+            throw new IllegalArgumentException("Wait requires queue capacity and timeout");
+        }
         return new PoolOptions(PoolOptions.Strategy.valueOf(strategy.name()), maxRows, maxBytes, seed, uniqueKey,
-                onExhaustion == Exhaustion.REUSE);
+                onExhaustion == Exhaustion.REUSE, waitPolicy);
     }
 
     public static PoolSpec sequential(String name, String source) {

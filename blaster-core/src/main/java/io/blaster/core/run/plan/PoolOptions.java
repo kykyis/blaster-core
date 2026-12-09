@@ -1,17 +1,29 @@
 package io.blaster.core.run.plan;
 
+import java.time.Duration;
 import java.util.Objects;
 
 /** Delivery policy and per-instance snapshot budgets for a resolved pool. */
-public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey, boolean reuse) {
+public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey, boolean reuse, Wait waitPolicy) {
     public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE, EXCLUSIVE }
 
     public static final int DEFAULT_MAX_ROWS = 100_000;
     public static final long DEFAULT_MAX_BYTES = 16L * 1024 * 1024;
     public static final PoolOptions SEQUENTIAL = new PoolOptions(Strategy.SEQUENTIAL);
 
+    public record Wait(int capacity, Duration timeout) {
+        public Wait {
+            if (capacity < 1 || io.blaster.core.internal.time.NanoClock.toNanos(timeout) < 1) {
+                throw new IllegalArgumentException("Wait capacity and timeout must be positive");
+            }
+        }
+    }
+
     public PoolOptions {
         Objects.requireNonNull(strategy, "strategy");
+        if (waitPolicy != null && strategy != Strategy.EXCLUSIVE) {
+            throw new IllegalArgumentException("Wait requires exclusive delivery");
+        }
         if (reuse && strategy != Strategy.SEQUENTIAL) {
             throw new IllegalArgumentException("Reuse requires sequential delivery");
         }
@@ -21,6 +33,10 @@ public record PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long se
         if (maxRows < 1 || maxBytes < 1) {
             throw new IllegalArgumentException("Snapshot limits must be positive");
         }
+    }
+
+    public PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey, boolean reuse) {
+        this(strategy, maxRows, maxBytes, seed, uniqueKey, reuse, null);
     }
 
     public PoolOptions(Strategy strategy, int maxRows, long maxBytes, Long seed, String uniqueKey) {
