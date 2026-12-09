@@ -51,7 +51,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
 
     public static ExclusivePool load(TestPool pool, DataCursor cursor, NanoClock clock, DeadlineTimer timer, BooleanSupplier cancelling) throws Exception {
         var options = pool.options();
-        return new ExclusivePool(pool, RowSnapshot.load(cursor, pool.schema(), options.maxRows(), options.maxBytes()),
+        return new ExclusivePool(pool, RowSnapshot.load(pool.name(), cursor, pool.schema(), options.maxRows(), options.maxBytes()),
                 clock, timer, cancelling);
     }
 

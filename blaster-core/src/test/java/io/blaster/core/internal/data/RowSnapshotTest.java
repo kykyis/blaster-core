@@ -18,20 +18,20 @@ class RowSnapshotTest {
     @Test
     void closesTheCursorAndStopsAtEachLimit() throws Exception {
         var tooMany = new Cursor(10);
-        assertThrows(IllegalStateException.class, () -> RowSnapshot.load(tooMany, schema, 2, 1000));
+        assertThrows(IllegalStateException.class, () -> RowSnapshot.load("fixture", tooMany, schema, 2, 1000));
         assertEquals(3, tooMany.reads);
         assertEquals(1, tooMany.closes);
 
         var tooWide = new Cursor(1);
-        assertThrows(IllegalStateException.class, () -> RowSnapshot.load(tooWide, schema, 10, 7));
+        assertThrows(IllegalStateException.class, () -> RowSnapshot.load("fixture", tooWide, schema, 10, 7));
         assertEquals(1, tooWide.closes);
 
         var empty = new Cursor(0);
-        assertEquals(List.of(), RowSnapshot.load(empty, schema, 1, 8));
+        assertEquals(List.of(), RowSnapshot.load("fixture", empty, schema, 1, 8));
         assertEquals(1, empty.closes);
 
         var one = new Cursor(1);
-        var snapshot = RowSnapshot.load(one, schema, 1, 8);
+        var snapshot = RowSnapshot.load("fixture", one, schema, 1, 8);
         assertEquals(List.of(row), snapshot);
         assertThrows(UnsupportedOperationException.class, snapshot::clear);
         assertEquals(1, one.closes);

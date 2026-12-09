@@ -30,7 +30,7 @@ public final class IndexedPool implements DataPool, AutoCloseable {
 
     public static IndexedPool load(TestPool pool, DataCursor cursor) throws Exception {
         var options = pool.options();
-        return new IndexedPool(pool, RowSnapshot.load(cursor, pool.schema(), options.maxRows(), options.maxBytes()));
+        return new IndexedPool(pool, RowSnapshot.load(pool.name(), cursor, pool.schema(), options.maxRows(), options.maxBytes()));
     }
 
     IndexedPool(TestPool pool, List<DataRow> rows) {
