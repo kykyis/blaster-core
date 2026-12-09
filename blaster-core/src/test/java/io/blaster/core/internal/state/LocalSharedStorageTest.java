@@ -105,6 +105,18 @@ class LocalSharedStorageTest {
         }
     }
 
+    @Test
+    void setAddsEachElementOnceAndRemovesItAtomically() {
+        try (var state = namespace()) {
+            var set = state.set("seen", LONG);
+            assertEquals(1, java.util.stream.IntStream.range(0, 100).parallel().filter(i -> set.add(3L)).count());
+            assertTrue(set.contains(3L));
+            assertTrue(set.remove(3L));
+            assertFalse(set.remove(3L));
+            assertFalse(set.contains(3L));
+        }
+    }
+
     private static SharedStorage.Namespace namespace() {
         return new LocalSharedStorage().open(new StateAddress(UUID.randomUUID(), StateScope.TEST, "test"));
     }

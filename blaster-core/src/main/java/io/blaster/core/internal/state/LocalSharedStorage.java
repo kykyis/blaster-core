@@ -173,6 +173,39 @@ public final class LocalSharedStorage implements SharedStorage {
             };
         }
 
+        @Override
+        public synchronized <T> StateSet<T> set(String name, StateType<T> type) {
+            Objects.requireNonNull(type, "type");
+            bind(name, new Definition("set", null, type, 0), java.util.HashSet::new);
+            return new StateSet<>() {
+                @Override
+                public boolean add(T value) {
+                    synchronized (View.this) {
+                        return entries().add(type.checked(value));
+                    }
+                }
+
+                @Override
+                public boolean contains(T value) {
+                    synchronized (View.this) {
+                        return entries().contains(type.checked(value));
+                    }
+                }
+
+                @Override
+                public boolean remove(T value) {
+                    synchronized (View.this) {
+                        return entries().remove(type.checked(value));
+                    }
+                }
+
+                @SuppressWarnings("unchecked")
+                private java.util.Set<T> entries() {
+                    return (java.util.Set<T>) lookup(name);
+                }
+            };
+        }
+
         private void bind(String name, Definition definition, java.util.function.Supplier<?> value) {
             ensureOpen();
             if (Objects.requireNonNull(name, "name").isBlank()) {

@@ -10,6 +10,14 @@ public interface SharedState {
 
     <T> Queue<T> queue(String name, StateType<T> type, int capacity);
 
+    <T> StateSet<T> set(String name, StateType<T> type);
+
+    interface StateSet<T> {
+        boolean add(T value);
+        boolean contains(T value);
+        boolean remove(T value);
+    }
+
     enum Offer { ACCEPTED, FULL }
 
     interface Queue<T> {
