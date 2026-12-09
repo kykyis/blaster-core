@@ -1,0 +1,2 @@
+java.util.concurrent.CompletableFuture#runAsync(java.lang.Runnable)
+java.util.concurrent.CompletableFuture#supplyAsync(java.util.function.Supplier)

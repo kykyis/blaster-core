@@ -1,0 +1,81 @@
+def forbiddenTool = configurations.create('forbiddenApisTool') {
+    canBeConsumed = false
+    canBeResolved = true
+}
+dependencies {
+    forbiddenApisTool 'de.thetaphi:forbiddenapis:3.11'
+}
+
+def core = evaluationDependsOn(':blaster-core')
+def architecture = evaluationDependsOn(':architecture-tests')
+def timingSignatures = file('gradle/quality/forbidden-clock.txt')
+def asyncSignatures = file('gradle/quality/forbidden-executor.txt')
+def runtimePackages = ['runtime', 'scheduling', 'time'].collect { "io/blaster/core/internal/${it}/**/*.class" }
+
+def registerScan = { String taskName, root, libraries, List<String> includes, List<File> signatures,
+                     List<String> expectedMethods ->
+    def report = layout.buildDirectory.file("reports/forbidden-apis/${taskName}.txt")
+    tasks.register(taskName, JavaExec) {
+        description = "Scan compiled classes with Forbidden APIs and write ${taskName}.txt."
+        classpath = forbiddenTool
+        mainClass = 'de.thetaphi.forbiddenapis.cli.CliMain'
+        javaLauncher = core.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+        inputs.dir(root).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.files(libraries).withNormalizer(ClasspathNormalizer)
+        inputs.files(signatures).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property('includes', includes)
+        inputs.property('expectedMethods', expectedMethods ?: [])
+        outputs.file(report)
+        ignoreExitValue = true
+        def capture = new ByteArrayOutputStream()
+        standardOutput = capture
+        errorOutput = capture
+        doFirst {
+            capture.reset()
+            args '--dir', root.get().asFile, '--classpath', libraries.asPath, '--includes', includes.join(',')
+            signatures.each { args '--signaturesfile', it }
+        }
+        doLast {
+            def log = capture.toString('UTF-8')
+            def exitCode = executionResult.get().exitValue
+            def output = report.get().asFile
+            output.parentFile.mkdirs()
+            output.setText("Forbidden APIs 3.11\nClass patterns: ${includes.join(', ')}\nExit: ${exitCode}\n${log}", 'UTF-8')
+            logger.lifecycle(log.stripTrailing())
+            def findings = log.readLines().findAll { it.contains('Forbidden method invocation:') }
+            if (exitCode != 0 && (exitCode != 1 || findings.isEmpty())) {
+                throw new GradleException("Forbidden APIs failed (exit ${exitCode}). See ${output}")
+            }
+            if (expectedMethods != null && (findings.size() != expectedMethods.size()
+                    || expectedMethods.any { method -> !findings.any { it.contains(method) } })) {
+                throw new GradleException("Unexpected Forbidden APIs fixture results. See ${output}")
+            }
+        }
+    }
+}
+
+def classes = core.tasks.named('compileJava', JavaCompile).flatMap { it.destinationDirectory }
+def libraries = core.sourceSets.main.compileClasspath
+def clockScan = registerScan('forbiddenClockScan', classes, libraries, runtimePackages, [timingSignatures], null)
+def asyncScan = registerScan('forbiddenExecutorScan', classes, libraries,
+        runtimePackages + ['io/blaster/core/internal/data/**/*.class',
+                           'io/blaster/core/run/Runner.class', 'io/blaster/core/run/Runner$*.class'],
+        [asyncSignatures], null)
+
+tasks.register('forbiddenApisReport') {
+    group = 'verification'
+    description = 'Report scoped Core wall-clock calls and async calls without an explicit executor.'
+    dependsOn clockScan, asyncScan
+}
+
+def fixtures = architecture.tasks.named('compileTestJava', JavaCompile).flatMap { it.destinationDirectory }
+def fixtureScan = registerScan('forbiddenApisFixtureScan', fixtures, files(fixtures),
+        ['io/blaster/architecture/fixtures/runtime/*.class'], [timingSignatures, asyncSignatures],
+        ['java.lang.System#currentTimeMillis()', 'java.util.concurrent.CompletableFuture#runAsync(java.lang.Runnable)',
+         'java.util.concurrent.CompletableFuture#supplyAsync(java.util.function.Supplier)'])
+tasks.register('forbiddenApisProbe') {
+    group = 'verification'
+    description = 'Compare Forbidden APIs and ArchUnit against direct and indirect runtime call fixtures.'
+    dependsOn fixtureScan
+    dependsOn ':architecture-tests:runtimeApiProbe'
+}

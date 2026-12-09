@@ -118,3 +118,4 @@ tasks.named('check') {
 }
 
 apply from: 'gradle/quality/readability.gradle'
+apply from: 'gradle/quality/forbidden-apis.gradle'

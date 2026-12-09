@@ -24,7 +24,7 @@ dependencies {
     }
 }
 
-tasks.named('test', Test) {
+tasks.withType(Test).configureEach {
     dependsOn productionRoots.values()
     inputs.files(productionRoots.values()).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.property('productionProjects', productionProjects)
@@ -34,4 +34,15 @@ tasks.named('test', Test) {
             systemProperty "blaster.architecture.roots${path}", roots.asPath
         }
     }
+}
+
+tasks.register('runtimeApiProbe', Test) {
+    description = 'Run the ArchUnit comparison for the runtime API pilot.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    filter.includeTestsMatching 'io.blaster.architecture.RuntimeApiProbe'
+}
+
+tasks.named('test', Test) {
+    filter.excludeTestsMatching 'io.blaster.architecture.RuntimeApiProbe'
 }
