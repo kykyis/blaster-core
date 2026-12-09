@@ -52,6 +52,13 @@ public final class Bootstrap {
         }
         try {
             return decodeDataSource(name, schema, provider, settings);
+        } catch (DataProvider.FileSettingException failure) {
+            var field = failure.field();
+            if (field != null && settings.fields().containsKey(field)) {
+                throw new DataValidationException(path + "/settings/" + field.replace("~", "~0").replace("/", "~1"),
+                        "Invalid data source setting");
+            }
+            throw new DataValidationException(path + "/settings", "Invalid data source settings");
         } catch (RuntimeException | LinkageError | AssertionError failure) {
             throw new DataValidationException(path + "/settings", "Invalid data source settings");
         }

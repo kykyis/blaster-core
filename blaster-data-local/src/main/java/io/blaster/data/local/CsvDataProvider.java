@@ -7,6 +7,7 @@ import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -36,6 +37,7 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
     public record Settings(Path path, char delimiter, long maxInputBytes, int maxRowCharacters, String sourceLabel) {
         public Settings {
             Objects.requireNonNull(path, "path");
+            Objects.requireNonNull(sourceLabel, "sourceLabel");
         }
 
         public Settings(Path path, char delimiter, long maxInputBytes, int maxRowCharacters) {
@@ -67,10 +69,15 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
     @Override
     public Settings decodeFileSettings(FileSettings input) {
         var fields = input.fields();
-        var path = input.baseDirectory().resolve((String) fields.get("path")).normalize();
+        Path path;
+        try {
+            path = input.baseDirectory().resolve((String) fields.get("path")).normalize();
+        } catch (InvalidPathException invalid) {
+            throw new FileSettingException("path");
+        }
         var delimiter = (String) fields.getOrDefault("delimiter", ",");
-        if (delimiter.length() != 1) {
-            throw new IllegalArgumentException("Expected one CSV delimiter");
+        if (delimiter.length() != 1 || !validDelimiter(delimiter.charAt(0))) {
+            throw new FileSettingException("delimiter");
         }
         long bytes = ((Number) fields.getOrDefault("maxInputBytes", 16 * 1024 * 1024)).longValue();
         int characters = ((Number) fields.getOrDefault("maxRowCharacters", 64 * 1024)).intValue();
@@ -83,13 +90,17 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
         if (settings.maxInputBytes() <= 0 || settings.maxRowCharacters() <= 0) {
             throw new IllegalArgumentException("CSV limits must be positive");
         }
-        if (settings.delimiter() == '"' || settings.delimiter() == '\r' || settings.delimiter() == '\n'
-                || settings.delimiter() == '\0' || Character.isSurrogate(settings.delimiter())) {
+        if (!validDelimiter(settings.delimiter())) {
             throw new IllegalArgumentException("Invalid CSV delimiter");
         }
         if (schema.columns().isEmpty()) {
             throw new IllegalArgumentException("CSV requires a schema with at least one column");
         }
+    }
+
+    private static boolean validDelimiter(char delimiter) {
+        return delimiter != '"' && delimiter != '\r' && delimiter != '\n'
+                && delimiter != '\0' && !Character.isSurrogate(delimiter);
     }
 
     @Override

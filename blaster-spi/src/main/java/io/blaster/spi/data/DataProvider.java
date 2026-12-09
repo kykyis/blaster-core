@@ -34,6 +34,20 @@ public interface DataProvider<S> {
         throw new UnsupportedOperationException("Provider does not support file settings");
     }
 
+    /** Reports a rejected field without retaining its input or the original exception. */
+    final class FileSettingException extends IllegalArgumentException {
+        private final String field;
+
+        public FileSettingException(String field) {
+            super("Invalid data source setting");
+            this.field = field;
+        }
+
+        public String field() {
+            return field;
+        }
+    }
+
     record FileSettings(Path baseDirectory, Map<String, Object> fields, Set<String> sensitiveFields) {
         public FileSettings {
             fields = Map.copyOf(fields);

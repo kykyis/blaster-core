@@ -74,8 +74,17 @@ class DataConfigurationTest {
         var invalid = assertThrows(ConfigException.class, () -> RunConfiguration.prepare(
                 write(YAML.replace("orders.csv", "'${SECRET}'")), registry, new Bootstrap(),
                 env -> "private-path\0"));
-        assertTrue(invalid.pointer().startsWith("/data/sources/rows/settings"));
+        assertEquals("/data/sources/rows/settings/path", invalid.pointer());
         assertFalse(invalid.getMessage().contains("private-path"));
+
+        var prepared = RunConfiguration.prepare(write(YAML.replace("orders.csv", "'${SECRET}'")), registry,
+                new Bootstrap(), env -> "private-path.csv");
+        var handle = prepared.start();
+        var missing = handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertEquals(RunOutcome.Status.FAILED, missing.status());
+        assertFalse(missing.failure().cause().getMessage().contains("private-path"));
+        assertNull(missing.failure().cause().getCause());
+        handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
     }
 
     @Test
