@@ -16,6 +16,7 @@ configurations {
 
 dependencies {
     exampleRuntime project(':blaster-bootstrap')
+    testImplementation project(':blaster-bootstrap')
 }
 
 def javaPoolExample = tasks.register('javaPoolExample', JavaExec) {

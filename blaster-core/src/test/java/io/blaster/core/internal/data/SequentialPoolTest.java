@@ -11,6 +11,7 @@ import java.util.stream.LongStream;
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
+import io.blaster.api.data.PoolException;
 import io.blaster.api.data.PoolResult;
 import io.blaster.api.data.PoolResult.Reason;
 import io.blaster.spi.data.DataCursor;
@@ -70,8 +71,12 @@ class SequentialPoolTest {
         };
         try (var pool = new SequentialPool("orders", schema, cursor)) {
             assertEquals(42, pool.next().orThrow().getLong("id"));
-            assertEquals(new PoolResult.Unavailable("orders", Reason.SOURCE_FAILURE), pool.next());
-            assertEquals(new PoolResult.Unavailable("orders", Reason.SOURCE_FAILURE), pool.next());
+            var failure = pool.next();
+            assertEquals(new PoolResult.Unavailable("orders", Reason.SOURCE_FAILURE), failure);
+            assertEquals(failure, pool.next());
+            var error = assertThrows(PoolException.class, failure::orThrow);
+            assertEquals("SOURCE_FAILURE in data pool 'orders'", error.getMessage());
+            assertNull(error.getCause());
         }
         assertEquals(2, reads.get());
         assertEquals(1, closes.get());

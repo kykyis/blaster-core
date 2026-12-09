@@ -22,8 +22,10 @@ import java.util.UUID;
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
+import io.blaster.api.data.SourceDiagnostic;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataProvider;
+import io.blaster.spi.data.SourceReadException;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
@@ -94,14 +96,14 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
                     index++;
                 }
                 var field = index < expected.size() ? expected.get(index) : Integer.toString(index + 1);
-                throw problem(settings, "header field " + field, "Header does not match the declared schema order");
+                throw problem(settings, null, null, field, "Header does not match the declared schema order");
             }
             return new Cursor(settings, schema, parser);
-        } catch (CsvFailure failure) {
+        } catch (SourceReadException failure) {
             closeAfterFailure(parser == null ? input : parser, failure);
             throw failure;
         } catch (IOException | IllegalArgumentException | UncheckedIOException invalid) {
-            var failure = problem(settings, "header", inputFailure(invalid, "Invalid CSV header or encoding"));
+            var failure = problem(settings, null, null, null, inputFailure(invalid, "Invalid CSV header or encoding"));
             closeAfterFailure(parser == null ? input : parser, failure);
             throw failure;
         } catch (RuntimeException | Error failure) {
@@ -145,18 +147,19 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
                 }
                 record = records.next();
             } catch (UncheckedIOException failure) {
-                throw problem(settings, "line " + parser.getCurrentLineNumber(), inputFailure(failure, "Invalid CSV data or encoding"));
+                throw problem(settings, null, parser.getCurrentLineNumber(), null,
+                        inputFailure(failure, "Invalid CSV data or encoding"));
             }
             return Optional.of(decode(record));
         }
 
         private DataRow decode(CSVRecord record) throws IOException {
             var columns = schema.columns();
-            var location = "record " + record.getRecordNumber();
+            long number = record.getRecordNumber();
             if (record.size() != columns.size()) {
                 var field = record.size() < columns.size() ? columns.get(record.size()).name()
                         : Integer.toString(columns.size() + 1);
-                throw problem(settings, location + ", field " + field, "Record width differs from the declared schema");
+                throw problem(settings, number, null, field, "Record width differs from the declared schema");
             }
             var values = new ArrayList<Object>(columns.size());
             long characters = 0;
@@ -164,14 +167,14 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
                 var column = columns.get(i);
                 var value = record.get(i);
                 characters += value.length();
-                var field = location + ", field " + column.name();
+                var field = column.name();
                 if (characters > settings.maxRowCharacters()) {
-                    throw problem(settings, field, "Record exceeds the character limit");
+                    throw problem(settings, number, null, field, "Record exceeds the character limit");
                 }
                 try {
                     values.add(decodeValue(column.type(), value));
                 } catch (IllegalArgumentException | java.time.format.DateTimeParseException invalid) {
-                    throw problem(settings, field, "Expected " + column.type());
+                    throw problem(settings, number, null, field, "Expected " + column.type());
                 }
             }
             return new DataRow(schema, values);
@@ -209,14 +212,8 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
         return cause instanceof InputLimit ? "Input exceeds the byte limit" : fallback;
     }
 
-    private static CsvFailure problem(Settings settings, String location, String message) {
-        return new CsvFailure(settings.path() + " (" + location + "): " + message);
-    }
-
-    private static final class CsvFailure extends IOException {
-        private CsvFailure(String message) {
-            super(message);
-        }
+    private static SourceReadException problem(Settings settings, Long record, Long line, String field, String detail) {
+        return new SourceReadException(new SourceDiagnostic(settings.path().toString(), record, line, field, detail));
     }
 
     private static final class InputLimit extends IOException {}

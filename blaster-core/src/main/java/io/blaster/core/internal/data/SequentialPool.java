@@ -1,6 +1,7 @@
 package io.blaster.core.internal.data;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
 
 import io.blaster.api.data.DataPool;
@@ -8,6 +9,7 @@ import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.PoolResult;
 import io.blaster.api.data.PoolResult.Reason;
 import io.blaster.spi.data.DataCursor;
+import io.blaster.spi.data.SourceReadException;
 
 /** Serializes reads on a pool-owned cursor independently of Runner admission. */
 public final class SequentialPool implements DataPool, AutoCloseable {
@@ -15,7 +17,7 @@ public final class SequentialPool implements DataPool, AutoCloseable {
     private final DataSchema schema;
     private final DataCursor cursor;
     private final ReentrantLock lock = new ReentrantLock();
-    private Reason terminal;
+    private PoolResult.Unavailable terminal;
     private boolean delivered;
     private boolean closed;
 
@@ -41,20 +43,22 @@ public final class SequentialPool implements DataPool, AutoCloseable {
                 try {
                     var value = cursor.read();
                     if (value.isEmpty()) {
-                        terminal = delivered ? Reason.EXHAUSTED : Reason.EMPTY;
+                        terminal = new PoolResult.Unavailable(name, delivered ? Reason.EXHAUSTED : Reason.EMPTY);
                     } else if (schema.equals(value.get().schema())) {
                         delivered = true;
                         return new PoolResult.Delivered(value.get());
                     } else {
-                        terminal = Reason.SOURCE_FAILURE;
+                        terminal = new PoolResult.Unavailable(name, Reason.SOURCE_FAILURE);
                     }
                 } catch (InterruptedException interrupted) {
                     throw interrupted;
+                } catch (SourceReadException failure) {
+                    terminal = new PoolResult.Unavailable(name, Reason.SOURCE_FAILURE, Optional.of(failure.diagnostic()));
                 } catch (Exception failure) {
-                    terminal = Reason.SOURCE_FAILURE;
+                    terminal = new PoolResult.Unavailable(name, Reason.SOURCE_FAILURE);
                 }
             }
-            return new PoolResult.Unavailable(name, terminal);
+            return terminal;
         } finally {
             lock.unlock();
         }

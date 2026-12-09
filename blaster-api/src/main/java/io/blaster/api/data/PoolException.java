@@ -5,7 +5,8 @@ public final class PoolException extends IllegalStateException {
     private final PoolResult.Unavailable failure;
 
     public PoolException(PoolResult.Unavailable failure) {
-        super(failure.reason() + " in data pool '" + failure.pool() + "'");
+        super(failure.reason() + " in data pool '" + failure.pool() + "'"
+                + failure.diagnostic().map(diagnostic -> ": " + diagnostic.message()).orElse(""));
         this.failure = failure;
     }
 

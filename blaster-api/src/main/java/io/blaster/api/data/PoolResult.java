@@ -1,6 +1,7 @@
 package io.blaster.api.data;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /** The result of one explicit delivery request. */
 public sealed interface PoolResult {
@@ -12,10 +13,18 @@ public sealed interface PoolResult {
         }
     }
 
-    record Unavailable(String pool, Reason reason) implements PoolResult {
+    record Unavailable(String pool, Reason reason, Optional<SourceDiagnostic> diagnostic) implements PoolResult {
         public Unavailable {
             Objects.requireNonNull(pool, "pool");
             Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(diagnostic, "diagnostic");
+            if (reason != Reason.SOURCE_FAILURE && diagnostic.isPresent()) {
+                throw new IllegalArgumentException("Only a source failure carries a source diagnostic");
+            }
+        }
+
+        public Unavailable(String pool, Reason reason) {
+            this(pool, reason, Optional.empty());
         }
     }
 
