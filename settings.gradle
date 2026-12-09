@@ -12,3 +12,4 @@ include 'blaster-cli'
 include 'blaster-data-local'
 
 include 'blaster-data-jdbc'
+include 'architecture-tests'

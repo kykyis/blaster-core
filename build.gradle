@@ -84,5 +84,5 @@ subprojects {
 }
 
 tasks.named('check') {
-    dependsOn subprojects.collect { "${it.path}:check" }
+    dependsOn subprojects.findAll { it.path != ':architecture-tests' }.collect { "${it.path}:check" }
 }
