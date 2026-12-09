@@ -88,6 +88,23 @@ class LocalSharedStorageTest {
         }
     }
 
+    @Test
+    void boundedQueuePreservesFifoAndHandsEachItemToOneConsumer() {
+        try (var state = namespace()) {
+            var queue = state.queue("work", LONG, 2);
+            assertEquals(io.blaster.api.state.SharedState.Offer.ACCEPTED, queue.offer(1L));
+            assertEquals(io.blaster.api.state.SharedState.Offer.ACCEPTED, queue.offer(2L));
+            assertEquals(io.blaster.api.state.SharedState.Offer.FULL, queue.offer(3L));
+            assertEquals(1L, queue.poll().value());
+            var delivered = java.util.stream.IntStream.range(0, 100).parallel()
+                    .mapToObj(i -> queue.poll()).filter(value -> value.present()).toList();
+            assertEquals(1, delivered.size());
+            assertEquals(2L, delivered.getFirst().value());
+            assertFalse(queue.poll().present());
+            assertThrows(IllegalArgumentException.class, () -> state.queue("work", LONG, 3));
+        }
+    }
+
     private static SharedStorage.Namespace namespace() {
         return new LocalSharedStorage().open(new StateAddress(UUID.randomUUID(), StateScope.TEST, "test"));
     }

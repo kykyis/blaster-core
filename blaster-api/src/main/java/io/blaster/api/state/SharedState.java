@@ -8,6 +8,15 @@ public interface SharedState {
 
     <K, V> StateMap<K, V> map(String name, StateType<K> keys, StateType<V> values);
 
+    <T> Queue<T> queue(String name, StateType<T> type, int capacity);
+
+    enum Offer { ACCEPTED, FULL }
+
+    interface Queue<T> {
+        Offer offer(T value);
+        Value<T> poll();
+    }
+
     record Value<T>(boolean present, T value) {}
 
     interface StateMap<K, V> {

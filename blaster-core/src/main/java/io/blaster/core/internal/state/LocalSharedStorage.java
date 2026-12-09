@@ -137,6 +137,42 @@ public final class LocalSharedStorage implements SharedStorage {
             };
         }
 
+        @Override
+        public synchronized <T> Queue<T> queue(String name, StateType<T> type, int capacity) {
+            Objects.requireNonNull(type, "type");
+            if (capacity < 1) {
+                throw new IllegalArgumentException("Queue capacity must be positive");
+            }
+            bind(name, new Definition("queue", null, type, capacity), java.util.ArrayDeque::new);
+            return new Queue<>() {
+                @Override
+                public Offer offer(T value) {
+                    var item = new Value<>(true, type.checked(value));
+                    synchronized (View.this) {
+                        var queue = entries();
+                        if (queue.size() == capacity) {
+                            return Offer.FULL;
+                        }
+                        queue.addLast(item);
+                        return Offer.ACCEPTED;
+                    }
+                }
+
+                @Override
+                public Value<T> poll() {
+                    synchronized (View.this) {
+                        var value = entries().pollFirst();
+                        return value == null ? new Value<>(false, null) : value;
+                    }
+                }
+
+                @SuppressWarnings("unchecked")
+                private java.util.ArrayDeque<Value<T>> entries() {
+                    return (java.util.ArrayDeque<Value<T>>) lookup(name);
+                }
+            };
+        }
+
         private void bind(String name, Definition definition, java.util.function.Supplier<?> value) {
             ensureOpen();
             if (Objects.requireNonNull(name, "name").isBlank()) {
