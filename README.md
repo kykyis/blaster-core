@@ -338,10 +338,29 @@ Run `./gradlew :blaster-data-local:javaPoolExample` to execute the
 through `context.pool("orders").next()`. The example declares the schema, source, pool, and scenario
 requirement in Java. Bootstrap resolves them before opening any cursor.
 
-A TEST pool shares one cursor across the run's hooks and virtual users. Declaring two pools for the same
-source gives each pool its own cursor. Each subsequent run opens fresh cursors. The CSV provider reads
-UTF-8 records on demand and validates the ordered header against the declared schema. A request returns
-a row or a structured outcome such as `EMPTY`, `EXHAUSTED`, or `SOURCE_FAILURE`.
+A TEST pool shares its delivery state across the run. Each pool opens a fresh cursor, including pools
+that reference the same source. The CSV provider reads UTF-8 records on demand and validates the ordered
+header. A request returns a row or a structured outcome such as `EMPTY`, `EXHAUSTED`, or `SOURCE_FAILURE`.
+
+### Choose a Java data source and policy
+
+- `blaster-data-local` provides `memory`, `csv`, `json`, and `generator` providers. JSON streams a UTF-8
+  array of flat objects. `GeneratorDataProvider` settings cover integers, fixed-scale decimals, Unicode
+  text and templates, sequences, UUIDs, and instants. Set `DataPlan.seed` to reproduce a generated series
+  for the same pool and call order. Concurrent users can receive the series in different assignments.
+- Add `blaster-data-jdbc` to use the `jdbc` provider. Pass a configured `DataSource`, parameterized
+  query, and parameters in `JdbcDataProvider.Settings`. Supply the JDBC driver on the application
+  classpath. Use `ORDER BY` when row order matters.
+- `PoolSpec` supports sequential streaming with optional bounded prefetch. Random, shuffle, cyclic,
+  unique, exclusive, and sequential reuse use a bounded snapshot of a finite source. Seed and snapshot
+  budgets are configured per pool.
+- Call `user.acquire("orders")` for an exclusive pool. The returned handle can be closed explicitly
+  and is released during virtual-user cleanup. Configure bounded FIFO waits and local lease duration
+  on the pool. Check `active()` to determine whether the handle still owns its position in Blaster.
+
+A graceful stop lets active work finish. At the forced deadline Blaster interrupts pool waits and
+signals pending reads. If a reader is still active at the result deadline, `STOP_INCOMPLETE` preserves
+the published outcome and `cleanup()` confirms actual resource closure.
 
 ## Profile the local order scenario
 
