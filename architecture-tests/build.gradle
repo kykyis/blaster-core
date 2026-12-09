@@ -16,6 +16,14 @@ def productionRoots = productionProjects.collectEntries { path ->
     [(path): producer.sourceSets.main.output.classesDirs]
 }
 
+// Compile fixtures against the same adapter and library versions as production.
+dependencies {
+    testImplementation productionRoots[':blaster-http-netty']
+    [':blaster-core', ':blaster-http-netty', ':blaster-config'].each { path ->
+        testImplementation files(rootProject.project(path).sourceSets.main.compileClasspath)
+    }
+}
+
 tasks.named('test', Test) {
     dependsOn productionRoots.values()
     inputs.files(productionRoots.values()).withPathSensitivity(PathSensitivity.RELATIVE)
