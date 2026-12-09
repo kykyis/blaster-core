@@ -16,7 +16,11 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
+import io.blaster.api.data.DataSchema;
+import io.blaster.api.data.DataType;
+import io.blaster.bootstrap.PoolSpec;
 import io.blaster.config.ClosedConfig.Position;
+import io.blaster.spi.data.DataProvider.FileSettings;
 import io.blaster.config.ConfigException.Kind;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.OpenProfile;
@@ -98,9 +102,10 @@ public final class RunYaml {
                 clients.put(name, client(fields, path));
             });
         }
+        var data = run.containsKey("data") ? data(run.get("data")) : DataConfiguration.EMPTY;
         if (!run.containsKey("profile")) {
             var entries = entries(run, "scenario", cap);
-            return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients, null, exclusions);
+            return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients, null, exclusions, data);
         }
         var reference = string(run.get("profile"), "/profile");
         try (var input = openProfile(reference)) {
@@ -111,7 +116,7 @@ public final class RunYaml {
             var entries = origin.entries(profile, "path", cap);
             var groups = origin.groups(profile.get("groups"), entries, cap);
             return new ClosedConfig(source, cap, entries, groups, positions, clients,
-                    new ClosedConfig.Origin(input.source(), origin.positions), origin.exclusions);
+                    new ClosedConfig.Origin(input.source(), origin.positions), origin.exclusions, data);
         } catch (IOException failure) {
             throw error(Kind.STRUCTURE, "/profile", "Cannot read external profile");
         }
@@ -321,6 +326,91 @@ public final class RunYaml {
         } catch (java.nio.file.InvalidPathException invalid) {
             throw error(Kind.STRUCTURE, "/profile", "Invalid profile path");
         }
+    }
+
+    private DataConfiguration data(Node node) {
+        var sections = mapping(node, "/data");
+        var sources = new ArrayList<DataConfiguration.Source>();
+        mapping(sections.get("sources"), "/data/sources").forEach((name, input) -> {
+            var path = "/data/sources/" + escape(name);
+            var fields = mapping(input, path);
+            var provider = string(fields.get("provider"), path + "/provider");
+            if (!provider.equals("csv")) {
+                throw error(Kind.SEMANTIC, path + "/provider", "Unsupported data provider in YAML");
+            }
+            var settingsPath = path + "/settings";
+            var settings = mapping(fields.get("settings"), settingsPath);
+            var values = new LinkedHashMap<String, Object>();
+            var sensitive = new java.util.HashSet<String>();
+            settings.forEach((key, value) -> {
+                var field = settingsPath + "/" + escape(key);
+                if (key.equals("path") || key.equals("delimiter")) {
+                    var text = string(value, field);
+                    var reference = ENVIRONMENT.matcher(text);
+                    if (reference.matches()) {
+                        var variable = reference.group(1);
+                        text = environment.apply(variable);
+                        if (text == null || text.isBlank()) {
+                            throw error(Kind.SEMANTIC, field, "Missing value for environment variable '" + variable + "'");
+                        }
+                        sensitive.add(key);
+                    }
+                    values.put(key, text);
+                } else {
+                    values.put(key, positive(value, field));
+                }
+            });
+            var columns = new ArrayList<DataSchema.Column>();
+            var names = new java.util.HashSet<String>();
+            var sequence = (SequenceNode) fields.get("columns");
+            for (int i = 0; i < sequence.getValue().size(); i++) {
+                var at = path + "/columns/" + i;
+                var column = mapping(sequence.getValue().get(i), at);
+                var columnName = string(column.get("name"), at + "/name");
+                if (!names.add(columnName)) {
+                    throw error(Kind.SEMANTIC, at + "/name", "Duplicate column name");
+                }
+                columns.add(new DataSchema.Column(columnName, enumValue(DataType.class, column.get("type"), at + "/type"),
+                        column.containsKey("nullable") && bool(column.get("nullable"), at + "/nullable")));
+            }
+            sources.add(new DataConfiguration.Source(name, provider, new DataSchema(columns),
+                    new FileSettings(source.toAbsolutePath().normalize().getParent(), values, sensitive)));
+        });
+        var pools = new ArrayList<PoolSpec>();
+        mapping(sections.get("pools"), "/data/pools").forEach((name, input) -> {
+            var path = "/data/pools/" + escape(name);
+            var fields = mapping(input, path);
+            var sourceName = string(fields.get("source"), path + "/source");
+            var scope = fields.containsKey("scope") ? enumValue(PoolSpec.Scope.class, fields.get("scope"), path + "/scope")
+                    : PoolSpec.Scope.TEST;
+            if (fields.containsKey("strategy") && !string(fields.get("strategy"), path + "/strategy").equals("sequential")) {
+                throw error(Kind.SEMANTIC, path + "/strategy", "Unsupported data pool strategy in YAML");
+            }
+            if (fields.containsKey("onExhaustion") && !string(fields.get("onExhaustion"), path + "/onExhaustion").equals("fail")) {
+                throw error(Kind.SEMANTIC, path + "/onExhaustion", "Unsupported exhaustion policy in YAML");
+            }
+            pools.add(new PoolSpec(name, sourceName, scope, PoolSpec.Strategy.SEQUENTIAL, PoolSpec.Exhaustion.FAIL));
+        });
+        return new DataConfiguration(sources, pools);
+    }
+
+    private <E extends Enum<E>> E enumValue(Class<E> type, Node node, String path) {
+        try {
+            return Enum.valueOf(type, string(node, path).toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException invalid) {
+            throw error(Kind.SEMANTIC, path, "Unknown " + type.getSimpleName());
+        }
+    }
+
+    private boolean bool(Node node, String path) {
+        if (node instanceof ScalarNode scalar && Tag.BOOL.equals(node.getTag())) {
+            return switch (scalar.getValue()) {
+                case "true" -> true;
+                case "false" -> false;
+                default -> throw error(Kind.STRUCTURE, path, "Expected true or false");
+            };
+        }
+        throw error(Kind.STRUCTURE, path, "Expected true or false");
     }
 
     private ClosedConfig.Client client(Map<String, Node> fields, String path) {
@@ -637,6 +727,7 @@ public final class RunYaml {
                 yield integer(node, path, schema.get("minimum") instanceof Integer min ? min : 0);
             }
             case "string" -> string(node, path);
+            case "boolean" -> bool(node, path);
             default -> throw new IllegalStateException("Unsupported bundled schema type");
         };
         if (schema.containsKey("const") && !schema.get("const").equals(value)) {

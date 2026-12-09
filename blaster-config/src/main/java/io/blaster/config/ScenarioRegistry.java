@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import io.blaster.api.Disabled;
+import io.blaster.bootstrap.PoolRequirement;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
@@ -35,6 +36,8 @@ public final class ScenarioRegistry {
     }
 
     private final Map<String, Registration> scenarios;
+    private final Map<String, List<PoolRequirement>> requiredPools;
+    private final List<PoolRequirement> runPools;
 
     public ScenarioRegistry(List<ScenarioPlan> registrations) {
         this(registrations.stream().map(scenario -> new Registration(scenario, List.of())).toArray(Registration[]::new));
@@ -44,7 +47,17 @@ public final class ScenarioRegistry {
         return new ScenarioRegistry(registrations);
     }
 
+    public static ScenarioRegistry registered(Map<String, List<PoolRequirement>> pools, List<PoolRequirement> runPools,
+                                              Registration... registrations) {
+        return new ScenarioRegistry(registrations, pools, runPools);
+    }
+
     private ScenarioRegistry(Registration[] registrations) {
+        this(registrations, Map.of(), List.of());
+    }
+
+    private ScenarioRegistry(Registration[] registrations, Map<String, List<PoolRequirement>> pools,
+                             List<PoolRequirement> runPools) {
         var indexed = new LinkedHashMap<String, Registration>();
         for (var registration : registrations) {
             var id = registration.scenario().id();
@@ -53,6 +66,15 @@ public final class ScenarioRegistry {
             }
         }
         scenarios = Map.copyOf(indexed);
+        var requirements = new LinkedHashMap<String, List<PoolRequirement>>();
+        pools.forEach((key, entries) -> {
+            if (!scenarios.containsKey(key)) {
+                throw new IllegalArgumentException("Unknown scenario registration for pool requirements: " + key);
+            }
+            requirements.put(key, List.copyOf(entries));
+        });
+        requiredPools = Map.copyOf(requirements);
+        this.runPools = List.copyOf(runPools);
     }
 
     public ScheduledRun resolve(ClosedConfig config) {
@@ -100,6 +122,19 @@ public final class ScenarioRegistry {
         } catch (IllegalArgumentException invalid) {
             throw config.scheduleError(ConfigException.Kind.SEMANTIC, "/scenarios", invalid.getMessage());
         }
+    }
+
+    Map<String, List<PoolRequirement>> poolRequirements(ClosedConfig config) {
+        var requirements = new LinkedHashMap<String, List<PoolRequirement>>();
+        for (var entry : config.entries()) {
+            var registration = lookup(config, entry.scenario(), "/scenarios/" + entry.index());
+            requirements.put(entry.name(), requiredPools.getOrDefault(registration.scenario().id(), List.of()));
+        }
+        return requirements;
+    }
+
+    List<PoolRequirement> runPools() {
+        return runPools;
     }
 
     private ScenarioPlan bind(ClosedConfig config, ClosedConfig.Entry entry) {

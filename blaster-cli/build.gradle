@@ -8,6 +8,7 @@ dependencies {
     api project(':blaster-config')
     implementation project(':examples:http')
     runtimeOnly project(':blaster-http-netty')
+    runtimeOnly project(':blaster-data-local')
     testImplementation project(':blaster-http-api')
 }
 

@@ -8,6 +8,8 @@ import java.util.function.Function;
 
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.bootstrap.ClientSpec;
+import io.blaster.bootstrap.DataPlan;
+import io.blaster.bootstrap.DataValidationException;
 import io.blaster.http.client.HttpClient;
 import io.blaster.http.client.HttpClientSettings;
 
@@ -43,7 +45,13 @@ public final class RunConfiguration {
             clients.add(new ClientSpec<>(name, client.protocol(), HttpClient.class, settings));
         });
         try {
-            return bootstrap.preflight(plan, clients);
+            var sources = config.data().sources().stream()
+                    .<io.blaster.bootstrap.DataSourceSpec<?>>map(source -> bootstrap.decodeDataSource(source.name(), source.provider(), source.schema(), source.settings()))
+                    .toList();
+            var data = new DataPlan(sources, config.data().pools(), registry.poolRequirements(config), registry.runPools());
+            return bootstrap.preflight(plan, clients, data);
+        } catch (DataValidationException invalid) {
+            throw config.error(ConfigException.Kind.SEMANTIC, invalid.pointer(), invalid.detail());
         } catch (Bootstrap.ClientValidationException invalid) {
             var path = "/clients/" + RunYaml.escape(invalid.client());
             if (invalid.field() == Bootstrap.Field.PROVIDER) {

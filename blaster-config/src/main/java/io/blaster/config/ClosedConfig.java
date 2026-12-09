@@ -12,13 +12,19 @@ import io.blaster.core.run.plan.OpenProfile;
 
 /** Unbound configuration for a scheduled run. */
 public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries, List<Group> groups,
-                           Map<String, Position> positions, Map<String, Client> clients, Origin profile, Map<String, String> exclusions) {
+                           Map<String, Position> positions, Map<String, Client> clients, Origin profile, Map<String, String> exclusions,
+                           DataConfiguration data) {
     public ClosedConfig {
         entries = List.copyOf(entries);
         groups = List.copyOf(groups);
         exclusions = Collections.unmodifiableMap(new LinkedHashMap<>(exclusions));
         positions = Map.copyOf(positions);
         clients = Collections.unmodifiableMap(new LinkedHashMap<>(clients));
+    }
+
+    public ClosedConfig(Path source, int cap, List<Entry> entries, List<Group> groups,
+                        Map<String, Position> positions, Map<String, Client> clients, Origin profile, Map<String, String> exclusions) {
+        this(source, cap, entries, groups, positions, clients, profile, exclusions, DataConfiguration.EMPTY);
     }
 
     public record Origin(Path source, Map<String, Position> positions) {

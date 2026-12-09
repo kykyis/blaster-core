@@ -1,5 +1,7 @@
 package io.blaster.spi.data;
 
+import java.nio.file.Path;
+import java.util.Map;
 import java.util.Set;
 
 import io.blaster.api.data.DataSchema;
@@ -26,6 +28,20 @@ public interface DataProvider<S> {
 
     /** Validates settings and schema without acquiring resources or reading source records. */
     default void validate(S settings, DataSchema schema) {}
+
+    /** Converts validated file settings without opening the source. */
+    default S decodeFileSettings(FileSettings settings) {
+        throw new UnsupportedOperationException("Provider does not support file settings");
+    }
+
+    record FileSettings(Path baseDirectory, Map<String, Object> fields, Set<String> sensitiveFields) {
+        public FileSettings {
+            fields = Map.copyOf(fields);
+            sensitiveFields = Set.copyOf(sensitiveFields);
+        }
+
+        @Override public String toString() { return "DataProvider.FileSettings"; }
+    }
 
     /** Opens a fresh cursor. The provider rolls back any resources acquired by a failed open. */
     DataCursor open(S settings, DataSchema schema) throws Exception;

@@ -33,10 +33,16 @@ import org.apache.commons.csv.DuplicateHeaderMode;
 public final class CsvDataProvider implements DataProvider<CsvDataProvider.Settings> {
     private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
-    public record Settings(Path path, char delimiter, long maxInputBytes, int maxRowCharacters) {
+    public record Settings(Path path, char delimiter, long maxInputBytes, int maxRowCharacters, String sourceLabel) {
         public Settings {
             Objects.requireNonNull(path, "path");
         }
+
+        public Settings(Path path, char delimiter, long maxInputBytes, int maxRowCharacters) {
+            this(path, delimiter, maxInputBytes, maxRowCharacters, path.toString());
+        }
+
+        @Override public String toString() { return "CSV settings for " + sourceLabel; }
 
         public Settings(Path path) {
             this(path, ',', 16L * 1024 * 1024, 64 * 1024);
@@ -59,6 +65,20 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
     }
 
     @Override
+    public Settings decodeFileSettings(FileSettings input) {
+        var fields = input.fields();
+        var path = input.baseDirectory().resolve((String) fields.get("path")).normalize();
+        var delimiter = (String) fields.getOrDefault("delimiter", ",");
+        if (delimiter.length() != 1) {
+            throw new IllegalArgumentException("Expected one CSV delimiter");
+        }
+        long bytes = ((Number) fields.getOrDefault("maxInputBytes", 16 * 1024 * 1024)).longValue();
+        int characters = ((Number) fields.getOrDefault("maxRowCharacters", 64 * 1024)).intValue();
+        var label = input.sensitiveFields().contains("path") ? "CSV source from environment" : path.toString();
+        return new Settings(path, delimiter.charAt(0), bytes, characters, label);
+    }
+
+    @Override
     public void validate(Settings settings, DataSchema schema) {
         if (settings.maxInputBytes() <= 0 || settings.maxRowCharacters() <= 0) {
             throw new IllegalArgumentException("CSV limits must be positive");
@@ -77,8 +97,13 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
         validate(settings, schema);
         var format = CSVFormat.RFC4180.builder().setDelimiter(settings.delimiter())
                 .setHeader().setSkipHeaderRecord(true).setDuplicateHeaderMode(DuplicateHeaderMode.DISALLOW).get();
-        var input = new PushbackInputStream(
-                new LimitedInput(Files.newInputStream(settings.path()), settings.maxInputBytes()), UTF8_BOM.length);
+        PushbackInputStream input;
+        try {
+            input = new PushbackInputStream(
+                    new LimitedInput(Files.newInputStream(settings.path()), settings.maxInputBytes()), UTF8_BOM.length);
+        } catch (IOException | SecurityException failure) {
+            throw problem(settings, null, null, null, "Could not open CSV source");
+        }
         CSVParser parser = null;
         try {
             var prefix = input.readNBytes(UTF8_BOM.length);
@@ -211,6 +236,6 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
     }
 
     private static SourceReadException problem(Settings settings, Long record, Long line, String field, String detail) {
-        return new SourceReadException(new SourceDiagnostic(settings.path().toString(), record, line, field, detail));
+        return new SourceReadException(new SourceDiagnostic(settings.sourceLabel(), record, line, field, detail));
     }
 }

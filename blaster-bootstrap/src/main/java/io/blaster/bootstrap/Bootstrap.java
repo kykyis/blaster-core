@@ -14,6 +14,7 @@ import io.blaster.core.run.Runner;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;
+import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.DataProviderCatalog;
 
 public final class Bootstrap {
@@ -37,6 +38,28 @@ public final class Bootstrap {
         this.runner = Objects.requireNonNull(runner, "runner");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.dataProviders = Objects.requireNonNull(dataProviders, "dataProviders");
+    }
+
+    /** Resolves a file declaration through the same provider catalog used by preflight. */
+    public DataSourceSpec<?> decodeDataSource(String name, String id, io.blaster.api.data.DataSchema schema,
+                                               DataProvider.FileSettings settings) {
+        DataProvider<?> provider;
+        var path = "/data/sources/" + name.replace("~", "~0").replace("/", "~1");
+        try {
+            provider = dataProviders.require(id);
+        } catch (IllegalArgumentException unknown) {
+            throw new DataValidationException(path + "/provider", "Unknown data provider");
+        }
+        try {
+            return decodeDataSource(name, schema, provider, settings);
+        } catch (RuntimeException | LinkageError | AssertionError failure) {
+            throw new DataValidationException(path + "/settings", "Invalid data source settings");
+        }
+    }
+
+    private static <S> DataSourceSpec<S> decodeDataSource(String name, io.blaster.api.data.DataSchema schema,
+                                                         DataProvider<S> provider, DataProvider.FileSettings settings) {
+        return new DataSourceSpec<>(name, provider.id(), schema, provider.decodeFileSettings(settings));
     }
 
     public RunHandle start(RunPlan plan, List<? extends ClientSpec<?, ?>> clients) throws Exception {
