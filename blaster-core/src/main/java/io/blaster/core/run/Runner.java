@@ -20,6 +20,7 @@ import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.internal.data.PoolBindings;
+import io.blaster.core.internal.state.RunSharedState;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.UserDrive;
@@ -170,6 +171,8 @@ public final class Runner {
         var poolResources = new ResourceScope();
         var poolBindings = new PoolBindings(testPools, control, clock, timer);
         control.poolBindings(poolBindings);
+        var sharedState = new RunSharedState(runId, poolResources);
+        control.sharedState(sharedState);
         LifecycleScope<ScopeContext, ScopeResult> scope = null;
         var scopes = new ArrayList<ScenarioScope>();
         var cleanup = new CleanupFailures();
@@ -182,7 +185,7 @@ public final class Runner {
                     var pools = poolBindings.prepareRun(poolResources);
                     if (testPools.isEmpty() || !control.stopped()) {
                         control.installPools(pools);
-                        var resources = new ResourceScope(pools);
+                        var resources = new ResourceScope(pools, sharedState.run());
                         scope = new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()),
                                 plan.lifecycle(), resources);
                         scope.prepare();
@@ -196,7 +199,7 @@ public final class Runner {
                     control.prepareScenario(preparingScenario);
                     var scenarioScope = new ScenarioScope(runId, scenario, control.clients(), control.pools());
                     scopes.add(scenarioScope);
-                    scenarioScope.prepare(poolBindings);
+                    scenarioScope.prepare(poolBindings, sharedState);
                     preparingScenario = null;
                 }
             } finally {

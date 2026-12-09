@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 import io.blaster.api.data.NamedDataPools;
+import io.blaster.api.state.ScopedState;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 
@@ -25,13 +26,23 @@ public final class ResourceScope implements AutoCloseable {
     private Deque<AutoCloseable> resources = new ArrayDeque<>();
     private State state = State.OPEN;
     private final NamedDataPools dataPools;
+    private final ScopedState sharedState;
 
     public ResourceScope() {
         this(NamedDataPools.empty());
     }
 
     public ResourceScope(NamedDataPools dataPools) {
+        this(dataPools, ScopedState.EMPTY);
+    }
+
+    public ResourceScope(NamedDataPools dataPools, ScopedState sharedState) {
         this.dataPools = Objects.requireNonNull(dataPools, "dataPools");
+        this.sharedState = Objects.requireNonNull(sharedState, "sharedState");
+    }
+
+    ScopedState sharedState() {
+        return sharedState;
     }
 
     NamedDataPools dataPools() {

@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 import io.blaster.api.data.AcquireResult;
 import io.blaster.api.data.DataPool;
 import io.blaster.api.data.NamedDataPools;
+import io.blaster.api.state.ScopedState;
 
 public final class UserContext {
     @FunctionalInterface
@@ -22,7 +23,7 @@ public final class UserContext {
     private final UUID runId;
     private final String scenarioId;
     private final long vuId;
-    private final UserVariables vars = new UserVariables();
+    private final UserVariables vars;
     private final Consumer<AutoCloseable> resources;
     private final Supplier<Optional<Duration>> remainingBudget;
     private final NamedClients clients;
@@ -63,6 +64,13 @@ public final class UserContext {
     public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
                        Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools,
                        PoolAcquirer poolAcquirer) {
+        this(runId, scenarioId, vuId, resources, remainingBudget, clients, pools, poolAcquirer, ScopedState.EMPTY);
+    }
+
+    public UserContext(UUID runId, String scenarioId, long vuId, Consumer<AutoCloseable> resources,
+                       Supplier<Optional<Duration>> remainingBudget, NamedClients clients, NamedDataPools pools,
+                       PoolAcquirer poolAcquirer, ScopedState state) {
+        this.vars = new UserVariables(state);
         this.poolAcquirer = Objects.requireNonNull(poolAcquirer, "poolAcquirer");
         this.pools = Objects.requireNonNull(pools, "pools");
         this.clients = Objects.requireNonNull(clients, "clients");

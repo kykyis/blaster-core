@@ -5,7 +5,9 @@ import java.util.function.Consumer;
 
 import io.blaster.api.context.NamedClients;
 import io.blaster.api.data.NamedDataPools;
+import io.blaster.api.state.ScopedState;
 import io.blaster.core.internal.data.PoolBindings;
+import io.blaster.core.internal.state.RunSharedState;
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
@@ -30,11 +32,11 @@ public final class ScenarioScope {
         this.runId = runId;
         this.plan = plan;
         this.clients = clients;
-        bind(pools);
+        bind(pools, ScopedState.EMPTY);
     }
 
-    private void bind(NamedDataPools pools) {
-        var resources = new ResourceScope(pools);
+    private void bind(NamedDataPools pools, ScopedState state) {
+        var resources = new ResourceScope(pools, state);
         var context = new ScopeContext(runId, plan.id(), resources, clients);
         this.lifecycle = new LifecycleScope<>(context, plan.lifecycle(), resources);
     }
@@ -47,8 +49,8 @@ public final class ScenarioScope {
         lifecycle.prepare();
     }
 
-    public void prepare(PoolBindings bindings) throws Exception {
-        bind(bindings.prepareScenario(plan.id(), poolResources));
+    public void prepare(PoolBindings bindings, RunSharedState state) throws Exception {
+        bind(bindings.prepareScenario(plan.id(), poolResources), state.prepareScenario(plan.id(), poolResources));
         prepare();
     }
 

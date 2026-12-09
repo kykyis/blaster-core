@@ -6,6 +6,7 @@ import java.util.List;
 import io.blaster.api.failure.Failure;
 import io.blaster.api.Scenario;
 import io.blaster.api.context.UserContext;
+import io.blaster.api.state.ScopedState;
 import io.blaster.core.internal.data.ExclusivePool;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
@@ -87,8 +88,11 @@ public final class VuWork {
                 var bindings = run.poolBindings();
                 var pools = bindings == null ? run.pools()
                         : bindings.prepareUser(identity.scenarioId(), identity.vuId(), resources);
+                var shared = run.sharedState();
+                var state = shared == null ? ScopedState.EMPTY
+                        : shared.prepareUser(identity.scenarioId(), identity.vuId(), resources);
                 user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
-                        control::remainingBudget, run.clients(), pools, resources.register(new ExclusivePool.Owner())::acquire);
+                        control::remainingBudget, run.clients(), pools, resources.register(new ExclusivePool.Owner())::acquire, state);
                 scope = new LifecycleScope<>(user, hooks, resources);
                 scope.prepare();
                 phase = Failure.Phase.BODY;

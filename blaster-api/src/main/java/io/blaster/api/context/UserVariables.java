@@ -4,9 +4,34 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 
-/** Variables owned by one virtual user and accessed on its thread. */
+import io.blaster.api.state.ScopedState;
+import io.blaster.api.state.SharedState;
+import io.blaster.api.state.StateScope;
+
+/** Virtual user variables and access to visible shared state. */
 public final class UserVariables {
     private final Local local = new Local();
+    private final ScopedState shared;
+
+    public UserVariables() {
+        this(ScopedState.EMPTY);
+    }
+
+    UserVariables(ScopedState shared) {
+        this.shared = Objects.requireNonNull(shared, "shared");
+    }
+
+    public SharedState scope(StateScope scope) {
+        return shared.scope(scope);
+    }
+
+    public SharedState instance() {
+        return shared.instance();
+    }
+
+    public SharedState global() {
+        return shared.global();
+    }
 
     public Local local() {
         return local;
