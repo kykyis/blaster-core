@@ -55,11 +55,13 @@
                   },
                   "maxInputBytes": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 9223372036854775807
                   },
                   "maxRowCharacters": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 2147483647
                   }
                 }
               },
@@ -122,11 +124,13 @@
               },
               "maxRows": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 1,
+                "maximum": 2147483647
               },
               "maxBytes": {
                 "type": "integer",
-                "minimum": 1
+                "minimum": 1,
+                "maximum": 9223372036854775807
               }
             }
           }

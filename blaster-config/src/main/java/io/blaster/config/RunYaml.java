@@ -357,6 +357,8 @@ public final class RunYaml {
                         sensitive.add(key);
                     }
                     values.put(key, text);
+                } else if (key.equals("maxInputBytes")) {
+                    values.put(key, positiveLong(value, field));
                 } else {
                     values.put(key, positive(value, field));
                 }
@@ -403,7 +405,7 @@ public final class RunYaml {
             var key = fields.containsKey("uniqueKey") ? string(fields.get("uniqueKey"), path + "/uniqueKey") : null;
             int maxRows = fields.containsKey("maxRows") ? positive(fields.get("maxRows"), path + "/maxRows")
                     : PoolOptions.DEFAULT_MAX_ROWS;
-            long maxBytes = fields.containsKey("maxBytes") ? positive(fields.get("maxBytes"), path + "/maxBytes")
+            long maxBytes = fields.containsKey("maxBytes") ? positiveLong(fields.get("maxBytes"), path + "/maxBytes")
                     : PoolOptions.DEFAULT_MAX_BYTES;
             pools.add(new PoolSpec(name, sourceName, scope, strategy, PoolSpec.Exhaustion.FAIL,
                     maxRows, maxBytes, null, key));
@@ -535,7 +537,7 @@ public final class RunYaml {
                 return profile;
             }
             var repeat = mapping(model.get("repeat"), path + "/repeat");
-            return repeat.containsKey("count") ? profile.repeat(repeatCount(repeat.get("count"), path + "/repeat/count"))
+            return repeat.containsKey("count") ? profile.repeat(positiveLong(repeat.get("count"), path + "/repeat/count"))
                     : profile.repeat(duration(repeat.get("duration"), path + "/repeat/duration"));
         } catch (ConfigException located) {
             throw located;
@@ -552,7 +554,7 @@ public final class RunYaml {
                 return profile;
             }
             var repeat = mapping(model.get("repeat"), path + "/repeat");
-            return repeat.containsKey("count") ? profile.repeat(repeatCount(repeat.get("count"), path + "/repeat/count"))
+            return repeat.containsKey("count") ? profile.repeat(positiveLong(repeat.get("count"), path + "/repeat/count"))
                     : profile.repeat(duration(repeat.get("duration"), path + "/repeat/duration"));
         } catch (ConfigException located) {
             throw located;
@@ -738,8 +740,8 @@ public final class RunYaml {
                 yield number;
             }
             case "integer" -> {
-                if (schema.containsKey("maximum")) {
-                    yield repeatCount(node, path);
+                if (schema.get("maximum") instanceof Number max && max.longValue() > Integer.MAX_VALUE) {
+                    yield positiveLong(node, path);
                 }
                 yield integer(node, path, schema.get("minimum") instanceof Integer min ? min : 0);
             }
@@ -814,7 +816,7 @@ public final class RunYaml {
         throw error(Kind.STRUCTURE, path, "Expected a 32-bit integer >= " + minimum);
     }
 
-    private long repeatCount(Node node, String path) {
+    private long positiveLong(Node node, String path) {
         if (node instanceof ScalarNode scalar && Tag.INT.equals(node.getTag()) && scalar.getValue().matches("[0-9]+")) {
             try {
                 long count = Long.parseLong(scalar.getValue());
@@ -822,10 +824,10 @@ public final class RunYaml {
                     return count;
                 }
             } catch (NumberFormatException ignored) {
-                // Out-of-range counts use the same field diagnostic.
+                // Out-of-range integers use the same field diagnostic.
             }
         }
-        throw error(Kind.STRUCTURE, path, "Expected a positive 64-bit repeat count");
+        throw error(Kind.STRUCTURE, path, "Expected a positive 64-bit integer");
     }
 
     private BigDecimal decimal(Node node, String path) {

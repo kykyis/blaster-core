@@ -115,6 +115,39 @@ class DataConfigurationTest {
                 file, registry, bootstrap, name -> null, Map.of(), List.of(new PoolOverride("second", Map.of("maxRows", 1))))).pointer());
     }
 
+    @Test
+    void yamlAndJavaAgreeOnByteBudgetsAndKeepCountsInIntegerRange() throws Exception {
+        var registry = registry(new AtomicInteger());
+        var bootstrap = new Bootstrap();
+        for (long bytes : List.of(2_147_483_648L, Long.MAX_VALUE)) {
+            var yaml = YAML.replace("path: orders.csv", "path: orders.csv, maxInputBytes: " + bytes
+                    + ", maxRowCharacters: " + Integer.MAX_VALUE)
+                    .replace("uniqueKey: id", "uniqueKey: id, maxBytes: " + bytes + ", maxRows: " + Integer.MAX_VALUE);
+            var file = write(yaml);
+            var config = RunYaml.read(file);
+            var settings = config.data().sources().getFirst().settings().fields();
+            assertEquals(bytes, settings.get("maxInputBytes"));
+            assertEquals(Integer.MAX_VALUE, settings.get("maxRowCharacters"));
+            var prepared = RunConfiguration.prepare(file, registry, bootstrap);
+            var pool = prepared.dataPools().getFirst();
+            assertEquals(Integer.MAX_VALUE, pool.maxRows());
+            assertEquals(bytes, pool.maxBytes());
+            var overlay = new PoolOverride("first", Map.of("maxBytes", bytes));
+            var overridden = RunConfiguration.prepare(write(YAML), registry, bootstrap, env -> null,
+                    Map.of(), List.of(overlay));
+            assertEquals(pool.maxBytes(), overridden.dataPools().getFirst().maxBytes());
+        }
+
+        for (var value : List.of("0", "9223372036854775808")) {
+            reject(YAML.replace("path: orders.csv", "path: orders.csv, maxInputBytes: " + value),
+                    "/data/sources/rows/settings/maxInputBytes");
+            reject(YAML.replace("uniqueKey: id", "uniqueKey: id, maxBytes: " + value), "/data/pools/first/maxBytes");
+        }
+        reject(YAML.replace("path: orders.csv", "path: orders.csv, maxRowCharacters: 2147483648"),
+                "/data/sources/rows/settings/maxRowCharacters");
+        reject(YAML.replace("uniqueKey: id", "uniqueKey: id, maxRows: 2147483648"), "/data/pools/first/maxRows");
+    }
+
     private void reject(String yaml, String pointer) throws Exception {
         var setup = new AtomicInteger();
         var invalid = assertThrows(ConfigException.class, () ->
