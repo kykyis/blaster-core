@@ -17,9 +17,12 @@ import io.blaster.spi.data.DataCursor;
 
 /** Run-owned delivery state over a bounded immutable snapshot. */
 public final class IndexedPool implements DataPool, AutoCloseable {
-    private final TestPool pool;
-    private final List<DataRow> rows;
-    private final int[] shuffled;
+    private final String name;
+    private final DataSchema schema;
+    private final Strategy strategy;
+    private final boolean reuse;
+    private List<DataRow> rows;
+    private int[] shuffled;
     private final RandomGenerator random;
     private int index;
     private boolean closed;
@@ -31,40 +34,43 @@ public final class IndexedPool implements DataPool, AutoCloseable {
     }
 
     IndexedPool(TestPool pool, List<DataRow> rows) {
-        this.pool = pool;
+        name = pool.name();
+        schema = pool.schema();
+        strategy = pool.options().strategy();
+        reuse = pool.options().reuse();
         this.rows = rows;
         var key = pool.options().uniqueKey();
         if (key != null) {
             validateKeys(rows, key);
         }
-        random = pool.seed().generator(pool.options().strategy().name(), pool.options().seed());
-        shuffled = pool.options().strategy() == Strategy.SHUFFLE
+        random = pool.seed().generator(strategy.name(), pool.options().seed());
+        shuffled = strategy == Strategy.SHUFFLE
                 ? shuffle(rows.size(), random) : null;
     }
 
-    @Override public DataSchema schema() { return pool.schema(); }
+    @Override public DataSchema schema() { return schema; }
 
     @Override
     public synchronized PoolResult next() {
         if (closed) {
-            return new PoolResult.Unavailable(pool.name(), Reason.CLOSED);
+            return new PoolResult.Unavailable(name, Reason.CLOSED);
         }
         if (rows.isEmpty()) {
-            return new PoolResult.Unavailable(pool.name(), Reason.EMPTY);
+            return new PoolResult.Unavailable(name, Reason.EMPTY);
         }
-        if (pool.options().strategy() == Strategy.CYCLIC) {
+        if (strategy == Strategy.CYCLIC) {
             var row = rows.get(index);
             index = (index + 1) % rows.size();
             return new PoolResult.Delivered(row);
         }
-        if (pool.options().strategy() == Strategy.RANDOM) {
+        if (strategy == Strategy.RANDOM) {
             return new PoolResult.Delivered(rows.get(random.nextInt(rows.size())));
         }
-        if (index == rows.size() && pool.options().reuse()) {
+        if (index == rows.size() && reuse) {
             index = 0;
             repeat = true;
         }
-        return index == rows.size() ? new PoolResult.Unavailable(pool.name(), Reason.EXHAUSTED)
+        return index == rows.size() ? new PoolResult.Unavailable(name, Reason.EXHAUSTED)
                 : new PoolResult.Delivered(rows.get(shuffled == null ? index++ : shuffled[index++]), repeat);
     }
 
@@ -90,5 +96,10 @@ public final class IndexedPool implements DataPool, AutoCloseable {
         return order;
     }
 
-    @Override public synchronized void close() { closed = true; }
+    @Override
+    public synchronized void close() {
+        closed = true;
+        rows = List.of();
+        shuffled = null;
+    }
 }

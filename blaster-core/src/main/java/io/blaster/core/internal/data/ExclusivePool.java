@@ -19,13 +19,16 @@ import io.blaster.api.data.PoolResult;
 import io.blaster.api.data.PoolResult.Reason;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.plan.PoolOptions;
 import io.blaster.core.run.plan.TestPool;
 import io.blaster.spi.data.DataCursor;
 
 /** Linearizes reservations and releases for one immutable snapshot. */
 public final class ExclusivePool implements DataPool, AutoCloseable {
-    private final TestPool pool;
-    private final List<DataRow> rows;
+    private final String name;
+    private final DataSchema schema;
+    private final PoolOptions options;
+    private List<DataRow> rows;
     private final ArrayDeque<Integer> free = new ArrayDeque<>();
     private final Handle[] active;
     private final long[] generations;
@@ -53,7 +56,9 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     }
 
     ExclusivePool(TestPool pool, List<DataRow> rows, NanoClock clock, DeadlineTimer timer, BooleanSupplier cancelling) {
-        this.pool = pool;
+        name = pool.name();
+        schema = pool.schema();
+        options = pool.options();
         this.cancelling = cancelling;
         this.clock = clock;
         this.timer = timer;
@@ -95,7 +100,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         }
     }
 
-    @Override public DataSchema schema() { return pool.schema(); }
+    @Override public DataSchema schema() { return schema; }
 
     @Override
     public PoolResult next() {
@@ -113,7 +118,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         }
         long now = clock.now();
         expireLeases(now);
-        var waitPolicy = pool.options().waitPolicy();
+        var waitPolicy = options.waitPolicy();
         if (waitPolicy == null) {
             return free.isEmpty() ? unavailable(Reason.EXHAUSTED) : reserve(owner, null);
         }
@@ -183,7 +188,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         checkInterrupted();
         int position = free.getFirst();
         long generation = Math.incrementExact(generations[position]);
-        var duration = pool.options().leaseDuration();
+        var duration = options.leaseDuration();
         checkInterrupted();
         if (owner.closed) {
             return unavailable(Reason.CLOSED);
@@ -193,7 +198,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
             return unavailable(Reason.WAIT_TIMEOUT);
         }
         long deadline = duration == null ? 0 : now + duration.toNanos();
-        var handle = new Handle(owner, position, generation, deadline);
+        var handle = new Handle(owner, rows.get(position), position, generation, deadline);
         free.removeFirst();
         generations[position] = generation;
         active[position] = handle;
@@ -227,7 +232,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     }
 
     private AcquireResult unavailable(Reason reason) {
-        return new AcquireResult.Unavailable(new PoolResult.Unavailable(pool.name(), reason));
+        return new AcquireResult.Unavailable(new PoolResult.Unavailable(name, reason));
     }
 
     private synchronized void release(Handle handle) {
@@ -272,7 +277,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
 
     private synchronized boolean active(Handle handle) {
         return active[handle.position] == handle
-                && (pool.options().leaseDuration() == null || !expired(handle.deadline, clock.now()));
+                && (options.leaseDuration() == null || !expired(handle.deadline, clock.now()));
     }
 
     private synchronized void releaseAll(Owner owner) {
@@ -287,6 +292,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     @Override
     public synchronized void close() {
         closed = true;
+        rows = List.of();
         java.util.Arrays.fill(active, null);
         free.clear();
         leases.clear();
@@ -296,18 +302,20 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
 
     private final class Handle implements DataLease {
         private final Owner owner;
+        private final DataRow row;
         private final int position;
         private final long generation;
         private final long deadline;
 
-        private Handle(Owner owner, int position, long generation, long deadline) {
+        private Handle(Owner owner, DataRow row, int position, long generation, long deadline) {
             this.owner = owner;
+            this.row = row;
             this.position = position;
             this.generation = generation;
             this.deadline = deadline;
         }
 
-        @Override public DataRow row() { return rows.get(position); }
+        @Override public DataRow row() { return row; }
         @Override public int position() { return position; }
         @Override public long generation() { return generation; }
         @Override public boolean active() { return ExclusivePool.this.active(this); }

@@ -753,6 +753,7 @@ public final class RunControl {
     public synchronized List<Failure> finish(List<Failure> cleanup) {
         freezeIfDue();
         finished = true;
+        pools = NamedDataPools.empty();
         cleanupFailures.addAll(cleanup);
         if (snapshot == null) {
             var primary = fatal == null ? workFailure : fatal;
