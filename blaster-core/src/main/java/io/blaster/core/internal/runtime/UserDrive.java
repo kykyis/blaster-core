@@ -98,7 +98,7 @@ public final class UserDrive {
         long end = profile.duration().toNanos();
         var scenario = plan.settings().scenarioId();
         timer.schedule(origin + end, control::completeUserAdmission);
-        while (!control.stopped() && failure == null) {
+        while (!control.stopped() && failure == null && !control.scenarioFailed(scenario)) {
             long now = elapsed();
             if (now >= end) {
                 return;
@@ -304,9 +304,6 @@ public final class UserDrive {
                     List.of(), List.of(), null);
         }
         control.confirmExit(id, user, outcome);
-        if (failure == null && outcome.status() == VuResult.Status.FAILED) {
-            failure = outcome.failure();
-        }
         return outcome;
     }
 }

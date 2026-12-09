@@ -10,7 +10,6 @@ import io.blaster.api.state.ScopedState;
 import io.blaster.core.internal.data.ExclusivePool;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
-import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
 import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 import io.blaster.core.internal.time.NanoClock;
@@ -77,7 +76,7 @@ public final class VuWork {
     public VuResult run() {
         VuResult result = null;
         boolean fatal = false;
-        var cleanup = new CleanupFailures();
+        var cleanup = run.userCleanup();
         var iterations = new ArrayList<IterationResult>();
         var counts = new ResultCounter();
         var resources = new ResourceScope();

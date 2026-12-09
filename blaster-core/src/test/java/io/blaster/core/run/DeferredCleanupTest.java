@@ -168,7 +168,7 @@ class DeferredCleanupTest {
 
             secondCall.finish(Status.CANCELLED, "RUN_STOP", 10);
             control.confirmExit(second.id(), second.user(), completed);
-            control.finish(List.of());
+            control.finish();
             assertSame(snapshot, RunFixtures.result(handle));
             assertSame(row, snapshot.httpMetrics().actions().get("create"));
             assertEquals(0, row.cancelled());

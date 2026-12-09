@@ -7,7 +7,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import io.blaster.api.context.NamedClients;
-import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.plan.HistorySettings;
 import io.blaster.core.run.result.RunOutcome;
@@ -24,21 +23,28 @@ class ScheduledHistoryTest {
         var outcome = new CompletableFuture<RunOutcome>();
         control.attach(outcome::complete);
         control.openWindow();
-        var primary = new Failure("BROKEN", Failure.Phase.RESOURCE_CLOSE, null);
-        for (var result : List.of(
-                new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), null),
-                new VuResult(VuResult.Status.FAILED, primary, List.of(), List.of(primary, primary), null))) {
-            var launch = control.slots().launch("work", user -> new VirtualUser<>(user, () -> result));
-            assertTrue(launch.user().join(Duration.ofSeconds(5)));
-            control.confirmExit(launch.id(), launch.user(), result);
-        }
-        control.finish(List.of());
+        var primary = new IllegalStateException("First cleanup failed");
+        var completed = new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), null);
+        var first = control.slots().launch("work", user -> new VirtualUser<>(user, () -> completed));
+        assertTrue(first.user().join(Duration.ofSeconds(5)));
+        control.confirmExit(first.id(), first.user(), completed);
+
+        var second = control.slots().launch("work", user -> new VirtualUser<>(user, () -> {
+            var cleanup = control.userCleanup();
+            cleanup.closeResource(() -> { throw primary; }, error -> fail(error));
+            cleanup.closeResource(() -> { throw new IllegalStateException("Omitted cleanup"); }, error -> fail(error));
+            return new VuResult(VuResult.Status.FAILED, cleanup.primary(null), List.of(), cleanup.all(), null);
+        }));
+        assertTrue(second.user().join(Duration.ofSeconds(5)));
+        control.confirmExit(second.id(), second.user(), second.user().outcome().toCompletableFuture().join());
+        control.finish();
         var result = outcome.get(5, TimeUnit.SECONDS);
         assertEquals(1, result.users().size());
         assertEquals(1, result.vuHistory().omittedUsers());
         assertEquals(1, result.vuHistory().omittedCleanupFailures());
         assertEquals(2, result.vuHistory().exits().total());
         assertEquals(1, result.vuHistory().exits().failed());
-        assertSame(primary, result.failure());
+        assertSame(primary, result.failure().cause());
+        assertEquals(1, result.cleanupFailures().size());
     }
 }

@@ -3,6 +3,7 @@ package io.blaster.core.internal.runtime;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,7 @@ import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.result.SchedulingSnapshot;
 import io.blaster.core.run.result.ScenarioMetrics;
 import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
+import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.result.VuResult;
 import io.blaster.core.run.result.VuHistory;
@@ -72,6 +74,7 @@ public final class RunControl {
     private final List<ActionResult<?>> actions = new ArrayList<>();
     private final Map<Long, VuResult> confirmed = new LinkedHashMap<>();
     private final List<Failure> cleanupFailures = new ArrayList<>();
+    private final Set<Failure> sampledVuCleanup = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
     private Consumer<RunOutcome> publisher;
     private Runnable wakeDriver = () -> {};
     private RunOutcome snapshot;
@@ -509,6 +512,10 @@ public final class RunControl {
         }
     }
 
+    synchronized boolean scenarioFailed(String scenario) {
+        return scenarioFailures.get(scenario) != null;
+    }
+
     synchronized boolean scenarioIdle(String scenario) {
         return scenarioMetrics.get(scenario).occupied == 0;
     }
@@ -550,6 +557,37 @@ public final class RunControl {
         return new ScopeResult(failure);
     }
 
+    public synchronized ScopeResult runScopeResult() {
+        return scopeResult(primaryFailure());
+    }
+
+    public CleanupFailures runCleanup() {
+        return new CleanupFailures(failure -> registerCleanup(failure, false));
+    }
+
+    CleanupFailures userCleanup() {
+        return new CleanupFailures(failure -> registerCleanup(failure, true));
+    }
+
+    private synchronized void registerCleanup(Failure failure, boolean virtualUser) {
+        freezeIfDue();
+        if (virtualUser) {
+            if (sampledVuCleanup.size() >= vuSampleLimit) {
+                vuCleanupFailures++;
+                return;
+            }
+            sampledVuCleanup.add(failure);
+        }
+        cleanupFailures.add(failure);
+    }
+
+    private Failure primaryFailure() {
+        if (fatal != null) {
+            return fatal;
+        }
+        return workFailure == null && !cleanupFailures.isEmpty() ? cleanupFailures.getFirst() : workFailure;
+    }
+
     public synchronized void confirmExit(long id, VirtualUser<VuResult> user, VuResult result) {
         freezeIfDue();
         slots.release(id, user);
@@ -572,17 +610,14 @@ public final class RunControl {
             }
             userExits.record(result.status() == VuResult.Status.COMPLETED, result.status() == VuResult.Status.CANCELLED);
             if (confirmed.size() < vuSampleLimit) {
-                int available = vuSampleLimit - cleanupFailures.size();
-                var retained = result.cleanupFailures().subList(0, Math.min(available, result.cleanupFailures().size()));
+                var retained = result.cleanupFailures().stream().filter(sampledVuCleanup::contains).toList();
                 confirmed.put(id, retained.size() == result.cleanupFailures().size() ? result
                         : new VuResult(result.status(), result.failure(), result.iterations(), retained,
                                 result.detail(), result.iterationCounts()));
             }
-            int available = vuSampleLimit - cleanupFailures.size();
-            int retained = Math.min(available, result.cleanupFailures().size());
-            cleanupFailures.addAll(result.cleanupFailures().subList(0, retained));
-            vuCleanupFailures += result.cleanupFailures().size() - retained;
-            if (workFailure == null && result.status() == VuResult.Status.FAILED) {
+            // A cleanup-only failure uses the first registered cleanup diagnostic as its VU cause.
+            if (workFailure == null && result.status() == VuResult.Status.FAILED
+                    && (result.cleanupFailures().isEmpty() || result.cleanupFailures().getFirst() != result.failure())) {
                 workFailure = result.failure();
             }
         }
@@ -714,7 +749,7 @@ public final class RunControl {
     private synchronized void freezeIfDue() {
         if (snapshot == null && !finished && resultAt != null && NanoClock.elapsed(resultAt, clock.now()) >= 0) {
             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
-            publish(new RunOutcome(runId, status, window, fatal == null ? workFailure : fatal,
+            publish(new RunOutcome(runId, status, window, primaryFailure(),
                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
                     actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(), scheduling(resultAt), scenarioSnapshot(), scenarioMetrics(resultAt)));
         }
@@ -774,18 +809,15 @@ public final class RunControl {
         return stopped;
     }
 
-    public synchronized List<Failure> finish(List<Failure> cleanup) {
+    public synchronized List<Failure> finish() {
         freezeIfDue();
         finished = true;
         pools = NamedDataPools.empty();
         poolBindings = null;
         sharedState = null;
-        cleanupFailures.addAll(cleanup);
+        sampledVuCleanup.clear();
         if (snapshot == null) {
-            var primary = fatal == null ? workFailure : fatal;
-            if (primary == null && !cleanup.isEmpty()) {
-                primary = cleanup.getFirst();
-            }
+            var primary = primaryFailure();
             var status = fatal != null ? RunOutcome.Status.ABORTED : stopped ? RunOutcome.Status.STOPPED
                     : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
             long boundary = clock.now();

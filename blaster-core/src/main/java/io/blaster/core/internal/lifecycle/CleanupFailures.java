@@ -1,38 +1,31 @@
 package io.blaster.core.internal.lifecycle;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
 
 public final class CleanupFailures {
-    private record Recorded(long order, Failure failure) {}
-
-    private final AtomicLong sequence;
-    private final List<Recorded> failures = new ArrayList<>();
+    private final Consumer<Failure> onFailure;
+    private final List<Failure> failures = new ArrayList<>();
     private boolean interrupted;
 
     public CleanupFailures() {
-        this(new AtomicLong());
+        this(failure -> {});
     }
 
-    private CleanupFailures(AtomicLong sequence) {
-        this.sequence = sequence;
-    }
-
-    /** Collects a scope's diagnostics with the same registration order as the run. */
-    public CleanupFailures child() {
-        return new CleanupFailures(sequence);
+    /** Reports each failure when it is registered by its owner. */
+    public CleanupFailures(Consumer<Failure> onFailure) {
+        this.onFailure = onFailure;
     }
 
     void add(Failure.Phase phase, Throwable cause) {
         interrupted |= cause instanceof InterruptedException;
         var failure = new Failure(ActionExecutor.exceptionReason(cause), phase, cause);
-        failures.add(new Recorded(sequence.getAndIncrement(), failure));
+        onFailure.accept(failure);
+        failures.add(failure);
     }
 
     public void captureInterrupt() {
@@ -62,21 +55,15 @@ public final class CleanupFailures {
         }
     }
 
-    public void append(CleanupFailures other) {
-        failures.addAll(other.failures);
-        failures.sort(Comparator.comparingLong(Recorded::order));
-        interrupted |= other.interrupted;
-    }
-
     public boolean interrupted() {
         return interrupted;
     }
 
     public Failure primary(Failure workFailure) {
-        return workFailure == null && !failures.isEmpty() ? failures.getFirst().failure() : workFailure;
+        return workFailure == null && !failures.isEmpty() ? failures.getFirst() : workFailure;
     }
 
     public List<Failure> all() {
-        return failures.stream().map(Recorded::failure).toList();
+        return List.copyOf(failures);
     }
 }
