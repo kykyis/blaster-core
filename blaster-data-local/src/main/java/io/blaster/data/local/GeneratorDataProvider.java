@@ -1,5 +1,6 @@
 package io.blaster.data.local;
 
+import java.math.BigDecimal;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -14,7 +15,7 @@ import io.blaster.spi.data.DataSeed;
 
 /** Built-in synthetic single-column sources. Each cursor owns its generator state. */
 public final class GeneratorDataProvider implements DataProvider<GeneratorDataProvider.Settings> {
-    public sealed interface Settings permits Integers {
+    public sealed interface Settings permits Integers, Decimals {
         DataType type();
         Long seed();
         Supplier<?> values(RandomGenerator random);
@@ -30,6 +31,29 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
         @Override public DataType type() { return DataType.LONG; }
         @Override public Supplier<Long> values(RandomGenerator random) {
             return () -> random.nextLong(min, max);
+        }
+    }
+
+    public record Decimals(BigDecimal min, BigDecimal max, int scale, Long seed) implements Settings {
+        public Decimals {
+            if (scale < 0 || scale > 1_000 || ticks(min, scale) >= ticks(max, scale)) {
+                throw new IllegalArgumentException("Expected an increasing decimal range and scale in [0, 1000]");
+            }
+        }
+
+        private static long ticks(BigDecimal value, int scale) {
+            try {
+                return value.movePointRight(scale).longValueExact();
+            } catch (ArithmeticException invalid) {
+                throw new IllegalArgumentException("Decimal bound is not representable in ticks");
+            }
+        }
+
+        @Override public DataType type() { return DataType.DECIMAL; }
+        @Override public Supplier<BigDecimal> values(RandomGenerator random) {
+            long lower = ticks(min, scale);
+            long upper = ticks(max, scale);
+            return () -> BigDecimal.valueOf(random.nextLong(lower, upper), scale);
         }
     }
 
