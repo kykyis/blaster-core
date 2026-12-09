@@ -15,6 +15,44 @@ def javaSourceSets = provider {
         sets == null ? [] : sets.collect { it.allJava }
     }
 }
+def javaFormatSources = files(javaSourceSets, fileTree('examples/java') { include '**/*.java' },
+        'examples/shared-state/SharedStateApplication.java',
+        'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterApplication.java',
+        'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterScenario.java')
+def earlyFormat = providers.gradleProperty('earlyFormatCheck').isPresent()
+if (earlyFormat && providers.gradleProperty('spotlessIdeHook').isPresent()) {
+    throw new GradleException('spotlessIdeHook cannot narrow the early formatting check')
+}
+def earlyFormatSources = provider {
+    def baseline = 'e366dc5d3212c8556b987ab50886034ef3b8a6a1'
+    def changed = providers.exec {
+        workingDir rootDir
+        commandLine 'git', 'diff', '--name-only', '-z', '--diff-filter=ACMRT', baseline, '--', '*.java'
+    }.standardOutput.asText.get().tokenize('\u0000').toSet()
+    def added = providers.exec {
+        workingDir rootDir
+        commandLine 'git', 'ls-files', '--others', '--exclude-standard', '-z', '--', '*.java'
+    }.standardOutput.asText.get().tokenize('\u0000')
+    changed.addAll(added)
+
+    def adopted = file('gradle/quality/early-format-scope.txt').readLines('UTF-8')
+            .collect { it.strip() }.findAll { !it.isEmpty() }
+    def sourcesByPath = javaFormatSources.files.collectEntries { source ->
+        [(rootDir.toPath().relativize(source.toPath()).toString().replace('\\', '/')): source]
+    }
+    def selected = changed.intersect(sourcesByPath.keySet()).toSet()
+    adopted.each { entry ->
+        def matches = sourcesByPath.keySet().findAll { it == entry || it.startsWith(entry + '/') }
+        if (matches.isEmpty()) {
+            throw new GradleException("The early formatting scope has no Java sources at ${entry}")
+        }
+        selected.addAll(matches)
+    }
+    if (selected.isEmpty()) {
+        throw new GradleException('The early formatting scope is empty')
+    }
+    selected.collect { sourcesByPath[it] }
+}
 
 spotless {
     // Pilot mode. The full formatting scope becomes mandatory after the migration.
@@ -22,10 +60,7 @@ spotless {
     encoding 'UTF-8'
     lineEndings = com.diffplug.spotless.LineEnding.UNIX
     java {
-        target files(javaSourceSets, fileTree('examples/java') { include '**/*.java' },
-                'examples/shared-state/SharedStateApplication.java',
-                'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterApplication.java',
-                'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterScenario.java')
+        target earlyFormat ? files(earlyFormatSources) : javaFormatSources
         removeUnusedImports()
         eclipse('4.38').configFile('gradle/quality/eclipse-jdt.properties')
         importOrder('java|javax', 'io.blaster', '', '\\#')

@@ -11,6 +11,7 @@ jobs:
   verify:
     name: Verify (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -22,11 +23,12 @@ jobs:
           - platform: macos-arm64
             runner: macos-15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '25'
@@ -36,7 +38,7 @@ jobs:
         run: |
           java -version
           ./gradlew --version
-          ./gradlew --no-daemon check assemble :blaster-cli:installDist
+          ./gradlew --no-daemon --no-build-cache check assemble :blaster-cli:installDist
 
       - name: Verify JDK and Gradle on Windows
         if: runner.os == 'Windows'
@@ -44,23 +46,35 @@ jobs:
         run: |
           java -version
           .\gradlew.bat --version
-          .\gradlew.bat --no-daemon check assemble :blaster-cli:installDist
+          .\gradlew.bat --no-daemon --no-build-cache check assemble :blaster-cli:installDist
 
-      - name: Upload JUnit reports
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: junit-${{ matrix.platform }}
-          path: '**/build/test-results/test/TEST-*.xml'
-          if-no-files-found: warn
+      - name: Verify early formatting and architecture
+        if: runner.os == 'Linux'
+        run: |
+          ./gradlew --no-daemon --no-build-cache -PearlyFormatCheck :spotlessJavaCheck :architecture-tests:test :architecture-tests:verifyUnitTests
+          printf 'Early formatter and architecture tests passed on `%s`.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Probe early guardrail failures
+        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'
+        run: bash .github/scripts/probe-early-guardrails.sh
 
-      - name: Upload standalone CLI and acceptance logs
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: blaster-cli-${{ matrix.platform }}
-          path: |
-            blaster-cli/build/distributions/*.zip
-            blaster-cli/build/reports/cli-acceptance/*.log
-          if-no-files-found: warn
+      - name: Verify the full formatter on Windows
+        if: runner.os == 'Windows' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'
+        shell: pwsh
+        run: |
+          function Get-JavaHash {
+            git ls-files '*.java' | ForEach-Object { (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash }
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          .\gradlew.bat --no-daemon --no-build-cache spotlessApply
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --shortstat -- '*.java'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $first = @(Get-JavaHash)
+          .\gradlew.bat --no-daemon --no-build-cache --rerun-tasks spotlessApply spotlessCheck
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $second = @(Get-JavaHash)
+          if ($first.Count -eq 0 -or ($first -join ',') -cne ($second -join ',')) {
+            throw 'The second Spotless apply changed tracked Java files.'
+          }
+          "Full Spotless run and idempotence verified for $($first.Count) Java files on $env:GITHUB_SHA." >> $env:GITHUB_STEP_SUMMARY
