@@ -19,7 +19,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-
 import javax.sql.DataSource;
 
 import io.blaster.api.data.DataRow;
@@ -40,7 +39,7 @@ public final class JdbcDataProvider implements DataProvider<JdbcDataProvider.Set
     }
 
     public record Settings(DataSource dataSource, String query, List<?> parameters,
-                           int fetchSize, int queryTimeoutSeconds, boolean finite) {
+            int fetchSize, int queryTimeoutSeconds, boolean finite) {
         public Settings {
             Objects.requireNonNull(dataSource, "dataSource");
             if (Objects.requireNonNull(query, "query").isBlank() || fetchSize < 0 || queryTimeoutSeconds < 0) {
@@ -53,12 +52,24 @@ public final class JdbcDataProvider implements DataProvider<JdbcDataProvider.Set
             this(dataSource, query, parameters, 100, 30, false);
         }
 
-        @Override public String toString() { return "JdbcDataProvider.Settings"; }
+        @Override
+        public String toString() {
+            return "JdbcDataProvider.Settings";
+        }
     }
 
-    @Override public String id() { return "jdbc"; }
-    @Override public Class<Settings> settingsType() { return Settings.class; }
-    @Override public Set<Capability> capabilities() { return Set.of(Capability.CURSOR); }
+    @Override
+    public String id() {
+        return "jdbc";
+    }
+    @Override
+    public Class<Settings> settingsType() {
+        return Settings.class;
+    }
+    @Override
+    public Set<Capability> capabilities() {
+        return Set.of(Capability.CURSOR);
+    }
 
     @Override
     public Set<Capability> capabilities(Settings settings) {
@@ -161,7 +172,8 @@ public final class JdbcDataProvider implements DataProvider<JdbcDataProvider.Set
                 closeAfterFailure(failure);
                 throw failure;
             } catch (SQLException | RuntimeException failure) {
-                Exception safe = cancelled ? new InterruptedException("JDBC reading cancelled")
+                Exception safe = cancelled
+                        ? new InterruptedException("JDBC reading cancelled")
                         : problem(record == 0 ? null : record, null, "Could not read JDBC source");
                 closeAfterFailure(safe);
                 throw safe;
@@ -308,7 +320,7 @@ public final class JdbcDataProvider implements DataProvider<JdbcDataProvider.Set
     }
 
     private static SourceReadException closeAll(SourceReadException prior, ResultSet results,
-                                                PreparedStatement statement, Connection connection) {
+            PreparedStatement statement, Connection connection) {
         for (var resource : new AutoCloseable[]{results, statement, connection}) {
             if (resource != null) {
                 try {

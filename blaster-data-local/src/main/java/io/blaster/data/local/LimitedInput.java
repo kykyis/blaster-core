@@ -46,5 +46,6 @@ final class LimitedInput extends FilterInputStream {
         }
         return count;
     }
-    static final class LimitExceeded extends IOException {}
+    static final class LimitExceeded extends IOException {
+    }
 }

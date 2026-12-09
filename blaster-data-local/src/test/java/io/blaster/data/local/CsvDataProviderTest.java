@@ -7,13 +7,15 @@ import java.util.List;
 
 import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class CsvDataProviderTest {
-    @TempDir Path temp;
+    @TempDir
+    Path temp;
     private final CsvDataProvider provider = new CsvDataProvider();
     private final DataSchema schema = new DataSchema(List.of(new DataSchema.Column("id", DataType.LONG),
             new DataSchema.Column("text", DataType.STRING, true)));
@@ -35,9 +37,11 @@ class CsvDataProviderTest {
     @Test
     void rejectsDuplicateHeadersWrongColumnsInvalidValuesAndMissingFieldsWithoutLeakingData() throws Exception {
         assertTrue(assertThrows(IOException.class,
-                () -> provider.open(new CsvDataProvider.Settings(write("id,id\n")), schema)).getMessage().contains("header"));
+                () -> provider.open(new CsvDataProvider.Settings(write("id,id\n")), schema)).getMessage()
+                .contains("header"));
         assertTrue(assertThrows(IOException.class,
-                () -> provider.open(new CsvDataProvider.Settings(write("text,id\n")), schema)).getMessage().contains("header field id"));
+                () -> provider.open(new CsvDataProvider.Settings(write("text,id\n")), schema)).getMessage()
+                .contains("header field id"));
         try (var cursor = provider.open(new CsvDataProvider.Settings(write("id,text\nprivate,value\n")), schema)) {
             var invalid = assertThrows(IOException.class, cursor::read);
             assertTrue(invalid.getMessage().contains("field id"));

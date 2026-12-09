@@ -4,3 +4,5 @@ blaster-spi
 blaster-http-api
 blaster-core
 blaster-http-netty
+blaster-data-local
+blaster-data-jdbc

@@ -1,15 +1,16 @@
 package io.blaster.data.local;
 
 import java.math.BigDecimal;
-import java.util.UUID;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 import io.blaster.api.data.DataSchema;
 import io.blaster.spi.data.DataSeed;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -100,7 +101,8 @@ class GeneratorDataProviderTest {
                 first.plusNanos(1), second, settings.zone(), null));
     }
 
-    private static List<Object> read(GeneratorDataProvider.Settings settings, DataSeed seed, int count) throws Exception {
+    private static List<Object> read(GeneratorDataProvider.Settings settings, DataSeed seed, int count)
+            throws Exception {
         var schema = new DataSchema(List.of(new DataSchema.Column("value", settings.type())));
         var result = new ArrayList<>();
         try (var cursor = new GeneratorDataProvider().open(settings, schema, seed)) {

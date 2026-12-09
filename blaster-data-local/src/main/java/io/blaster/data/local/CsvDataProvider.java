@@ -25,6 +25,7 @@ import io.blaster.api.data.SourceDiagnostic;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.SourceReadException;
+
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
@@ -44,7 +45,10 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
             this(path, delimiter, maxInputBytes, maxRowCharacters, path.toString());
         }
 
-        @Override public String toString() { return "CSV settings for " + sourceLabel; }
+        @Override
+        public String toString() {
+            return "CSV settings for " + sourceLabel;
+        }
 
         public Settings(Path path) {
             this(path, ',', 16L * 1024 * 1024, 64 * 1024);
@@ -126,7 +130,8 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
             var header = parser.getHeaderNames();
             if (!expected.equals(header)) {
                 int index = 0;
-                while (index < expected.size() && index < header.size() && expected.get(index).equals(header.get(index))) {
+                while (index < expected.size() && index < header.size()
+                        && expected.get(index).equals(header.get(index))) {
                     index++;
                 }
                 var field = index < expected.size() ? expected.get(index) : Integer.toString(index + 1);
@@ -191,7 +196,8 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
             var columns = schema.columns();
             long number = record.getRecordNumber();
             if (record.size() != columns.size()) {
-                var field = record.size() < columns.size() ? columns.get(record.size()).name()
+                var field = record.size() < columns.size()
+                        ? columns.get(record.size()).name()
                         : Integer.toString(columns.size() + 1);
                 throw problem(settings, number, null, field, "Record width differs from the declared schema");
             }

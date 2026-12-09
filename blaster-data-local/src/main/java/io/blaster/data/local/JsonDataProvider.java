@@ -17,6 +17,7 @@ import io.blaster.api.data.SourceDiagnostic;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.SourceReadException;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.JsonParser;
 import tools.jackson.core.JsonToken;
@@ -39,9 +40,18 @@ public final class JsonDataProvider implements DataProvider<JsonDataProvider.Set
         }
     }
 
-    @Override public String id() { return "json"; }
-    @Override public Class<Settings> settingsType() { return Settings.class; }
-    @Override public Set<Capability> capabilities() { return Set.of(Capability.CURSOR, Capability.FINITE); }
+    @Override
+    public String id() {
+        return "json";
+    }
+    @Override
+    public Class<Settings> settingsType() {
+        return Settings.class;
+    }
+    @Override
+    public Set<Capability> capabilities() {
+        return Set.of(Capability.CURSOR, Capability.FINITE);
+    }
 
     @Override
     public DataCursor open(Settings settings, DataSchema schema) throws IOException {
@@ -115,7 +125,8 @@ public final class JsonDataProvider implements DataProvider<JsonDataProvider.Set
                 var location = invalid.getLocation();
                 long line = location == null ? parser.currentLocation().getLineNr() : location.getLineNr();
                 var detail = invalid.getCause() instanceof LimitedInput.LimitExceeded
-                        ? "Input exceeds the byte limit" : "Invalid JSON data, encoding or input limit";
+                        ? "Input exceeds the byte limit"
+                        : "Invalid JSON data, encoding or input limit";
                 throw diagnostic(line, detail);
             }
         }

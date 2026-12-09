@@ -20,6 +20,7 @@ import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -49,7 +50,8 @@ class CsvPoolDiagnosticTest {
             return true;
         }));
         var plan = new RunPlan(List.of(scenario), new RunSettings(scenario.id(), 1));
-        var declarations = new DataPlan(List.of(new DataSourceSpec<>("fixture", "csv", schema, new CsvDataProvider.Settings(csv))),
+        var declarations = new DataPlan(
+                List.of(new DataSourceSpec<>("fixture", "csv", schema, new CsvDataProvider.Settings(csv))),
                 List.of(PoolSpec.sequential("orders", "fixture")),
                 Map.of(scenario.id(), List.of(new PoolRequirement("orders", schema))));
         var handle = new Bootstrap().start(plan, List.of(), declarations);

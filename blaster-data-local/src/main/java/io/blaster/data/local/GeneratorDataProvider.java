@@ -1,16 +1,16 @@
 package io.blaster.data.local;
 
 import java.math.BigDecimal;
-import java.util.Arrays;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
@@ -36,8 +36,12 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             }
         }
 
-        @Override public DataType type() { return DataType.LONG; }
-        @Override public Supplier<Long> values(RandomGenerator random) {
+        @Override
+        public DataType type() {
+            return DataType.LONG;
+        }
+        @Override
+        public Supplier<Long> values(RandomGenerator random) {
             return () -> random.nextLong(min, max);
         }
     }
@@ -57,8 +61,12 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             }
         }
 
-        @Override public DataType type() { return DataType.DECIMAL; }
-        @Override public Supplier<BigDecimal> values(RandomGenerator random) {
+        @Override
+        public DataType type() {
+            return DataType.DECIMAL;
+        }
+        @Override
+        public Supplier<BigDecimal> values(RandomGenerator random) {
             long lower = ticks(min, scale);
             long upper = ticks(max, scale);
             return () -> BigDecimal.valueOf(random.nextLong(lower, upper), scale);
@@ -77,8 +85,12 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             }
         }
 
-        @Override public DataType type() { return DataType.STRING; }
-        @Override public Supplier<String> values(RandomGenerator random) {
+        @Override
+        public DataType type() {
+            return DataType.STRING;
+        }
+        @Override
+        public Supplier<String> values(RandomGenerator random) {
             var points = alphabet.codePoints().toArray();
             return () -> randomText(new StringBuilder(length), points, length, random).toString();
         }
@@ -95,7 +107,8 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
 
     public static final class Template implements Settings {
         private static final int[] DIGIT = "0123456789".codePoints().toArray();
-        private static final int[] ALPHA = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".codePoints().toArray();
+        private static final int[] ALPHA = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".codePoints()
+                .toArray();
 
         private final Long seed;
         private final List<Part> parts;
@@ -105,8 +118,14 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             parts = parseTemplate(template);
         }
 
-        @Override public Long seed() { return seed; }
-        @Override public DataType type() { return DataType.STRING; }
+        @Override
+        public Long seed() {
+            return seed;
+        }
+        @Override
+        public DataType type() {
+            return DataType.STRING;
+        }
 
         @Override
         public Supplier<String> values(RandomGenerator random) {
@@ -123,7 +142,8 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             };
         }
 
-        private record Part(String literal, int[] alphabet, int length) {}
+        private record Part(String literal, int[] alphabet, int length) {
+        }
 
         private static List<Part> parseTemplate(String template) {
             var parts = new ArrayList<Part>();
@@ -187,9 +207,16 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             }
         }
 
-        @Override public Long seed() { return null; }
-        @Override public DataType type() { return DataType.LONG; }
-        @Override public Supplier<Long> values(RandomGenerator random) {
+        @Override
+        public Long seed() {
+            return null;
+        }
+        @Override
+        public DataType type() {
+            return DataType.LONG;
+        }
+        @Override
+        public Supplier<Long> values(RandomGenerator random) {
             return new Supplier<>() {
                 private long next = start;
                 private boolean ended;
@@ -212,8 +239,12 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
     }
 
     public record Uuids(Long seed) implements Settings {
-        @Override public DataType type() { return DataType.UUID; }
-        @Override public Supplier<UUID> values(RandomGenerator random) {
+        @Override
+        public DataType type() {
+            return DataType.UUID;
+        }
+        @Override
+        public Supplier<UUID> values(RandomGenerator random) {
             return () -> new UUID((random.nextLong() & 0xFFFFFFFFFFFF0FFFL) | 0x4000L,
                     (random.nextLong() & 0x3FFFFFFFFFFFFFFFL) | Long.MIN_VALUE);
         }
@@ -243,17 +274,30 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             throw new IllegalArgumentException("Instant bound must be aligned to milliseconds");
         }
 
-        @Override public DataType type() { return DataType.INSTANT; }
-        @Override public Supplier<Instant> values(RandomGenerator random) {
+        @Override
+        public DataType type() {
+            return DataType.INSTANT;
+        }
+        @Override
+        public Supplier<Instant> values(RandomGenerator random) {
             long start = ticks(from);
             long end = ticks(to);
             return () -> Instant.ofEpochMilli(random.nextLong(start, end));
         }
     }
 
-    @Override public String id() { return "generator"; }
-    @Override public Class<Settings> settingsType() { return Settings.class; }
-    @Override public Set<Capability> capabilities() { return Set.of(Capability.CURSOR); }
+    @Override
+    public String id() {
+        return "generator";
+    }
+    @Override
+    public Class<Settings> settingsType() {
+        return Settings.class;
+    }
+    @Override
+    public Set<Capability> capabilities() {
+        return Set.of(Capability.CURSOR);
+    }
 
     @Override
     public Set<Capability> capabilities(Settings settings) {
@@ -295,7 +339,10 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
                 return Optional.empty();
             }
 
-            @Override public void close() { closed = true; }
+            @Override
+            public void close() {
+                closed = true;
+            }
         };
     }
 }
