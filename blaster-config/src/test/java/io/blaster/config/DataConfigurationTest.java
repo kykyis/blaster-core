@@ -15,6 +15,7 @@ import io.blaster.bootstrap.PoolRequirement;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.result.RunOutcome;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -43,7 +44,8 @@ class DataConfigurationTest {
                 second: {source: rows}
             """;
 
-    @TempDir Path temp;
+    @TempDir
+    Path temp;
 
     @Test
     void preflightDoesNotOpenFilesAndBothPoolsHaveIndependentPositions() throws Exception {
@@ -107,12 +109,15 @@ class DataConfigurationTest {
         assertEquals("/data/pools/first", assertThrows(ConfigException.class, () -> RunConfiguration.prepare(
                 file, registry, bootstrap, name -> null, Map.of(), List.of(override, override))).pointer());
         for (var identity : List.of("source", "scope", "strategy", "schema", "name")) {
-            assertEquals("/data/pools/first/" + identity, assertThrows(ConfigException.class, () ->
-                    RunConfiguration.prepare(file, registry, bootstrap, name -> null, Map.of(),
-                            List.of(new PoolOverride("first", Map.of(identity, "other"))))).pointer());
+            assertEquals("/data/pools/first/" + identity,
+                    assertThrows(ConfigException.class,
+                            () -> RunConfiguration.prepare(file, registry, bootstrap, name -> null, Map.of(),
+                                    List.of(new PoolOverride("first", Map.of(identity, "other")))))
+                            .pointer());
         }
         assertEquals("/data/pools/second/maxRows", assertThrows(ConfigException.class, () -> RunConfiguration.prepare(
-                file, registry, bootstrap, name -> null, Map.of(), List.of(new PoolOverride("second", Map.of("maxRows", 1))))).pointer());
+                file, registry, bootstrap, name -> null, Map.of(),
+                List.of(new PoolOverride("second", Map.of("maxRows", 1))))).pointer());
     }
 
     @Test
@@ -150,8 +155,8 @@ class DataConfigurationTest {
 
     private void reject(String yaml, String pointer) throws Exception {
         var setup = new AtomicInteger();
-        var invalid = assertThrows(ConfigException.class, () ->
-                RunConfiguration.prepare(write(yaml), registry(setup), new Bootstrap(), env -> null));
+        var invalid = assertThrows(ConfigException.class,
+                () -> RunConfiguration.prepare(write(yaml), registry(setup), new Bootstrap(), env -> null));
         assertEquals(pointer, invalid.pointer());
         assertEquals(0, setup.get());
     }
@@ -166,10 +171,13 @@ class DataConfigurationTest {
                     assertEquals(1L, scope.pool("first").next().orThrow().getLong("id"));
                     assertEquals(1L, scope.pool("second").next().orThrow().getLong("id"));
                     assertEquals(2L, scope.pool("first").next().orThrow().getLong("id"));
-                    assertEquals(new PoolResult.Unavailable("first", PoolResult.Reason.EXHAUSTED), scope.pool("first").next());
+                    assertEquals(new PoolResult.Unavailable("first", PoolResult.Reason.EXHAUSTED),
+                            scope.pool("first").next());
                     setup.incrementAndGet();
-                }, (scope, result) -> {}), Lifecycle.none());
+                }, (scope, result) -> {
+                }), Lifecycle.none());
         return ScenarioRegistry.registered(Map.of("fixture", List.of(new PoolRequirement("first", SCHEMA),
-                new PoolRequirement("second", SCHEMA))), List.of(), new ScenarioRegistry.Registration(scenario, List.of()));
+                new PoolRequirement("second", SCHEMA))), List.of(),
+                new ScenarioRegistry.Registration(scenario, List.of()));
     }
 }

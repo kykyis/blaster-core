@@ -7,10 +7,17 @@ import io.blaster.core.run.plan.PoolOptions;
 
 /** Selects the owner and delivery policy of a named source binding. */
 public record PoolSpec(String name, String source, Scope scope, Strategy strategy, Exhaustion onExhaustion,
-                       int maxRows, long maxBytes, Long seed, String uniqueKey, PoolOptions.Wait waitPolicy, Duration leaseDuration, PoolOptions.Prefetch prefetch) {
-    public enum Scope { USER, SCENARIO, WORKER, TEST }
-    public enum Strategy { SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE, EXCLUSIVE }
-    public enum Exhaustion { FAIL, REUSE, WAIT }
+        int maxRows, long maxBytes, Long seed, String uniqueKey, PoolOptions.Wait waitPolicy, Duration leaseDuration,
+        PoolOptions.Prefetch prefetch) {
+    public enum Scope {
+        USER, SCENARIO, WORKER, TEST
+    }
+    public enum Strategy {
+        SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE, EXCLUSIVE
+    }
+    public enum Exhaustion {
+        FAIL, REUSE, WAIT
+    }
 
     public PoolSpec {
         Objects.requireNonNull(name, "name");
@@ -21,28 +28,30 @@ public record PoolSpec(String name, String source, Scope scope, Strategy strateg
     }
 
     public PoolSpec(String name, String source, Scope scope, Strategy strategy, Exhaustion onExhaustion) {
-        this(name, source, scope, strategy, onExhaustion, PoolOptions.DEFAULT_MAX_ROWS, PoolOptions.DEFAULT_MAX_BYTES, null);
+        this(name, source, scope, strategy, onExhaustion, PoolOptions.DEFAULT_MAX_ROWS, PoolOptions.DEFAULT_MAX_BYTES,
+                null);
     }
 
     public PoolSpec(String name, String source, Scope scope, Strategy strategy, Exhaustion onExhaustion,
-                    int maxRows, long maxBytes, Long seed) {
+            int maxRows, long maxBytes, Long seed) {
         this(name, source, scope, strategy, onExhaustion, maxRows, maxBytes, seed, null);
     }
 
     public PoolSpec(String name, String source, Scope scope, Strategy strategy, Exhaustion onExhaustion,
-                    int maxRows, long maxBytes, Long seed, String uniqueKey) {
+            int maxRows, long maxBytes, Long seed, String uniqueKey) {
         this(name, source, scope, strategy, onExhaustion, maxRows, maxBytes, seed, uniqueKey, null);
     }
 
     public PoolSpec(String name, String source, Scope scope, Strategy strategy, Exhaustion onExhaustion,
-                    int maxRows, long maxBytes, Long seed, String uniqueKey, PoolOptions.Wait waitPolicy) {
+            int maxRows, long maxBytes, Long seed, String uniqueKey, PoolOptions.Wait waitPolicy) {
         this(name, source, scope, strategy, onExhaustion, maxRows, maxBytes, seed, uniqueKey, waitPolicy, null);
     }
 
     public PoolSpec(String name, String source, Scope scope, Strategy strategy, Exhaustion onExhaustion,
-                    int maxRows, long maxBytes, Long seed, String uniqueKey, PoolOptions.Wait waitPolicy,
-                    Duration leaseDuration) {
-        this(name, source, scope, strategy, onExhaustion, maxRows, maxBytes, seed, uniqueKey, waitPolicy, leaseDuration, null);
+            int maxRows, long maxBytes, Long seed, String uniqueKey, PoolOptions.Wait waitPolicy,
+            Duration leaseDuration) {
+        this(name, source, scope, strategy, onExhaustion, maxRows, maxBytes, seed, uniqueKey, waitPolicy, leaseDuration,
+                null);
     }
 
     PoolOptions options() {

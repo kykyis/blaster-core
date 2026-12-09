@@ -8,8 +8,10 @@ import io.blaster.core.run.plan.ProfilePart;
 
 /** A typed set of model fields supplied by Java. Null fields inherit the lower-priority value. */
 public record ModelSettings(Type type, Integer vus, BigDecimal usersPerSecond, Duration duration,
-                            Integer startVus, BigDecimal startUsersPerSecond, List<ProfilePart> segments) {
-    public enum Type { CLOSED, OPEN }
+        Integer startVus, BigDecimal startUsersPerSecond, List<ProfilePart> segments) {
+    public enum Type {
+        CLOSED, OPEN
+    }
 
     public ModelSettings {
         segments = segments == null ? null : List.copyOf(segments);

@@ -8,9 +8,9 @@ import java.util.function.Consumer;
 
 import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.run.RunHandle;
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.TestPool;
-import io.blaster.core.run.Runner;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;
@@ -42,7 +42,7 @@ public final class Bootstrap {
 
     /** Resolves a file declaration through the same provider catalog used by preflight. */
     public DataSourceSpec<?> decodeDataSource(String name, String id, io.blaster.api.data.DataSchema schema,
-                                               DataProvider.FileSettings settings) {
+            DataProvider.FileSettings settings) {
         DataProvider<?> provider;
         var path = "/data/sources/" + name.replace("~", "~0").replace("/", "~1");
         try {
@@ -65,7 +65,7 @@ public final class Bootstrap {
     }
 
     private static <S> DataSourceSpec<S> decodeDataSource(String name, io.blaster.api.data.DataSchema schema,
-                                                         DataProvider<S> provider, DataProvider.FileSettings settings) {
+            DataProvider<S> provider, DataProvider.FileSettings settings) {
         return new DataSourceSpec<>(name, provider.id(), schema, provider.decodeFileSettings(settings));
     }
 
@@ -113,7 +113,8 @@ public final class Bootstrap {
         }
 
         public RunHandle start() throws Exception {
-            return start(handle -> {});
+            return start(handle -> {
+            });
         }
 
         public RunHandle start(Consumer<RunHandle> onHandoff) throws Exception {
@@ -123,7 +124,7 @@ public final class Bootstrap {
     }
 
     private RunHandle openRun(RunPlan plan, List<Selection> selections, List<TestPool> pools,
-                              Consumer<RunHandle> onHandoff) throws Exception {
+            Consumer<RunHandle> onHandoff) throws Exception {
         var resources = new ResourceScope();
         var bindings = new LinkedHashMap<String, Object>();
         try {
@@ -177,12 +178,14 @@ public final class Bootstrap {
         Class<?> clientType = Objects.requireNonNull(provider.clientType(), "Provider client type");
         Class<S> settingsType = Objects.requireNonNull(provider.settingsType(), "Provider settings type");
         if (!spec.clientType().isAssignableFrom(clientType)) {
-            throw new IllegalArgumentException("Client '" + spec.name() + "' requires type " + spec.clientType().getName()
-                    + ", provider declares " + clientType.getName());
+            throw new IllegalArgumentException(
+                    "Client '" + spec.name() + "' requires type " + spec.clientType().getName()
+                            + ", provider declares " + clientType.getName());
         }
         if (!settingsType.isInstance(spec.settings())) {
-            throw new IllegalArgumentException("Client '" + spec.name() + "' requires settings " + settingsType.getName()
-                    + ", got " + spec.settings().getClass().getName());
+            throw new IllegalArgumentException(
+                    "Client '" + spec.name() + "' requires settings " + settingsType.getName()
+                            + ", got " + spec.settings().getClass().getName());
         }
         provider.validate(settingsType.cast(spec.settings()));
     }
@@ -191,7 +194,9 @@ public final class Bootstrap {
         return new Opened<>(provider, resources.register(provider.openTransport()));
     }
 
-    public enum Field { PROVIDER, SETTINGS }
+    public enum Field {
+        PROVIDER, SETTINGS
+    }
 
     public static final class ClientValidationException extends IllegalArgumentException {
         private final String client;
@@ -203,15 +208,21 @@ public final class Bootstrap {
             this.field = field;
         }
 
-        public String client() { return client; }
-        public Field field() { return field; }
+        public String client() {
+            return client;
+        }
+        public Field field() {
+            return field;
+        }
     }
 
-    private record Selection(ClientSpec<?, ?> spec, ProtocolProvider<?, ?> provider) {}
+    private record Selection(ClientSpec<?, ?> spec, ProtocolProvider<?, ?> provider) {
+    }
 
     private record Opened<C, S>(ProtocolProvider<C, S> provider, TransportScope<C, S> transport) {
         Object open(ClientSpec<?, ?> spec, ResourceScope resources) throws Exception {
-            var handle = resources.register(transport.openClient(spec.name(), provider.settingsType().cast(spec.settings())));
+            var handle = resources
+                    .register(transport.openClient(spec.name(), provider.settingsType().cast(spec.settings())));
             return provider.clientType().cast(handle.client());
         }
     }

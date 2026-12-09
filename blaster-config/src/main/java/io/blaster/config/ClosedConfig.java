@@ -12,8 +12,8 @@ import io.blaster.core.run.plan.OpenProfile;
 
 /** Unbound configuration for a scheduled run. */
 public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries, List<Group> groups,
-                           Map<String, Position> positions, Map<String, Client> clients, Origin profile, Map<String, String> exclusions,
-                           DataConfiguration data) {
+        Map<String, Position> positions, Map<String, Client> clients, Origin profile, Map<String, String> exclusions,
+        DataConfiguration data) {
     public ClosedConfig {
         entries = List.copyOf(entries);
         groups = List.copyOf(groups);
@@ -23,7 +23,8 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
     }
 
     public ClosedConfig(Path source, int cap, List<Entry> entries, List<Group> groups,
-                        Map<String, Position> positions, Map<String, Client> clients, Origin profile, Map<String, String> exclusions) {
+            Map<String, Position> positions, Map<String, Client> clients, Origin profile,
+            Map<String, String> exclusions) {
         this(source, cap, entries, groups, positions, clients, profile, exclusions, DataConfiguration.EMPTY);
     }
 
@@ -34,13 +35,14 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
     }
 
     public ClosedConfig(Path source, int cap, List<Entry> entries, List<Group> groups,
-                        Map<String, Position> positions, Map<String, Client> clients) {
+            Map<String, Position> positions, Map<String, Client> clients) {
         this(source, cap, entries, groups, positions, clients, null, Map.of());
     }
 
     public ClosedConfig(Path source, String name, String scenario, int users, int maxActiveUsers, Duration duration,
-                        Map<String, Position> positions, Map<String, Client> clients, ClosedProfile closed, OpenProfile open) {
-        this(source, maxActiveUsers, List.of(new Entry(name, scenario, new Model(users, duration, closed, open))), List.of(),
+            Map<String, Position> positions, Map<String, Client> clients, ClosedProfile closed, OpenProfile open) {
+        this(source, maxActiveUsers, List.of(new Entry(name, scenario, new Model(users, duration, closed, open))),
+                List.of(),
                 positions, clients);
     }
 
@@ -62,12 +64,24 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
         }
     }
 
-    public String name() { return entries.getFirst().name(); }
-    public String scenario() { return entries.getFirst().scenario(); }
-    public int users() { return entries.getFirst().model().users(); }
-    public Duration duration() { return entries.getFirst().model().duration(); }
-    public ClosedProfile closedProfile() { return entries.getFirst().model().closed(); }
-    public OpenProfile openProfile() { return entries.getFirst().model().open(); }
+    public String name() {
+        return entries.getFirst().name();
+    }
+    public String scenario() {
+        return entries.getFirst().scenario();
+    }
+    public int users() {
+        return entries.getFirst().model().users();
+    }
+    public Duration duration() {
+        return entries.getFirst().model().duration();
+    }
+    public ClosedProfile closedProfile() {
+        return entries.getFirst().model().closed();
+    }
+    public OpenProfile openProfile() {
+        return entries.getFirst().model().open();
+    }
 
     public record Client(String protocol, String baseUrl, String environmentVariable) {
         public Client(String protocol, String baseUrl) {
@@ -81,7 +95,8 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
         }
     }
 
-    public record Position(int line, int column) {}
+    public record Position(int line, int column) {
+    }
 
     ConfigException scheduleError(ConfigException.Kind kind, String pointer, String message) {
         if (profile == null) {

@@ -27,10 +27,12 @@ class RunYamlTest {
                 model: {type: closed, vus: 2, duration: 30s}
             """;
 
-    @TempDir Path temp;
+    @TempDir
+    Path temp;
 
     @io.blaster.api.Disabled("Maintenance")
-    private static final class DisabledExample {}
+    private static final class DisabledExample {
+    }
 
     @Test
     void replacesClosedSegmentsUsingTheTypeInheritedFromYamlAndJson() throws Exception {
@@ -68,8 +70,10 @@ class RunYamlTest {
         assertEquals(Duration.ofSeconds(2), inheritedPlan.profileDuration());
 
         write(VALID.replace("vus: 2, duration: 30s", "startVus: 1, segments: [{kind: hold, duration: 30s}]"));
-        var switchToOpen = new ModelSettings(ModelSettings.Type.OPEN, null, null, null, null, new BigDecimal("0.5"), parts);
-        assertEquals(inheritedPlan.openProfile().offsetOf(0), prepareSegments(file, switchToOpen).openProfile().offsetOf(0));
+        var switchToOpen = new ModelSettings(ModelSettings.Type.OPEN, null, null, null, null, new BigDecimal("0.5"),
+                parts);
+        assertEquals(inheritedPlan.openProfile().offsetOf(0),
+                prepareSegments(file, switchToOpen).openProfile().offsetOf(0));
 
         Files.writeString(temp.resolve("profile.json"), """
                 {"schemaVersion":1,"scenarios":[{"name":"orders","path":"%s","tph":3600}],
@@ -113,8 +117,10 @@ class RunYamlTest {
         var profile = RunYaml.read(file).entries().getFirst().model().open();
         assertEquals(5, profile.duration().toHours());
         assertEquals(83 * 15, profile.total());
-        Files.writeString(path, json.replace("\"type\":\"open\",\"startPercent\":100,\"segments\":[{\"kind\":\"hold\",\"duration\":\"1h\"}]",
-                "\"type\":\"closed\",\"vus\":2,\"duration\":\"1h\""));
+        Files.writeString(path,
+                json.replace(
+                        "\"type\":\"open\",\"startPercent\":100,\"segments\":[{\"kind\":\"hold\",\"duration\":\"1h\"}]",
+                        "\"type\":\"closed\",\"vus\":2,\"duration\":\"1h\""));
         assertEquals("/scenarios/0/tph", assertThrows(ConfigException.class, () -> RunYaml.read(file)).pointer());
     }
 
@@ -156,7 +162,8 @@ class RunYamlTest {
         assertEquals(profile, invalid.source());
         assertEquals("/scenarios/0/model/vus", invalid.pointer());
         Files.writeString(profile, json.replace("\"startUsersPerSecond\":2", "\"segments\":[]"));
-        assertEquals("/scenarios/0/model/segments", assertThrows(ConfigException.class, () -> RunYaml.read(file)).pointer());
+        assertEquals("/scenarios/0/model/segments",
+                assertThrows(ConfigException.class, () -> RunYaml.read(file)).pointer());
     }
 
     @Test
@@ -195,7 +202,8 @@ class RunYamlTest {
         Files.writeString(path, json);
         var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profiles/orders.json\n");
         var registry = ScenarioRegistry.registered(new ScenarioRegistry.Registration(
-                new io.blaster.core.run.plan.ScenarioPlan("work", user -> fail()), java.util.List.of(), RunYamlTest.class));
+                new io.blaster.core.run.plan.ScenarioPlan("work", user -> fail()), java.util.List.of(),
+                RunYamlTest.class));
         assertEquals(2, registry.resolvePlan(RunYaml.read(file)).openProfile().total());
         Files.writeString(path, json.replace(RunYamlTest.class.getName(), "unknown.Type"));
         var unknown = assertThrows(ConfigException.class, () -> registry.resolvePlan(RunYaml.read(file)));
@@ -243,10 +251,12 @@ class RunYamlTest {
                     model: {type: closed, vus: 3, duration: 1s}
                     members: {second: 1, first: 2, zero: 0}
                 """;
-        var registry = new ScenarioRegistry(java.util.List.of(new io.blaster.core.run.plan.ScenarioPlan("work", user -> fail())));
+        var registry = new ScenarioRegistry(
+                java.util.List.of(new io.blaster.core.run.plan.ScenarioPlan("work", user -> fail())));
         var closed = registry.resolvePlan(RunYaml.read(write(yaml))).schedules();
         assertEquals(java.util.List.of(2, 1, 0), closed.stream().map(item -> item.targetAt(0)).toList());
-        var open = registry.resolvePlan(RunYaml.read(write(yaml.replace("closed, vus: 3", "open, usersPerSecond: 6")))).schedules();
+        var open = registry.resolvePlan(RunYaml.read(write(yaml.replace("closed, vus: 3", "open, usersPerSecond: 6"))))
+                .schedules();
         assertEquals(java.util.List.of(4L, 2L, 0L), open.stream().map(item -> item.arrivals().total()).toList());
         var duplicate = assertThrows(ConfigException.class, () -> RunYaml.read(write(yaml + """
                   - name: repeated
@@ -271,7 +281,8 @@ class RunYamlTest {
         assertEquals(java.util.List.of("orders", "browsing"),
                 plan.schedules().stream().map(io.blaster.core.run.plan.ScenarioSchedule::scenarioId).toList());
         assertEquals(2, plan.schedules().getLast().open().duration().toSeconds());
-        var duplicate = assertThrows(ConfigException.class, () -> RunYaml.read(write(yaml.replace("browsing", "orders"))));
+        var duplicate = assertThrows(ConfigException.class,
+                () -> RunYaml.read(write(yaml.replace("browsing", "orders"))));
         assertEquals("/scenarios/1/name", duplicate.pointer());
         var unknown = assertThrows(ConfigException.class, () -> registry.resolvePlan(RunYaml.read(
                 write(yaml.replace("browsing\n    scenario: create-and-confirm", "browsing\n    scenario: other")))));
@@ -295,7 +306,8 @@ class RunYamlTest {
         var open = RunYaml.read(write(spike)).openProfile();
         assertEquals(1_062_500_000, open.offsetOf(0));
         assertEquals(2_250_000_000L, open.offsetOf(1));
-        reject(spike.replace("repeat: {duration: 3s}", "repeat: {duration: 3s, count: 2}"), "/scenarios/0/model/repeat");
+        reject(spike.replace("repeat: {duration: 3s}", "repeat: {duration: 3s, count: 2}"),
+                "/scenarios/0/model/repeat");
         reject(staircase.replace("count: 2", "count: 0"), "/scenarios/0/model/repeat/count");
     }
 
@@ -363,7 +375,8 @@ class RunYamlTest {
         reject(VALID + "---\n" + VALID, "");
         reject("deep: " + "[".repeat(65) + "0" + "]".repeat(65), "");
         reject("#" + "x".repeat(1_048_576), "");
-        var semantic = assertThrows(ConfigException.class, () -> RunYaml.read(write(VALID.replace("vus: 2", "vus: 5"))));
+        var semantic = assertThrows(ConfigException.class,
+                () -> RunYaml.read(write(VALID.replace("vus: 2", "vus: 5"))));
         assertEquals(ConfigException.Kind.SEMANTIC, semantic.kind());
         assertEquals("/scenarios/0/model/vus", semantic.pointer());
     }

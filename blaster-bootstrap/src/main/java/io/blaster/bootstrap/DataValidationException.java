@@ -11,7 +11,9 @@ public final class DataValidationException extends IllegalArgumentException {
         this.detail = message;
     }
 
-    public String detail() { return detail; }
+    public String detail() {
+        return detail;
+    }
 
     public String pointer() {
         return pointer;

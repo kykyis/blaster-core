@@ -16,7 +16,10 @@ public record PoolOverride(String pool, Map<String, ?> settings) {
         settings = Map.copyOf(settings);
     }
 
-    @Override public String toString() { return "PoolOverride[" + pool + "]"; }
+    @Override
+    public String toString() {
+        return "PoolOverride[" + pool + "]";
+    }
 
     static List<PoolSpec> apply(ClosedConfig config, List<PoolOverride> overrides) {
         if (overrides.isEmpty()) {
@@ -53,7 +56,8 @@ public record PoolOverride(String pool, Map<String, ?> settings) {
                     requireSnapshot(config, pointer, spec);
                     long rows = integer(config, pointer, value);
                     if (rows < 1 || rows > Integer.MAX_VALUE) {
-                        throw config.error(ConfigException.Kind.SEMANTIC, pointer, "Expected a positive 32-bit row limit");
+                        throw config.error(ConfigException.Kind.SEMANTIC, pointer,
+                                "Expected a positive 32-bit row limit");
                     }
                     maxRows = (int) rows;
                 }
@@ -65,13 +69,16 @@ public record PoolOverride(String pool, Map<String, ?> settings) {
                     }
                 }
                 case "uniqueKey" -> {
-                    if (spec.strategy() != PoolSpec.Strategy.UNIQUE || !(value instanceof String text) || text.isBlank()) {
-                        throw config.error(ConfigException.Kind.SEMANTIC, pointer, "Expected a key column for unique delivery");
+                    if (spec.strategy() != PoolSpec.Strategy.UNIQUE || !(value instanceof String text)
+                            || text.isBlank()) {
+                        throw config.error(ConfigException.Kind.SEMANTIC, pointer,
+                                "Expected a key column for unique delivery");
                     }
                     key = text;
                 }
                 case "seed" -> seed = integer(config, pointer, value);
-                default -> throw config.error(ConfigException.Kind.SEMANTIC, pointer, "Field cannot be overridden from Java");
+                default ->
+                    throw config.error(ConfigException.Kind.SEMANTIC, pointer, "Field cannot be overridden from Java");
             }
         }
         return new PoolSpec(spec.name(), spec.source(), spec.scope(), spec.strategy(), spec.onExhaustion(),

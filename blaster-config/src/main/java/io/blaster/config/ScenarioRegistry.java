@@ -16,7 +16,8 @@ import io.blaster.core.run.plan.ScheduledRun;
 /** Explicit application registrations for scenario keys in YAML. */
 public final class ScenarioRegistry {
     /** A scenario and the named clients it needs before any setup or iteration runs. */
-    public record Registration(ScenarioPlan scenario, List<String> requiredClients, Class<?> implementation, ModelSettings defaults) {
+    public record Registration(ScenarioPlan scenario, List<String> requiredClients, Class<?> implementation,
+            ModelSettings defaults) {
         public Registration(ScenarioPlan scenario, List<String> requiredClients) {
             this(scenario, requiredClients, scenario.scenario().getClass());
         }
@@ -40,7 +41,8 @@ public final class ScenarioRegistry {
     private final List<PoolRequirement> runPools;
 
     public ScenarioRegistry(List<ScenarioPlan> registrations) {
-        this(registrations.stream().map(scenario -> new Registration(scenario, List.of())).toArray(Registration[]::new));
+        this(registrations.stream().map(scenario -> new Registration(scenario, List.of()))
+                .toArray(Registration[]::new));
     }
 
     public static ScenarioRegistry registered(Registration... registrations) {
@@ -48,7 +50,7 @@ public final class ScenarioRegistry {
     }
 
     public static ScenarioRegistry registered(Map<String, List<PoolRequirement>> pools, List<PoolRequirement> runPools,
-                                              Registration... registrations) {
+            Registration... registrations) {
         return new ScenarioRegistry(registrations, pools, runPools);
     }
 
@@ -57,7 +59,7 @@ public final class ScenarioRegistry {
     }
 
     private ScenarioRegistry(Registration[] registrations, Map<String, List<PoolRequirement>> pools,
-                             List<PoolRequirement> runPools) {
+            List<PoolRequirement> runPools) {
         var indexed = new LinkedHashMap<String, Registration>();
         for (var registration : registrations) {
             var id = registration.scenario().id();
@@ -101,19 +103,23 @@ public final class ScenarioRegistry {
             catalog.add(bind(config, entry));
             var model = entry.model();
             if (model != null) {
-                schedules.put(entry.name(), model.open() == null ? ScenarioSchedule.closed(entry.name(), model.closedCurve())
-                        : ScenarioSchedule.open(entry.name(), model.open()));
+                schedules.put(entry.name(),
+                        model.open() == null
+                                ? ScenarioSchedule.closed(entry.name(), model.closedCurve())
+                                : ScenarioSchedule.open(entry.name(), model.open()));
             }
         }
         for (int i = 0; i < config.groups().size(); i++) {
             var group = config.groups().get(i);
             var model = group.model();
             try {
-                var members = model.open() == null ? ScenarioSchedule.closedGroup(group.weights(), model.closedCurve())
+                var members = model.open() == null
+                        ? ScenarioSchedule.closedGroup(group.weights(), model.closedCurve())
                         : ScenarioSchedule.openGroup(group.weights(), model.open());
                 members.forEach(member -> schedules.put(member.scenarioId(), member));
             } catch (IllegalArgumentException invalid) {
-                throw config.scheduleError(ConfigException.Kind.SEMANTIC, "/groups/" + group.index() + "/members", invalid.getMessage());
+                throw config.scheduleError(ConfigException.Kind.SEMANTIC, "/groups/" + group.index() + "/members",
+                        invalid.getMessage());
             }
         }
         try {

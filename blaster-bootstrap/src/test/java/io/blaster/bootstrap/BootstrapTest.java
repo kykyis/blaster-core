@@ -5,15 +5,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import io.blaster.core.run.result.RunOutcome;
+import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
-import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.RunOutcome;
 import io.blaster.spi.ClientHandle;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;
+
 import org.junit.jupiter.api.Test;
 
 import static io.blaster.api.action.Action.action;
@@ -32,7 +33,8 @@ class BootstrapTest {
 
         var handle = prepared.start();
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
-        assertEquals(List.of("open transport", "open a", "open b", "close b", "close a", "close transport"), provider.events);
+        assertEquals(List.of("open transport", "open a", "open b", "close b", "close a", "close transport"),
+                provider.events);
     }
 
     @Test
@@ -46,9 +48,11 @@ class BootstrapTest {
             return true;
         }));
         var handle = bootstrap(provider).start(plan, List.of(spec("a", 1), spec("b", 2)));
-        assertEquals(RunOutcome.Status.COMPLETED, handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS).status());
+        assertEquals(RunOutcome.Status.COMPLETED,
+                handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS).status());
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
-        assertEquals(List.of("open transport", "open a", "open b", "close b", "close a", "close transport"), provider.events);
+        assertEquals(List.of("open transport", "open a", "open b", "close b", "close a", "close transport"),
+                provider.events);
     }
 
     @Test
@@ -70,8 +74,8 @@ class BootstrapTest {
     @Test
     void rollsBackWhenTheSecondClientCannotOpenAndKeepsTheOriginalFailure() {
         var provider = new Fake();
-        var problem = assertThrows(IOException.class, () ->
-                bootstrap(provider).start(plan(user -> fail()), List.of(spec("a", 1), spec("broken", 2))));
+        var problem = assertThrows(IOException.class,
+                () -> bootstrap(provider).start(plan(user -> fail()), List.of(spec("a", 1), spec("broken", 2))));
         assertSame(provider.failure, problem);
         assertEquals(List.of("open transport", "open a", "open broken", "close partial broken", "close a",
                 "close transport"), provider.events);
@@ -131,11 +135,18 @@ class BootstrapTest {
         final List<String> events = new ArrayList<>();
         final IOException failure = new IOException("Cannot open second client");
 
-        public String id() { return "fake"; }
-        public Class<String> clientType() { return String.class; }
-        public Class<Integer> settingsType() { return Integer.class; }
+        public String id() {
+            return "fake";
+        }
+        public Class<String> clientType() {
+            return String.class;
+        }
+        public Class<Integer> settingsType() {
+            return Integer.class;
+        }
         public void validate(Integer settings) {
-            if (settings < 0) throw new IllegalArgumentException("Invalid client settings");
+            if (settings < 0)
+                throw new IllegalArgumentException("Invalid client settings");
         }
         public TransportScope<String, Integer> openTransport() {
             events.add("open transport");
@@ -152,7 +163,9 @@ class BootstrapTest {
                     }
                     return new ClientHandle<>(name + settings, () -> events.add("close " + name));
                 }
-                public void close() { events.add("close transport"); }
+                public void close() {
+                    events.add("close transport");
+                }
             };
         }
     }

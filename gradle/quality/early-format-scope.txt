@@ -6,3 +6,5 @@ blaster-core
 blaster-http-netty
 blaster-data-local
 blaster-data-jdbc
+blaster-bootstrap
+blaster-config

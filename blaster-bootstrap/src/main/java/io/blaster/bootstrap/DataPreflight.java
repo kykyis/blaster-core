@@ -31,7 +31,8 @@ final class DataPreflight {
         }
     }
 
-    private DataPreflight() {}
+    private DataPreflight() {
+    }
 
     static List<Selection> resolve(RunPlan plan, DataPlan data, DataProviderCatalog catalog) {
         validateRequirementOwners(plan, data);
@@ -71,13 +72,15 @@ final class DataPreflight {
             if (options.snapshot() && !source.finite()) {
                 throw new DataValidationException(path + "/strategy", "Policy requires a finite source");
             }
-            pools.put(pool.name(), new Selection(pool, source, new DataSeed(data.seed(), pool.name(), pool.scope().name()), options, new LinkedHashSet<>()));
+            pools.put(pool.name(), new Selection(pool, source,
+                    new DataSeed(data.seed(), pool.name(), pool.scope().name()), options, new LinkedHashSet<>()));
         }
         var needed = new LinkedHashSet<String>();
         require(data.runRequirements(), "/run/pools", null, pools, needed);
         for (var scenario : plan.preparedScenarios()) {
             var path = scenarioPoolsPath(scenario.id());
-            require(data.scenarioRequirements().getOrDefault(scenario.id(), List.of()), path, scenario.id(), pools, needed);
+            require(data.scenarioRequirements().getOrDefault(scenario.id(), List.of()), path, scenario.id(), pools,
+                    needed);
         }
         return pools.values().stream().filter(entry -> needed.contains(entry.pool().name())).toList();
     }
@@ -111,7 +114,8 @@ final class DataPreflight {
                 throw new DataValidationException(path + "/provider", "Provider does not support cursor delivery");
             }
             provider.validate(settings, spec.schema());
-            return new Source<>(provider, settings, spec.schema(), capabilities.contains(DataProvider.Capability.FINITE));
+            return new Source<>(provider, settings, spec.schema(),
+                    capabilities.contains(DataProvider.Capability.FINITE));
         } catch (DataValidationException problem) {
             throw problem;
         } catch (RuntimeException | LinkageError | AssertionError failure) {
@@ -120,8 +124,9 @@ final class DataPreflight {
         }
     }
 
-    private static void require(List<PoolRequirement> requirements, String path, String scenario, Map<String, Selection> pools,
-                                Set<String> needed) {
+    private static void require(List<PoolRequirement> requirements, String path, String scenario,
+            Map<String, Selection> pools,
+            Set<String> needed) {
         for (var requirement : requirements) {
             var name = requirement.pool();
             var itemPath = path + "/" + escape(name);

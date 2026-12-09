@@ -15,5 +15,6 @@ public record DataConfiguration(List<Source> sources, List<PoolSpec> pools) {
         pools = List.copyOf(pools);
     }
 
-    public record Source(String name, String provider, DataSchema schema, FileSettings settings) {}
+    public record Source(String name, String provider, DataSchema schema, FileSettings settings) {
+    }
 }

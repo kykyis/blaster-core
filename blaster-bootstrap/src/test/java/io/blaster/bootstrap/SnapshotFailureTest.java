@@ -23,6 +23,7 @@ import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.DataProviderCatalog;
 import io.blaster.spi.data.SourceReadException;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -39,13 +40,21 @@ class SnapshotFailureTest {
         for (var supplied : List.of(ordinary, located)) {
             var closes = new AtomicInteger();
             var provider = new DataProvider<String>() {
-                public String id() { return "fixture"; }
-                public Class<String> settingsType() { return String.class; }
-                public Set<Capability> capabilities() { return Set.of(Capability.CURSOR, Capability.FINITE); }
+                public String id() {
+                    return "fixture";
+                }
+                public Class<String> settingsType() {
+                    return String.class;
+                }
+                public Set<Capability> capabilities() {
+                    return Set.of(Capability.CURSOR, Capability.FINITE);
+                }
 
                 public DataCursor open(String settings, DataSchema schema) {
                     return new DataCursor() {
-                        public Optional<DataRow> read() throws IOException { throw supplied; }
+                        public Optional<DataRow> read() throws IOException {
+                            throw supplied;
+                        }
 
                         public void close() throws IOException {
                             closes.incrementAndGet();
@@ -56,8 +65,10 @@ class SnapshotFailureTest {
             };
             var bootstrap = new Bootstrap(new Runner(), ProviderCatalog.of(), DataProviderCatalog.of(provider));
             var source = new DataSourceSpec<>("rows", "fixture", schema, "settings");
-            var pool = new PoolSpec("ids", "rows", PoolSpec.Scope.TEST, PoolSpec.Strategy.RANDOM, PoolSpec.Exhaustion.FAIL);
-            var data = new DataPlan(List.of(source), List.of(pool), Map.of("work", List.of(new PoolRequirement("ids", schema))));
+            var pool = new PoolSpec("ids", "rows", PoolSpec.Scope.TEST, PoolSpec.Strategy.RANDOM,
+                    PoolSpec.Exhaustion.FAIL);
+            var data = new DataPlan(List.of(source), List.of(pool),
+                    Map.of("work", List.of(new PoolRequirement("ids", schema))));
             var plan = new RunPlan(List.of(new ScenarioPlan("work", user -> fail("Snapshot preparation must fail"))),
                     new RunSettings("work", 1));
             var handle = bootstrap.start(plan, List.of(), data);
@@ -66,8 +77,10 @@ class SnapshotFailureTest {
             assertEquals(RunOutcome.Status.FAILED, outcome.status());
             assertEquals(Failure.Phase.SETUP, outcome.failure().phase());
             var cause = assertInstanceOf(SourceReadException.class, outcome.failure().cause());
-            assertEquals(supplied == located ? safe
-                    : new SourceDiagnostic("ids", null, null, null, "Could not read the data source"), cause.diagnostic());
+            assertEquals(supplied == located
+                    ? safe
+                    : new SourceDiagnostic("ids", null, null, null, "Could not read the data source"),
+                    cause.diagnostic());
             assertNull(cause.getCause());
             assertEquals(1, cause.getSuppressed().length);
             var cleanup = assertInstanceOf(SourceReadException.class, cause.getSuppressed()[0]);

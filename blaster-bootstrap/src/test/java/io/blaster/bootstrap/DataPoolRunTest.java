@@ -24,6 +24,7 @@ import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.DataProviderCatalog;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -35,9 +36,15 @@ class DataPoolRunTest {
     private final IOException openFailure = new IOException("Second cursor could not open");
     private final Bootstrap bootstrap = new Bootstrap(new Runner(), ProviderCatalog.of(), DataProviderCatalog.of(
             new DataProvider<String>() {
-                public String id() { return "fixture"; }
-                public Class<String> settingsType() { return String.class; }
-                public Set<Capability> capabilities() { return Set.of(Capability.CURSOR); }
+                public String id() {
+                    return "fixture";
+                }
+                public Class<String> settingsType() {
+                    return String.class;
+                }
+                public Set<Capability> capabilities() {
+                    return Set.of(Capability.CURSOR);
+                }
                 public DataCursor open(String settings, DataSchema schema) throws IOException {
                     opens.incrementAndGet();
                     if (settings.equals("broken")) {
@@ -64,16 +71,20 @@ class DataPoolRunTest {
             observed.add(context.pool("orders").next().orThrow().getLong("id"));
             return true;
         }), new Lifecycle<>(scope -> observed.add(scope.pool("orders").next().orThrow().getLong("id")),
-                (scope, result) -> {}), Lifecycle.none());
+                (scope, result) -> {
+                }), Lifecycle.none());
         var second = new ScenarioPlan("second", user -> fail("Legacy fixed run selects the first scenario"),
                 new Lifecycle<>(scope -> observed.add(scope.pool("orders").next().orThrow().getLong("id")),
-                        (scope, result) -> {}), Lifecycle.none());
+                        (scope, result) -> {
+                        }),
+                Lifecycle.none());
         var plan = new RunPlan(List.of(first, second), new RunSettings("first", 1),
                 new Lifecycle<>(scope -> observed.add(scope.pool("orders").next().orThrow().getLong("id")),
                         (scope, result) -> observed.add(scope.pool("orders").next().orThrow().getLong("id"))));
         var requirement = new PoolRequirement("orders", schema);
         var data = new DataPlan(List.of(source("rows", "ok")), List.of(PoolSpec.sequential("orders", "rows"),
-                PoolSpec.sequential("unused", "rows")), Map.of("first", List.of(requirement), "second", List.of(requirement)),
+                PoolSpec.sequential("unused", "rows")),
+                Map.of("first", List.of(requirement), "second", List.of(requirement)),
                 List.of(requirement));
         var prepared = bootstrap.preflight(plan, List.of(), data);
         assertEquals(0, opens.get());

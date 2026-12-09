@@ -9,6 +9,7 @@ import io.blaster.api.data.DataSchema;
 import io.blaster.spi.data.DataCursor;
 import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.DataProviderCatalog;
+
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,9 +33,15 @@ class PackagedDataProviderTest {
 
     private static DataProvider<String> provider(String id) {
         return new DataProvider<>() {
-            public String id() { return id; }
-            public Class<String> settingsType() { return String.class; }
-            public Set<Capability> capabilities() { return Set.of(Capability.CURSOR); }
+            public String id() {
+                return id;
+            }
+            public Class<String> settingsType() {
+                return String.class;
+            }
+            public Set<Capability> capabilities() {
+                return Set.of(Capability.CURSOR);
+            }
             public DataCursor open(String settings, DataSchema schema) {
                 return fail("Discovery must not open a cursor");
             }

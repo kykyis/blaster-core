@@ -20,12 +20,13 @@ import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
 import io.blaster.bootstrap.PoolSpec;
 import io.blaster.config.ClosedConfig.Position;
-import io.blaster.spi.data.DataProvider.FileSettings;
 import io.blaster.config.ConfigException.Kind;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.PoolOptions;
 import io.blaster.core.run.plan.ProfilePart;
+import io.blaster.spi.data.DataProvider.FileSettings;
+
 import org.yaml.snakeyaml.DumperOptions;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
@@ -40,7 +41,6 @@ import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.ScalarNode;
 import org.yaml.snakeyaml.nodes.SequenceNode;
 import org.yaml.snakeyaml.nodes.Tag;
-
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationFeature;
@@ -66,7 +66,7 @@ public final class RunYaml {
     private final Map<String, Position> positions = new LinkedHashMap<>();
 
     private RunYaml(Path source, Function<String, String> environment, ScenarioRegistry registry,
-                    Map<String, ModelSettings> overrides) {
+            Map<String, ModelSettings> overrides) {
         this.source = source;
         this.registry = registry;
         this.overrides = Map.copyOf(overrides);
@@ -82,7 +82,7 @@ public final class RunYaml {
     }
 
     static ClosedConfig read(Path source, Function<String, String> environment, ScenarioRegistry registry,
-                             Map<String, ModelSettings> overrides) {
+            Map<String, ModelSettings> overrides) {
         return new RunYaml(source, environment, registry, overrides).read();
     }
 
@@ -106,7 +106,8 @@ public final class RunYaml {
         var data = run.containsKey("data") ? data(run.get("data")) : DataConfiguration.EMPTY;
         if (!run.containsKey("profile")) {
             var entries = entries(run, "scenario", cap);
-            return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients, null, exclusions, data);
+            return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients,
+                    null, exclusions, data);
         }
         var reference = string(run.get("profile"), "/profile");
         try (var input = openProfile(reference)) {
@@ -148,7 +149,8 @@ public final class RunYaml {
                 var defaults = registry == null ? null : registry.defaults(registration, key.equals("path"));
                 var base = settingsNode(defaults, null, "Java defaults", modelPath);
                 modelNode = overlay(overlay(base, common, modelPath), modelNode, modelPath);
-                modelNode = overlay(modelNode, settingsNode(overrides.get(name), modelNode, "Java override", modelPath), modelPath);
+                modelNode = overlay(modelNode, settingsNode(overrides.get(name), modelNode, "Java override", modelPath),
+                        modelPath);
             } else if (overrides.containsKey(name)) {
                 throw error(Kind.SEMANTIC, modelPath, "Java model overrides require an independent scenario");
             }
@@ -158,7 +160,8 @@ public final class RunYaml {
             BigDecimal tph = scenario.containsKey("tph") ? decimal(scenario.get("tph"), path + "/tph") : null;
             boolean percent = modelNode != null && mapping(modelNode, modelPath).containsKey("startPercent");
             if (percent && (tph == null || grouped.contains(name))) {
-                throw error(Kind.SEMANTIC, path + "/tph", "A percentage model requires an independent scenario with a positive tph");
+                throw error(Kind.SEMANTIC, path + "/tph",
+                        "A percentage model requires an independent scenario with a positive tph");
             }
             if (!percent && tph != null) {
                 throw error(Kind.SEMANTIC, path + "/tph", "tph requires an open percentage model");
@@ -218,11 +221,13 @@ public final class RunYaml {
         }
         try {
             var fields = new ArrayList<NodeTuple>();
-            addSetting(fields, "type", Tag.STR, settings.type() == null ? null
+            addSetting(fields, "type", Tag.STR, settings.type() == null
+                    ? null
                     : settings.type().name().toLowerCase(java.util.Locale.ROOT), origin);
             addSetting(fields, "vus", Tag.INT, settings.vus(), origin);
             addSetting(fields, "usersPerSecond", Tag.FLOAT, settings.usersPerSecond(), origin);
-            addSetting(fields, "duration", Tag.STR, settings.duration() == null ? null
+            addSetting(fields, "duration", Tag.STR, settings.duration() == null
+                    ? null
                     : settings.duration().toNanos() + "ns", origin);
             addSetting(fields, "startVus", Tag.INT, settings.startVus(), origin);
             addSetting(fields, "startUsersPerSecond", Tag.FLOAT, settings.startUsersPerSecond(), origin);
@@ -301,7 +306,7 @@ public final class RunYaml {
             var resource = reference.substring("classpath:".length());
             if (!resource.endsWith(".json") || resource.startsWith("/") || resource.contains("\\")
                     || java.util.Arrays.asList(resource.split("/", -1)).stream()
-                        .anyMatch(part -> part.isEmpty() || part.equals("..") || part.equals("."))) {
+                            .anyMatch(part -> part.isEmpty() || part.equals("..") || part.equals("."))) {
                 throw error(Kind.STRUCTURE, "/profile", "Expected a classpath JSON resource name");
             }
             var matches = RunYaml.class.getClassLoader().getResources(resource);
@@ -352,7 +357,8 @@ public final class RunYaml {
                         var variable = reference.group(1);
                         text = environment.apply(variable);
                         if (text == null || text.isBlank()) {
-                            throw error(Kind.SEMANTIC, field, "Missing value for environment variable '" + variable + "'");
+                            throw error(Kind.SEMANTIC, field,
+                                    "Missing value for environment variable '" + variable + "'");
                         }
                         sensitive.add(key);
                     }
@@ -373,8 +379,9 @@ public final class RunYaml {
                 if (!names.add(columnName)) {
                     throw error(Kind.SEMANTIC, at + "/name", "Duplicate column name");
                 }
-                columns.add(new DataSchema.Column(columnName, enumValue(DataType.class, column.get("type"), at + "/type"),
-                        column.containsKey("nullable") && bool(column.get("nullable"), at + "/nullable")));
+                columns.add(
+                        new DataSchema.Column(columnName, enumValue(DataType.class, column.get("type"), at + "/type"),
+                                column.containsKey("nullable") && bool(column.get("nullable"), at + "/nullable")));
             }
             sources.add(new DataConfiguration.Source(name, provider, new DataSchema(columns),
                     new FileSettings(source.toAbsolutePath().normalize().getParent(), values, sensitive)));
@@ -384,7 +391,8 @@ public final class RunYaml {
             var path = "/data/pools/" + escape(name);
             var fields = mapping(input, path);
             var sourceName = string(fields.get("source"), path + "/source");
-            var scope = fields.containsKey("scope") ? enumValue(PoolSpec.Scope.class, fields.get("scope"), path + "/scope")
+            var scope = fields.containsKey("scope")
+                    ? enumValue(PoolSpec.Scope.class, fields.get("scope"), path + "/scope")
                     : PoolSpec.Scope.TEST;
             var strategy = fields.containsKey("strategy")
                     ? enumValue(PoolSpec.Strategy.class, fields.get("strategy"), path + "/strategy")
@@ -392,7 +400,8 @@ public final class RunYaml {
             if (strategy != PoolSpec.Strategy.SEQUENTIAL && strategy != PoolSpec.Strategy.UNIQUE) {
                 throw error(Kind.SEMANTIC, path + "/strategy", "Unsupported data pool strategy in YAML");
             }
-            if (fields.containsKey("onExhaustion") && !string(fields.get("onExhaustion"), path + "/onExhaustion").equals("fail")) {
+            if (fields.containsKey("onExhaustion")
+                    && !string(fields.get("onExhaustion"), path + "/onExhaustion").equals("fail")) {
                 throw error(Kind.SEMANTIC, path + "/onExhaustion", "Unsupported exhaustion policy in YAML");
             }
             if (strategy != PoolSpec.Strategy.UNIQUE) {
@@ -403,9 +412,11 @@ public final class RunYaml {
                 }
             }
             var key = fields.containsKey("uniqueKey") ? string(fields.get("uniqueKey"), path + "/uniqueKey") : null;
-            int maxRows = fields.containsKey("maxRows") ? positive(fields.get("maxRows"), path + "/maxRows")
+            int maxRows = fields.containsKey("maxRows")
+                    ? positive(fields.get("maxRows"), path + "/maxRows")
                     : PoolOptions.DEFAULT_MAX_ROWS;
-            long maxBytes = fields.containsKey("maxBytes") ? positiveLong(fields.get("maxBytes"), path + "/maxBytes")
+            long maxBytes = fields.containsKey("maxBytes")
+                    ? positiveLong(fields.get("maxBytes"), path + "/maxBytes")
                     : PoolOptions.DEFAULT_MAX_BYTES;
             pools.add(new PoolSpec(name, sourceName, scope, strategy, PoolSpec.Exhaustion.FAIL,
                     maxRows, maxBytes, null, key));
@@ -474,7 +485,8 @@ public final class RunYaml {
                     var itemPath = memberPath + "/" + escape(key);
                     var entry = byName.get(key);
                     if (entry == null || entry.model() != null || !assigned.add(key)) {
-                        throw error(Kind.SEMANTIC, itemPath, "Member must name an unassigned scenario without its own model");
+                        throw error(Kind.SEMANTIC, itemPath,
+                                "Member must name an unassigned scenario without its own model");
                     }
                 }
                 var weights = new LinkedHashMap<String, Integer>();
@@ -490,13 +502,15 @@ public final class RunYaml {
                 if (weights.values().stream().noneMatch(weight -> weight > 0)) {
                     throw error(Kind.SEMANTIC, memberPath, "At least one weight must be positive");
                 }
-                groups.add(new ClosedConfig.Group(name, model(group.get("model"), path + "/model", cap, null), weights, i));
+                groups.add(new ClosedConfig.Group(name, model(group.get("model"), path + "/model", cap, null), weights,
+                        i));
             }
         }
         for (int i = 0; i < entries.size(); i++) {
             var entry = entries.get(i);
             if (entry.model() == null && !assigned.contains(entry.name())) {
-                throw error(Kind.SEMANTIC, "/scenarios/" + entry.index() + "/model", "Scenario requires a model or a weight group");
+                throw error(Kind.SEMANTIC, "/scenarios/" + entry.index() + "/model",
+                        "Scenario requires a model or a weight group");
             }
         }
         return groups;
@@ -506,14 +520,20 @@ public final class RunYaml {
         var model = mapping(node, path);
         boolean open = "open".equals(string(model.get("type"), path + "/type"));
         var closedProfile = !open && model.containsKey("segments") ? closedProfile(model, path, cap) : null;
-        int users = open ? 0 : closedProfile == null ? positive(model.get("vus"), path + "/vus")
-                : closedProfile.peakUsers();
+        int users = open
+                ? 0
+                : closedProfile == null
+                        ? positive(model.get("vus"), path + "/vus")
+                        : closedProfile.peakUsers();
         if (users > cap) {
             throw error(Kind.SEMANTIC, path + "/vus", "Closed target exceeds maxActiveUsers");
         }
         var openProfile = open ? openProfile(model, path, tph) : null;
-        var span = open ? openProfile.duration() : closedProfile == null
-                ? duration(model.get("duration"), path + "/duration") : closedProfile.duration();
+        var span = open
+                ? openProfile.duration()
+                : closedProfile == null
+                        ? duration(model.get("duration"), path + "/duration")
+                        : closedProfile.duration();
         return new ClosedConfig.Model(users, span, closedProfile, openProfile);
     }
 
@@ -537,7 +557,8 @@ public final class RunYaml {
                 return profile;
             }
             var repeat = mapping(model.get("repeat"), path + "/repeat");
-            return repeat.containsKey("count") ? profile.repeat(positiveLong(repeat.get("count"), path + "/repeat/count"))
+            return repeat.containsKey("count")
+                    ? profile.repeat(positiveLong(repeat.get("count"), path + "/repeat/count"))
                     : profile.repeat(duration(repeat.get("duration"), path + "/repeat/duration"));
         } catch (ConfigException located) {
             throw located;
@@ -554,7 +575,8 @@ public final class RunYaml {
                 return profile;
             }
             var repeat = mapping(model.get("repeat"), path + "/repeat");
-            return repeat.containsKey("count") ? profile.repeat(positiveLong(repeat.get("count"), path + "/repeat/count"))
+            return repeat.containsKey("count")
+                    ? profile.repeat(positiveLong(repeat.get("count"), path + "/repeat/count"))
                     : profile.repeat(duration(repeat.get("duration"), path + "/repeat/duration"));
         } catch (ConfigException located) {
             throw located;
@@ -563,7 +585,8 @@ public final class RunYaml {
         }
     }
 
-    private List<ProfilePart> parts(Map<String, Node> model, String modelPath, String targetField, int closedCap, BigDecimal factor) {
+    private List<ProfilePart> parts(Map<String, Node> model, String modelPath, String targetField, int closedCap,
+            BigDecimal factor) {
         var entries = ((SequenceNode) model.get("segments")).getValue();
         var parts = new ArrayList<ProfilePart>(entries.size());
         for (int i = 0; i < entries.size(); i++) {
@@ -575,7 +598,8 @@ public final class RunYaml {
                 continue;
             }
             var targetPath = path + "/" + targetField;
-            var target = closedCap == 0 ? decimal(fields.get(targetField), targetPath).multiply(factor)
+            var target = closedCap == 0
+                    ? decimal(fields.get(targetField), targetPath).multiply(factor)
                     : BigDecimal.valueOf(closedTarget(fields.get(targetField), targetPath, closedCap));
             if (kind.equals("step")) {
                 if (i == entries.size() - 1 || !parts.isEmpty() && parts.getLast() instanceof ProfilePart.Step) {
@@ -767,7 +791,7 @@ public final class RunYaml {
             var expected = (Map<?, ?>) properties.get(discriminator);
             if (key.equals(expected.get("const"))
                     && (!discriminator.equals("type") || structured == properties.containsKey("segments")
-                        && percent == properties.containsKey("startPercent"))) {
+                            && percent == properties.containsKey("startPercent"))) {
                 return candidate;
             }
         }

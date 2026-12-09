@@ -7,7 +7,7 @@ import java.util.Map;
 
 /** Java data declarations and requirements keyed by effective scenario instance ID. */
 public record DataPlan(List<DataSourceSpec<?>> sources, List<PoolSpec> pools,
-                       Map<String, List<PoolRequirement>> scenarioRequirements, List<PoolRequirement> runRequirements, long seed) {
+        Map<String, List<PoolRequirement>> scenarioRequirements, List<PoolRequirement> runRequirements, long seed) {
     public static final DataPlan EMPTY = new DataPlan(List.of(), List.of(), Map.of(), List.of());
 
     public DataPlan {
@@ -20,12 +20,12 @@ public record DataPlan(List<DataSourceSpec<?>> sources, List<PoolSpec> pools,
     }
 
     public DataPlan(List<DataSourceSpec<?>> sources, List<PoolSpec> pools,
-                    Map<String, List<PoolRequirement>> scenarioRequirements, List<PoolRequirement> runRequirements) {
+            Map<String, List<PoolRequirement>> scenarioRequirements, List<PoolRequirement> runRequirements) {
         this(sources, pools, scenarioRequirements, runRequirements, 0);
     }
 
     public DataPlan(List<DataSourceSpec<?>> sources, List<PoolSpec> pools,
-                    Map<String, List<PoolRequirement>> scenarioRequirements) {
+            Map<String, List<PoolRequirement>> scenarioRequirements) {
         this(sources, pools, scenarioRequirements, List.of());
     }
 }
