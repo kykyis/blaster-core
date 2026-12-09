@@ -30,6 +30,14 @@ public final class PoolBindings {
         this.timer = timer;
     }
 
+    public boolean ownsScenarioPools(String scenario) {
+        return declarations.stream().anyMatch(pool -> inScenario(pool, StateScope.SCENARIO, scenario));
+    }
+
+    private static boolean inScenario(TestPool pool, StateScope scope, String scenario) {
+        return pool.scope() == scope && pool.scenarios().contains(scenario);
+    }
+
     public NamedDataPools prepareRun(ResourceScope resources) throws Exception {
         return prepare(NamedDataPools.empty(), resources,
                 pool -> pool.scope() == StateScope.TEST || pool.scope() == StateScope.WORKER, null);
@@ -37,7 +45,7 @@ public final class PoolBindings {
 
     public NamedDataPools prepareScenario(String scenario, ResourceScope resources) throws Exception {
         var pools = prepare(run.pools(), resources,
-                pool -> pool.scope() == StateScope.SCENARIO && pool.scenarios().contains(scenario), scenario);
+                pool -> inScenario(pool, StateScope.SCENARIO, scenario), scenario);
         scenarios.put(scenario, pools);
         resources.register(() -> scenarios.remove(scenario));
         return pools;
@@ -45,7 +53,7 @@ public final class PoolBindings {
 
     public NamedDataPools prepareUser(String scenario, long user, ResourceScope resources) throws Exception {
         return prepare(scenarios.getOrDefault(scenario, run.pools()), resources,
-                pool -> pool.scope() == StateScope.USER && pool.scenarios().contains(scenario),
+                pool -> inScenario(pool, StateScope.USER, scenario),
                 scenario.length() + ":" + scenario + ":" + user);
     }
 

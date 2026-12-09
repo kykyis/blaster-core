@@ -24,6 +24,7 @@ final class ScheduledDrive {
             long next = end;
             for (var lane : lanes) {
                 next = Math.min(next, lane.update(run, now));
+                lane.finishIfIdle(users, run, now, end);
             }
             boolean started = false;
             int start = first;
@@ -46,11 +47,19 @@ final class ScheduledDrive {
         private final ArrivalSlots arrivals;
         private long cursor;
         private int retained;
+        private boolean finished;
 
         Lane(ScenarioSchedule schedule) {
             this.schedule = schedule;
             end = schedule.duration().toNanos();
             arrivals = schedule.arrivals();
+        }
+
+        void finishIfIdle(UserDrive users, RunControl run, long now, long runEnd) {
+            if (!finished && end < runEnd && now >= end && run.scenarioIdle(schedule.scenarioId())) {
+                finished = true;
+                users.finishScenario(schedule.scenarioId());
+            }
         }
 
         long update(RunControl run, long now) {

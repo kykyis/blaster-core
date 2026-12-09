@@ -509,6 +509,10 @@ public final class RunControl {
         }
     }
 
+    synchronized boolean scenarioIdle(String scenario) {
+        return scenarioMetrics.get(scenario).occupied == 0;
+    }
+
     public synchronized ScopeResult scenarioResult(String scenario, boolean ran) {
         var failure = scenarioFailures.get(scenario);
         var row = scenarioMetrics.get(scenario);

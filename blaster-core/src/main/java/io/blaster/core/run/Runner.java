@@ -1,6 +1,8 @@
 package io.blaster.core.run;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -174,7 +176,8 @@ public final class Runner {
         var sharedState = new RunSharedState(runId, poolResources);
         control.sharedState(sharedState);
         LifecycleScope<ScopeContext, ScopeResult> scope = null;
-        var scopes = new ArrayList<ScenarioScope>();
+        var scopes = new LinkedHashMap<String, ScenarioScope>();
+        var earlyCleanup = new LinkedHashMap<String, CompletableFuture<CleanupFailures>>();
         var cleanup = new CleanupFailures();
         Failure failure = null;
         boolean windowOpened = false;
@@ -198,7 +201,7 @@ public final class Runner {
                     preparingScenario = scenario.id();
                     control.prepareScenario(preparingScenario);
                     var scenarioScope = new ScenarioScope(runId, scenario, control.clients(), control.pools());
-                    scopes.add(scenarioScope);
+                    scopes.put(preparingScenario, scenarioScope);
                     scenarioScope.prepare(poolBindings, sharedState);
                     preparingScenario = null;
                 }
@@ -207,7 +210,18 @@ public final class Runner {
             }
             windowOpened = control.openWindow(plan.profileDuration());
             if (windowOpened) {
-                failure = new UserDrive(clock, plan, control, timer).run();
+                failure = new UserDrive(clock, plan, control, timer, id -> {
+                    if (!poolBindings.ownsScenarioPools(id)) {
+                        return;
+                    }
+                    var scenario = scopes.get(id);
+                    var result = control.scenarioResult(id, true);
+                    earlyCleanup.put(id, CompletableFuture.supplyAsync(() -> {
+                        var findings = new CleanupFailures();
+                        closeScenario(scenario, result, findings, control);
+                        return findings;
+                    }, Thread::startVirtualThread));
+                }).run();
             }
         } catch (Throwable cause) {
             var reason = cause instanceof InterruptedException && control.forceDue()
@@ -224,14 +238,15 @@ public final class Runner {
             } finally {
                 java.util.function.Consumer<Error> onFatal = error -> control.abort(
                         new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null);
-                for (var scenario : scopes.reversed()) {
-                    var id = scenario.plan().id();
-                    var scenarioResult = control.scenarioResult(id, windowOpened && (!plan.schedules().isEmpty() || id.equals(plan.settings().scenarioId())));
-                    int before = cleanup.all().size();
-                    scenario.close(scenarioResult, cleanup, onFatal);
-                    var failures = cleanup.all();
-                    control.finishScenario(id, scenarioResult.failure() == null && failures.size() > before
-                            ? new ScopeResult(failures.get(before)) : scenarioResult);
+                for (var entry : scopes.reversed().entrySet()) {
+                    var id = entry.getKey();
+                    var early = earlyCleanup.get(id);
+                    if (early != null) {
+                        cleanup.closeResource(() -> cleanup.append(early.join()), onFatal);
+                    } else {
+                        var ran = windowOpened && (!plan.schedules().isEmpty() || id.equals(plan.settings().scenarioId()));
+                        closeScenario(entry.getValue(), control.scenarioResult(id, ran), cleanup, control);
+                    }
                 }
                 if (scope != null) {
                     scope.close(control.scopeResult(cleanup.primary(failure)), cleanup, onFatal);
@@ -241,5 +256,15 @@ public final class Runner {
             }
         }
         return control.finish(cleanup.all());
+    }
+
+    private static void closeScenario(ScenarioScope scenario, ScopeResult result, CleanupFailures cleanup,
+                                      RunControl control) {
+        int before = cleanup.all().size();
+        scenario.close(result, cleanup, error -> control.abort(
+                new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), null));
+        var failures = cleanup.all();
+        control.finishScenario(scenario.plan().id(), result.failure() == null && failures.size() > before
+                ? new ScopeResult(failures.get(before)) : result);
     }
 }

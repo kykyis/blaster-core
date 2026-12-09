@@ -43,6 +43,11 @@ public final class CleanupFailures {
         }
     }
 
+    public void append(CleanupFailures other) {
+        failures.addAll(other.failures);
+        interrupted |= other.interrupted;
+    }
+
     public boolean interrupted() {
         return interrupted;
     }

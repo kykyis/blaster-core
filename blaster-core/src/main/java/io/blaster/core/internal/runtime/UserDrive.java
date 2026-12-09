@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
@@ -33,12 +34,19 @@ public final class UserDrive {
     private final RunControl control;
     private final DeadlineTimer timer;
     private final long origin;
+    private final Consumer<String> completedScenario;
     private final LinkedHashMap<Long, VirtualUser<VuResult>> active = new LinkedHashMap<>();
     private final LinkedBlockingQueue<Long> notifications = new LinkedBlockingQueue<>();
     private Failure failure;
     private boolean interrupted;
 
     public UserDrive(NanoClock clock, RunPlan plan, RunControl control, DeadlineTimer timer) {
+        this(clock, plan, control, timer, scenario -> {});
+    }
+
+    public UserDrive(NanoClock clock, RunPlan plan, RunControl control, DeadlineTimer timer,
+                     Consumer<String> completedScenario) {
+        this.completedScenario = completedScenario;
         this.clock = clock;
         this.plan = plan;
         this.control = control;
@@ -176,6 +184,10 @@ public final class UserDrive {
 
     private VuAdmission.Status launchArrival(Arrival arrival, boolean queued, BooleanSupplier current) {
         return launch(() -> elapsed() < arrival.expiresAt() && current.getAsBoolean(), false, arrival.dueAt(), queued);
+    }
+
+    void finishScenario(String scenario) {
+        completedScenario.accept(scenario);
     }
 
     long elapsed() {
