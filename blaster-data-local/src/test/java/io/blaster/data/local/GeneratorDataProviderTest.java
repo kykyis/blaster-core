@@ -2,6 +2,8 @@ package io.blaster.data.local;
 
 import java.math.BigDecimal;
 import java.util.UUID;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -81,6 +83,21 @@ class GeneratorDataProviderTest {
             assertEquals(4, uuid.version());
             assertEquals(2, uuid.variant());
         }
+    }
+
+    @Test
+    void instantsUseExactTicksAndExplicitDisplayZone() throws Exception {
+        var first = Instant.parse("2026-10-25T00:30:00Z");
+        var second = first.plusSeconds(3_600);
+        var settings = new GeneratorDataProvider.Instants(first, first.plusMillis(1), ZoneId.of("Europe/Berlin"), 6L);
+        assertEquals(List.of(first, first), read(settings, SEED, 2));
+        assertEquals(settings.present(first).toLocalDateTime(), settings.present(second).toLocalDateTime());
+        assertNotEquals(settings.present(first).getOffset(), settings.present(second).getOffset());
+        var spring = Instant.parse("2026-03-29T00:59:59Z");
+        assertEquals(1, settings.present(spring).getHour());
+        assertEquals(3, settings.present(spring.plusSeconds(1)).getHour());
+        assertThrows(IllegalArgumentException.class, () -> new GeneratorDataProvider.Instants(
+                first.plusNanos(1), second, settings.zone(), null));
     }
 
     private static List<Object> read(GeneratorDataProvider.Settings settings, DataSeed seed, int count) throws Exception {

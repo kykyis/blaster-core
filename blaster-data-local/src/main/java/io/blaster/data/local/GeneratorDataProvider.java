@@ -5,6 +5,10 @@ import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -19,7 +23,7 @@ import io.blaster.spi.data.DataSeed;
 
 /** Built-in synthetic single-column sources. Each cursor owns its generator state. */
 public final class GeneratorDataProvider implements DataProvider<GeneratorDataProvider.Settings> {
-    public sealed interface Settings permits Integers, Decimals, Text, Template, Sequence, Uuids {
+    public sealed interface Settings permits Integers, Decimals, Text, Template, Sequence, Uuids, Instants {
         DataType type();
         Long seed();
         Supplier<?> values(RandomGenerator random);
@@ -212,6 +216,38 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
         @Override public Supplier<UUID> values(RandomGenerator random) {
             return () -> new UUID((random.nextLong() & 0xFFFFFFFFFFFF0FFFL) | 0x4000L,
                     (random.nextLong() & 0x3FFFFFFFFFFFFFFFL) | Long.MIN_VALUE);
+        }
+    }
+
+    public record Instants(Instant from, Instant to, ZoneId zone, Long seed) implements Settings {
+        public Instants {
+            Objects.requireNonNull(zone, "zone");
+            if (ticks(from) >= ticks(to)) {
+                throw new IllegalArgumentException("Expected an increasing instant range");
+            }
+        }
+
+        public ZonedDateTime present(Instant value) {
+            return value.atZone(zone);
+        }
+
+        private static long ticks(Instant value) {
+            try {
+                long millis = value.toEpochMilli();
+                if (Instant.ofEpochMilli(millis).equals(value)) {
+                    return millis;
+                }
+            } catch (ArithmeticException invalid) {
+                throw new IllegalArgumentException("Instant bound must fit in millisecond ticks");
+            }
+            throw new IllegalArgumentException("Instant bound must be aligned to milliseconds");
+        }
+
+        @Override public DataType type() { return DataType.INSTANT; }
+        @Override public Supplier<Instant> values(RandomGenerator random) {
+            long start = ticks(from);
+            long end = ticks(to);
+            return () -> Instant.ofEpochMilli(random.nextLong(start, end));
         }
     }
 
