@@ -210,3 +210,4 @@ tasks.named('check') {
 apply from: 'gradle/quality/readability.gradle'
 apply from: 'gradle/quality/forbidden-apis.gradle'
 apply from: 'gradle/quality/spotbugs.gradle'
+apply from: 'gradle/quality/coverage.gradle'
