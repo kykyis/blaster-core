@@ -165,7 +165,7 @@ jobs:
                       if not statement or statement.startswith('//'):
                           continue
                       match = declaration.fullmatch(statement)
-                      argument = (match.group('paren') or match.group('bare')).strip() if match else ''
+                      argument = (match.group('paren') or match.group('bare') or '').strip() if match else ''
                       wrapped = wrapper.fullmatch(argument)
                       if wrapped:
                           argument = wrapped.group(1).strip()

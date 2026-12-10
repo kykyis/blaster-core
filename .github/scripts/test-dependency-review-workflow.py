@@ -206,6 +206,8 @@ class DependencyReviewTest(unittest.TestCase):
 
     def test_unverified_gradle_edits_with_existing_graph_rows(self):
         statements = ['implementation(libs.netty)',
+                      'mavenCentral()',
+                      'withSourcesJar( )',
                       "implementation('org.yaml:snakeyaml:2.7' + suffix)",
                       'implementation("org.yaml:snakeyaml:2.7${suffix}")',
                       "implementation 'org.yaml:snakeyaml:2.7' suffix",
