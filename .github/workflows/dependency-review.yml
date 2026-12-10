@@ -129,31 +129,53 @@ jobs:
               incomplete.append('Maven graph coverage is unconfirmed; no Maven graph diff was returned')
 
           declared = []
-          if not maven or warnings or incomplete:
-              try:
-                  comparison, headers = get(compare_url)
-                  if not isinstance(comparison, dict) or not isinstance(comparison.get('files'), list):
-                      raise ValueError('Unexpected commit comparison response')
-                  files = comparison['files']
-                  if len(files) >= 300:
-                      incomplete.append('Commit comparison reached the 300-file API limit')
-                  pattern = re.compile(r'^([+-])\s*(?:[\w.]+\s*\(\s*|[\w.]+\s+)[\'"]([A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+\-]+)[\'"]')
-                  for file in files:
-                      if not isinstance(file, dict) or not isinstance(file.get('filename'), str):
-                          raise ValueError('Unexpected comparison file')
-                      name = file['filename']
-                      if not (name == 'build.gradle' or name.endswith('/build.gradle') or name == 'build.gradle.kts' or name.endswith('/build.gradle.kts')):
-                          continue
-                      patch = file.get('patch')
-                      if not isinstance(patch, str):
-                          incomplete.append('A changed Gradle build script has no available patch')
-                          continue
-                      for line in patch.splitlines():
-                          match = pattern.match(line)
-                          if match:
-                              declared.append((name, 'added' if match.group(1) == '+' else 'removed', match.group(2)))
-              except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
-                  incomplete.append('Commit comparison fallback failed: ' + failure(exc))
+          gradle_changed = False
+          try:
+              comparison, headers = get(compare_url)
+              if not isinstance(comparison, dict) or not isinstance(comparison.get('files'), list):
+                  raise ValueError('Unexpected commit comparison response')
+              files = comparison['files']
+              if len(files) >= 300 or (isinstance(comparison.get('total_files'), int) and comparison['total_files'] > len(files)):
+                  incomplete.append('Commit comparison may have truncated its file list')
+              pattern = re.compile(r'^([+-])\s*(?:[\w.]+\s*\(\s*|[\w.]+\s+)[\'"]([A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+\-]+)[\'"]')
+              for file in files:
+                  if not isinstance(file, dict) or not isinstance(file.get('filename'), str):
+                      raise ValueError('Unexpected comparison file')
+                  name = file['filename']
+                  if not (name.endswith('.gradle') or name.endswith('.gradle.kts')):
+                      continue
+                  gradle_changed = True
+                  patch = file.get('patch')
+                  if not isinstance(patch, str):
+                      incomplete.append('A changed Gradle build script has no available patch')
+                      continue
+                  lines = patch.splitlines()
+                  for key, prefix in (('additions', '+'), ('deletions', '-')):
+                      expected = file.get(key)
+                      if expected is not None and (not isinstance(expected, int) or expected != sum(line.startswith(prefix) for line in lines)):
+                          incomplete.append('A changed Gradle build script patch may be truncated')
+                  for line in lines:
+                      match = pattern.match(line)
+                      if match:
+                          declared.append((name, 'added' if match.group(1) == '+' else 'removed', match.group(2)))
+          except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
+              incomplete.append('Commit comparison failed: ' + failure(exc))
+
+          gradle_graph = {
+              (item['change_type'].lower(), item['name'], item['version'])
+              for item in graph
+              if item['ecosystem'].lower() == 'maven'
+              and (item['manifest'].endswith('.gradle') or item['manifest'].endswith('.gradle.kts'))
+          }
+          if gradle_changed and not gradle_graph:
+              incomplete.append('Changed Gradle scripts have no returned Gradle Maven graph changes; dynamic declarations cannot be verified')
+          unmatched = []
+          for name, change, coordinate in declared:
+              dependency, version = coordinate.rsplit(':', 1)
+              if (change, dependency, version) not in gradle_graph:
+                  unmatched.append((name, change, coordinate))
+          if unmatched:
+              incomplete.append('Literal Gradle declarations are absent from the returned Gradle Maven graph changes')
 
           for item in graph:
               if item['change_type'].lower() not in ('added', 'removed'):
@@ -169,7 +191,7 @@ jobs:
                       incomplete.append('Unrecognized vulnerability severity')
                   label = 'INTRODUCED VULNERABILITY' if item['change_type'].lower() == 'added' else 'OTHER GRAPH VULNERABILITY (not an introduced finding)'
                   rows.append('  ' + label + ' | ' + ' | '.join(safe(x) for x in (vuln['severity'], vuln['advisory_ghsa_id'], vuln['advisory_summary'])))
-          for name, change, coordinate in declared:
+          for name, change, coordinate in unmatched:
               rows.append('DECLARED (unverified) ' + ' | '.join(safe(x) for x in (name, change, coordinate)))
           for warning in warnings:
               rows.append('SNAPSHOT WARNING ' + safe(warning))
@@ -187,10 +209,14 @@ jobs:
           if omitted or truncated_fields:
               incomplete.append('Summary data was truncated')
           status = 'INCOMPLETE' if incomplete else 'Available graph diff reviewed (diagnostic only)'
+          introduced = [item for item in graph if item['change_type'].lower() == 'added']
+          advisory_count = sum(len(item['vulnerabilities']) for item in introduced)
           header = ('## Dependency review\n\n' + 'Base SHA: `' + base + '`  \nHead SHA: `' + head + '`\n\n' +
                     '**' + status + '**\n\n' +
-                    'GitHub graph changes and vulnerabilities across all scopes are diagnostic. '
-                    'Declared Maven changes are literal patch matches, separate from the resolved graph and have no vulnerability assessment.\n\n')
+                    'Returned graph only: ' + str(len(introduced)) + ' introduced graph entries checked; ' +
+                    str(advisory_count) + ' advisories on those entries. '
+                    'Graph changes and vulnerabilities across all scopes are diagnostic. '
+                    'Unmatched declarations are literal patch matches and have no vulnerability assessment.\n\n')
           reasons = ''.join('- ' + safe(reason) + '\n' for reason in dict.fromkeys(incomplete))
           footer = ('\nOmitted rows: ' + str(omitted) + '; truncated fields: ' + str(truncated_fields) + '.\n')
           summary = header + reasons + '\n<pre>\n' + '\n'.join(shown) + '\n</pre>\n' + footer

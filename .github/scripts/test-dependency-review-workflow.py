@@ -59,6 +59,8 @@ class Opener:
             return Response(*page)
         if '/compare/' not in request.full_url:
             raise AssertionError('Unexpected API endpoint')
+        if isinstance(self.comparison, Exception):
+            raise self.comparison
         return Response(self.comparison)
 
 
@@ -102,7 +104,7 @@ class DependencyReviewTest(unittest.TestCase):
         self.assertIn('INTRODUCED VULNERABILITY', summary)
         self.assertIn('&lt;script&gt;', summary)
         self.assertNotIn('INCOMPLETE', summary)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)
 
     def test_missing_head_and_gradle_fallback(self):
         diff = "@@ -1 +1 @@\n-    implementation 'org.yaml:snakeyaml:2.4'\n+    implementation 'org.yaml:snakeyaml:2.7'"
@@ -119,7 +121,7 @@ class DependencyReviewTest(unittest.TestCase):
         summary, calls = self.run_workflow([(entries, {})])
         self.assertIn('INCOMPLETE', summary)
         self.assertNotIn('Omitted rows: 0', summary)
-        self.assertEqual(len(calls), 1)
+        self.assertEqual(len(calls), 2)
 
     def test_api_error(self):
         error = urllib.error.HTTPError('https://api.github.com', 403, 'Forbidden', {}, None)
@@ -135,13 +137,66 @@ class DependencyReviewTest(unittest.TestCase):
         self.assertIn('old ::error::not-a-command', summary)
         self.assertNotIn('INTRODUCED VULNERABILITY', summary)
 
+    def test_unrelated_pom_graph_does_not_hide_gradle_declarations(self):
+        diff = "@@ -1 +1 @@\n-    implementation 'org.yaml:snakeyaml:2.4'\n+    implementation 'org.yaml:snakeyaml:2.7'"
+        comparison = {'files': [{'filename': 'blaster-config/build.gradle', 'patch': diff}]}
+        pom = self.item(manifest='pom.xml', name='other:dependency', version='1.0', vulnerabilities=[])
+        summary, calls = self.run_workflow([([pom], {})], comparison)
+        for expected in ('INCOMPLETE', 'DECLARED (unverified)', 'org.yaml:snakeyaml:2.4',
+                         'org.yaml:snakeyaml:2.7', 'Returned graph only: 1 introduced graph entries checked; 0 advisories'):
+            self.assertIn(expected, summary)
+        self.assertEqual(len(calls), 2)
+
+    def test_complete_gradle_graph_matches_across_manifests(self):
+        diff = "@@ -1 +1 @@\n-    implementation 'org.yaml:snakeyaml:2.4'\n+    implementation 'org.yaml:snakeyaml:2.7'"
+        comparison = {'files': [{'filename': 'blaster-config/build.gradle', 'patch': diff,
+                                 'additions': 1, 'deletions': 1}]}
+        removed = self.item(manifest='settings.gradle', change_type='removed', version='2.4', vulnerabilities=[])
+        added = self.item(manifest='settings.gradle', version='2.7', vulnerabilities=[])
+        summary, _ = self.run_workflow([([removed, added], {})], comparison)
+        self.assertNotIn('INCOMPLETE', summary)
+        self.assertNotIn('DECLARED (unverified)', summary)
+        self.assertIn('Returned graph only: 1 introduced graph entries checked; 0 advisories', summary)
+        summary, _ = self.run_workflow([([added], {})], comparison)
+        self.assertIn('INCOMPLETE', summary)
+        self.assertIn('org.yaml:snakeyaml:2.4', summary)
+        self.assertNotIn('DECLARED (unverified) blaster-config/build.gradle | added', summary)
+
+    def test_dynamic_gradle_declarations_with_unrelated_maven_graph(self):
+        pom = self.item(manifest='pom.xml', name='other:dependency', vulnerabilities=[])
+        for filename in ('build.gradle', 'settings.gradle.kts'):
+            with self.subTest(filename=filename):
+                comparison = {'files': [{'filename': filename,
+                                         'patch': '@@ -1 +1 @@\n-implementation(oldDependency)\n+implementation(newDependency)'}]}
+                summary, _ = self.run_workflow([([pom], {})], comparison)
+                self.assertIn('INCOMPLETE', summary)
+                self.assertIn('dynamic declarations cannot be verified', summary)
+
+    def test_patch_content_starting_with_diff_markers_is_counted(self):
+        comparison = {'files': [{'filename': 'settings.gradle', 'patch': '@@ -1 +1 @@\n---old\n+++new',
+                                 'additions': 1, 'deletions': 1}]}
+        summary, _ = self.run_workflow([([self.item(manifest='settings.gradle')], {})], comparison)
+        self.assertNotIn('INCOMPLETE', summary)
+
+    def test_comparison_failure_missing_and_truncated_patches(self):
+        graph = [([self.item()], {})]
+        error = urllib.error.HTTPError('https://api.github.com', 403, 'Forbidden', {}, None)
+        summary, _ = self.run_workflow(graph, error)
+        self.assertIn('Commit comparison failed: HTTP 403', summary)
+        summary, _ = self.run_workflow(graph, {'files': [{'filename': 'build.gradle'}]})
+        self.assertIn('no available patch', summary)
+        summary, _ = self.run_workflow(graph, {'files': [{'filename': 'build.gradle', 'patch': '@@ -1 +1 @@',
+                                                           'additions': 1, 'deletions': 1}]})
+        self.assertIn('patch may be truncated', summary)
+        self.assertIn('INCOMPLETE', summary)
+
     def test_pagination_and_reject_unsafe_link(self):
         path = 'https://api.github.com/repos/owner/repo/dependency-graph/compare/' + BASE + '...' + HEAD
         headers = {'Link': '<' + path + '?page=2>; rel="next"'}
         summary, calls = self.run_workflow([([self.item(name='first')], headers), ([self.item(name='second')], {})])
         self.assertIn('first', summary)
         self.assertIn('second', summary)
-        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(calls), 3)
         unsafe = {'Link': '<https://evil.example/steal>; rel="next"'}
         summary, calls = self.run_workflow([([self.item()], unsafe)])
         self.assertIn('INCOMPLETE', summary)
