@@ -74,6 +74,40 @@ require_test_case A1 architecture-tests io.blaster.architecture.InternalBoundari
 require_test_case GRC-04 blaster-config io.blaster.config.RunYamlTest \
     reportsUnknownRootPropertyBeforeMissingRequiredProperty rejectsUnsupportedStructureWithPointers
 
+require_gradle_failure() {
+    local probe=$1 expected=$2
+    shift 2
+    local log="$probe_dir/$probe.log"
+    if ./gradlew --no-daemon --offline --no-build-cache --console=plain "$@" > "$log" 2>&1; then
+        cat "$log"
+        echo "The $probe probe unexpectedly passed." >&2
+        exit 1
+    fi
+    cat "$log"
+    grep -Fq "$expected" "$log"
+}
+
+# Populate the JUnit output first so the verifier must reject reports from an earlier build.
+./gradlew --no-daemon --offline --no-build-cache --console=plain :blaster-config:check
+test -s blaster-config/build/test-results/test/TEST-io.blaster.config.RunYamlTest.xml
+not_run='Required test task :blaster-config:test did not run'
+require_gradle_failure excluded-test "$not_run" :blaster-config:check -x :blaster-config:test
+printf "\nproject(':blaster-config').tasks.named('test') { enabled = false }\n" >> build.gradle
+require_gradle_failure disabled-test "$not_run" :blaster-config:check
+grep -Fq ':blaster-config:test SKIPPED' "$probe_dir/disabled-test.log"
+git restore -- build.gradle
+
+printf "\nproject(':blaster-api').sourceSets.test.java.setSrcDirs([])\n" >> build.gradle
+require_gradle_failure no-test-source 'Required test task :blaster-api:test did not run' :blaster-api:check
+grep -Fq ':blaster-api:test NO-SOURCE' "$probe_dir/no-test-source.log"
+git restore -- build.gradle
+
+printf "\nspotless { java { targetExclude '%s' } }\n" "$scenario" >> build.gradle
+require_gradle_failure narrowed-format "Java file missing from Spotless inputs: $scenario" :spotlessCheck
+git restore -- build.gradle
+
+require_gradle_failure ide-hook 'spotlessIdeHook is only for spotlessApply' :spotlessCheck -PspotlessIdeHook
+
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    printf '\nGuardrail probes rejected a formatting violation, a cross-project internal reference, and skipped required A1 and GRC-04 tests.\n' >> "$GITHUB_STEP_SUMMARY"
+    printf '\n- Guardrail probes passed for format, architecture, required cases A1/GRC-04, excluded/disabled/no-source test tasks, narrowed targets and IDE hook.\n' >> "$GITHUB_STEP_SUMMARY"
 fi

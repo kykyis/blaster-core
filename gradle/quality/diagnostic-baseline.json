@@ -1,0 +1,26 @@
+{
+  "sha": "e366dc5d3212c8556b987ab50886034ef3b8a6a1",
+  "findings": {
+    "PMD": [
+      ["CognitiveComplexity", "blaster-cli/src/main/java/io/blaster/cli/StateDirectory.java", "open(Path, boolean)"],
+      ["CognitiveComplexity", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "data(Node)"],
+      ["CognitiveComplexity", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "entries(Map<String, Node>, String, int)"],
+      ["CognitiveComplexity", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "groups(Node, List<Entry>, int)"],
+      ["CognitiveComplexity", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "validate(Node, Map<?, ?>, String)"],
+      ["CognitiveComplexity", "blaster-core/src/main/java/io/blaster/core/internal/data/PoolBindings.java", "prepare(NamedDataPools, ResourceScope, Predicate<TestPool>, String, boolean)"],
+      ["CognitiveComplexity", "blaster-core/src/main/java/io/blaster/core/internal/execution/IterationExecutor.java", "executeChain(Chain<?>, UserContext)"],
+      ["CognitiveComplexity", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "launch(ScenarioPlan, IterationPolicy, BooleanSupplier, boolean, long, boolean)"],
+      ["CognitiveComplexity", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "run()"],
+      ["CognitiveComplexity", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "runClosed(ClosedProfile)"],
+      ["CognitiveComplexity", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "runOpen(OpenProfile)"],
+      ["CognitiveComplexity", "blaster-core/src/main/java/io/blaster/core/internal/runtime/VuWork.java", "run()"],
+      ["CognitiveComplexity", "blaster-core/src/main/java/io/blaster/core/run/Runner.java", "coordinate(UUID, RunPlan, Ownership, RunControl, DeadlineTimer, List<TestPool>)"],
+      ["CognitiveComplexity", "blaster-core/src/main/java/io/blaster/core/run/Runner.java", "start(RunPlan, ResourceScope, Map<String, ?>, List<TestPool>, Consumer<RunHandle>)"],
+      ["CognitiveComplexity", "blaster-data-local/src/main/java/io/blaster/data/local/GeneratorDataProvider.java", "parseTemplate(String)"],
+      ["CognitiveComplexity", "blaster-http-api/src/main/java/io/blaster/http/internal/execution/HttpActionExecution.java", "decode(RawResponse, List<NamedCheck<RawResponse>>, Function<RawResponse, T>, Phase, ActionInvocation)"],
+      ["CognitiveComplexity", "blaster-http-api/src/main/java/io/blaster/http/response/JsonChecks.java", "sameValue(JsonNode, JsonNode)"]
+    ],
+    "SpotBugs": [],
+    "Forbidden APIs": []
+  }
+}

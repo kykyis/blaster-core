@@ -1,0 +1,77 @@
+import groovy.json.JsonOutput
+import org.gradle.build.event.BuildEventsListenerRegistry
+import org.gradle.tooling.events.OperationCompletionListener
+import org.gradle.tooling.events.task.TaskFailureResult
+import org.gradle.tooling.events.task.TaskFinishEvent
+import org.gradle.tooling.events.task.TaskSkippedResult
+import org.gradle.tooling.events.task.TaskSuccessResult
+
+import javax.inject.Inject
+
+abstract class VerificationOutcomes implements BuildService<VerificationOutcomes.Parameters>, OperationCompletionListener, AutoCloseable {
+    interface Parameters extends BuildServiceParameters {
+        RegularFileProperty getReport()
+        ListProperty<String> getRequiredTasks()
+    }
+
+    private final Map<String, String> outcomes = new TreeMap<>()
+
+    @Override
+    void onFinish(org.gradle.tooling.events.FinishEvent event) {
+        if (event instanceof TaskFinishEvent) {
+            def result = event.result
+            outcomes[event.descriptor.taskPath] = switch (result) {
+                case TaskFailureResult -> 'failed'
+                case TaskSkippedResult -> result.skipMessage
+                case TaskSuccessResult -> result.fromCache ? 'from-cache' : result.upToDate ? 'up-to-date' : 'passed'
+                default -> 'unknown'
+            }
+        }
+    }
+
+    @Override
+    void close() {
+        parameters.report.get().asFile.setText(JsonOutput.toJson([
+            required: parameters.requiredTasks.get(), tasks: outcomes,
+        ]), 'UTF-8')
+    }
+}
+
+abstract class VerificationOutcomesPlugin implements Plugin<Project> {
+    @Inject
+    abstract BuildEventsListenerRegistry getBuildEvents()
+
+    @Override
+    void apply(Project project) {
+        def path = project.providers.environmentVariable('BLASTER_CI_OUTCOMES').orNull
+        if (path == null) {
+            return
+        }
+        def mode = project.providers.environmentVariable('BLASTER_CI_MODE').get()
+        project.gradle.projectsEvaluated {
+            def required = project.subprojects.findAll {
+                it.plugins.hasPlugin('java') && (mode == 'linux' || it.path != ':architecture-tests')
+            }.collectMany { ["${it.path}:test".toString(), "${it.path}:verifyUnitTests".toString()] }
+            required += [':blaster-cli:distZip', ':blaster-cli:installDist']
+            if (mode == 'linux') {
+                required += [':verifyJavaFormatCoverage', ':spotlessJavaCheck']
+            }
+            def service = project.gradle.sharedServices.registerIfAbsent('blasterVerificationOutcomes', VerificationOutcomes) {
+                parameters.report.fileValue(project.file(path))
+                parameters.requiredTasks.set(required.sort())
+            }
+            buildEvents.onTaskCompletion(service)
+        }
+    }
+}
+
+tasks.register('platformCheck') {
+    group = 'verification'
+    description = 'Run product tests and verify their JUnit reports without architecture or formatting checks.'
+    dependsOn provider {
+        subprojects.findAll { it.plugins.hasPlugin('java') && it.path != ':architecture-tests' }
+                .collect { "${it.path}:check" }
+    }
+}
+
+apply plugin: VerificationOutcomesPlugin

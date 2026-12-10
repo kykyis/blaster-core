@@ -168,6 +168,11 @@ subprojects {
             inputs.property('requiredSuites', requiredSuites)
             inputs.property('requiredCases', requiredCases)
             doLast {
+                def testState = unitTest.get().state
+                if (!testState.executed || testState.noSource || (testState.skipped && !testState.upToDate)) {
+                    throw new GradleException("Required test task ${unitTest.get().path} did not run. " +
+                            'Run verification with the test task enabled and included.')
+                }
                 if (testReports.empty) {
                     throw new GradleException("No unit test reports generated for ${path}")
                 }
@@ -211,3 +216,4 @@ apply from: 'gradle/quality/readability.gradle'
 apply from: 'gradle/quality/forbidden-apis.gradle'
 apply from: 'gradle/quality/spotbugs.gradle'
 apply from: 'gradle/quality/coverage.gradle'
+apply from: 'gradle/quality/ci-verification.gradle'
