@@ -93,6 +93,47 @@ class DataPreflightTest {
     }
 
     @Test
+    void preservesFirstErrorAcrossPreflightPhases() {
+        var invalidSource = new DataSourceSpec<>("broken", "absent", schema, "settings");
+        var invalidPool = PoolSpec.sequential("broken", "missing");
+        var missingRun = List.of(new PoolRequirement("run-missing", schema));
+        var missingScenario = Map.of("work", List.of(new PoolRequirement("scenario-missing", schema)));
+
+        var owner = assertThrows(DataValidationException.class, () -> bootstrap.preflight(plan, List.of(),
+                new DataPlan(List.of(invalidSource), List.of(invalidPool),
+                        Map.of("unknown", List.of()), missingRun)));
+        assertEquals("/scenarios/unknown/pools", owner.pointer());
+        assertEquals("Unknown scenario instance", owner.detail());
+
+        var sourceError = assertThrows(DataValidationException.class, () -> bootstrap.preflight(plan, List.of(),
+                new DataPlan(List.of(invalidSource), List.of(invalidPool), missingScenario, missingRun)));
+        assertEquals("/data/sources/broken/provider", sourceError.pointer());
+
+        var poolError = assertThrows(DataValidationException.class, () -> bootstrap.preflight(plan, List.of(),
+                new DataPlan(List.of(source), List.of(invalidPool), missingScenario, missingRun)));
+        assertEquals("/data/pools/broken/source", poolError.pointer());
+        assertEquals("Unknown data source: missing", poolError.detail());
+
+        var requirementError = assertThrows(DataValidationException.class, () -> bootstrap.preflight(plan, List.of(),
+                new DataPlan(List.of(source), List.of(pool), missingScenario, missingRun)));
+        assertEquals("/run/pools/run-missing", requirementError.pointer());
+        assertEquals("Missing required data pool", requirementError.detail());
+        assertEquals(0, opens.get());
+        assertEquals(0, hooks.get());
+    }
+
+    @Test
+    void returnsSelectedPoolsInDeclarationOrderRegardlessOfRequirementOrder() {
+        var second = PoolSpec.sequential("second", "rows");
+        var data = new DataPlan(List.of(source), List.of(pool, second), Map.of(),
+                List.of(new PoolRequirement("second", schema), new PoolRequirement("orders", schema)));
+
+        assertEquals(List.of(pool, second), bootstrap.preflight(plan, List.of(), data).dataPools());
+        assertEquals(0, opens.get());
+        assertEquals(0, hooks.get());
+    }
+
+    @Test
     void rejectsIndexingStreamingSourcesAndIncompatibleOptionsBeforeOpening() {
         for (var strategy : PoolSpec.Strategy.values()) {
             if (strategy != PoolSpec.Strategy.SEQUENTIAL) {
