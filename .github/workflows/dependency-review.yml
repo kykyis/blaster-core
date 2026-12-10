@@ -130,6 +130,7 @@ jobs:
 
           declared = []
           gradle_changed = False
+          unverified_gradle_edits = False
           try:
               comparison, headers = get(compare_url)
               if not isinstance(comparison, dict) or not isinstance(comparison.get('files'), list):
@@ -137,7 +138,10 @@ jobs:
               files = comparison['files']
               if len(files) >= 300 or (isinstance(comparison.get('total_files'), int) and comparison['total_files'] > len(files)):
                   incomplete.append('Commit comparison may have truncated its file list')
-              pattern = re.compile(r'^([+-])\s*(?:[\w.]+\s*\(\s*|[\w.]+\s+)[\'"]([A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+\-]+)[\'"]')
+              # Match whole statements and arguments; suffixes and interpolation stay unverified.
+              declaration = re.compile(r'^\s*[\w.]+(?:\s*\(\s*(?P<paren>.*?)\s*\)|\s+(?P<bare>.*?))\s*;?\s*(?://.*)?$')
+              wrapper = re.compile(r'(?:platform|enforcedPlatform)\s*\(\s*(.*?)\s*\)')
+              literal = re.compile(r"(?P<quote>['\"])(?P<coordinate>[A-Za-z0-9_.-]+:[A-Za-z0-9_.-]+:[A-Za-z0-9_.+\-]+)(?P=quote)")
               for file in files:
                   if not isinstance(file, dict) or not isinstance(file.get('filename'), str):
                       raise ValueError('Unexpected comparison file')
@@ -155,9 +159,21 @@ jobs:
                       if expected is not None and (not isinstance(expected, int) or expected != sum(line.startswith(prefix) for line in lines)):
                           incomplete.append('A changed Gradle build script patch may be truncated')
                   for line in lines:
-                      match = pattern.match(line)
-                      if match:
-                          declared.append((name, 'added' if match.group(1) == '+' else 'removed', match.group(2)))
+                      if not line.startswith(('+', '-')):
+                          continue
+                      statement = line[1:].strip()
+                      if not statement or statement.startswith('//'):
+                          continue
+                      match = declaration.fullmatch(statement)
+                      argument = (match.group('paren') or match.group('bare')).strip() if match else ''
+                      wrapped = wrapper.fullmatch(argument)
+                      if wrapped:
+                          argument = wrapped.group(1).strip()
+                      coordinate_match = literal.fullmatch(argument)
+                      if coordinate_match:
+                          declared.append((name, 'added' if line[0] == '+' else 'removed', coordinate_match.group('coordinate')))
+                      else:
+                          unverified_gradle_edits = True
           except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
               incomplete.append('Commit comparison failed: ' + failure(exc))
 
@@ -169,6 +185,8 @@ jobs:
           }
           if gradle_changed and not gradle_graph:
               incomplete.append('Changed Gradle scripts have no returned Gradle Maven graph changes; dynamic declarations cannot be verified')
+          if unverified_gradle_edits:
+              incomplete.append('Changed Gradle script statements outside supported literal declarations cannot be verified')
           unmatched = []
           for name, change, coordinate in declared:
               dependency, version = coordinate.rsplit(':', 1)

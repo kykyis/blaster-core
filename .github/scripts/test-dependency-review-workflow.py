@@ -162,6 +162,70 @@ class DependencyReviewTest(unittest.TestCase):
         self.assertIn('org.yaml:snakeyaml:2.4', summary)
         self.assertNotIn('DECLARED (unverified) blaster-config/build.gradle | added', summary)
 
+    def test_missing_netty_bom_with_matched_snakeyaml(self):
+        diff = ("@@ -1 +1 @@\n+implementation 'org.yaml:snakeyaml:2.7'\n"
+                "+implementation platform('io.netty:netty-bom:4.1.118.Final')")
+        comparison = {'files': [{'filename': 'blaster-http-netty/build.gradle', 'patch': diff}]}
+        summary, _ = self.run_workflow([([self.item(vulnerabilities=[])], {})], comparison)
+        self.assertIn('INCOMPLETE', summary)
+        self.assertIn('DECLARED (unverified) blaster-http-netty/build.gradle | added | io.netty:netty-bom:4.1.118.Final', summary)
+        self.assertNotIn('DECLARED (unverified) blaster-http-netty/build.gradle | added | org.yaml', summary)
+
+    def test_supported_literal_forms_fully_reconciled(self):
+        forms = ["implementation 'org.yaml:snakeyaml:2.7'",
+                 'implementation "org.yaml:snakeyaml:2.7"',
+                 'implementation("org.yaml:snakeyaml:2.7")',
+                 "implementation('org.yaml:snakeyaml:2.7')",
+                 "implementation platform('org.yaml:snakeyaml:2.7')",
+                 'implementation platform("org.yaml:snakeyaml:2.7")',
+                 'implementation(platform("org.yaml:snakeyaml:2.7"))',
+                 "implementation(enforcedPlatform('org.yaml:snakeyaml:2.7'))",
+                 'implementation enforcedPlatform("org.yaml:snakeyaml:2.7")',
+                 "implementation 'org.yaml:snakeyaml:2.7'; // explanation",
+                 'implementation(platform("org.yaml:snakeyaml:2.7")); // explanation']
+        for form in forms:
+            with self.subTest(form=form):
+                comparison = {'files': [{'filename': 'build.gradle.kts', 'patch': '@@ -0,0 +1 @@\n+' + form}]}
+                summary, _ = self.run_workflow([([self.item(manifest='settings.gradle', vulnerabilities=[])], {})], comparison)
+                self.assertNotIn('INCOMPLETE', summary)
+                self.assertNotIn('DECLARED (unverified)', summary)
+
+    def test_wrapped_literal_requires_direction_coordinate_version_and_gradle_provenance(self):
+        patch_text = "@@ -1 +1 @@\n-implementation platform('io.netty:netty-bom:4.1.1')\n+implementation(platform(\"io.netty:netty-bom:4.1.2\"))"
+        comparison = {'files': [{'filename': 'build.gradle', 'patch': patch_text}]}
+        removed = self.item(change_type='removed', name='io.netty:netty-bom', version='4.1.1', vulnerabilities=[])
+        added = self.item(name='io.netty:netty-bom', version='4.1.2', vulnerabilities=[])
+        summary, _ = self.run_workflow([([removed, added], {})], comparison)
+        self.assertNotIn('INCOMPLETE', summary)
+        for mismatched in (dict(removed, change_type='added'), dict(removed, name='io.netty:other'),
+                           dict(removed, version='4.1.0'), dict(removed, manifest='pom.xml')):
+            with self.subTest(mismatched=mismatched):
+                summary, _ = self.run_workflow([([mismatched, added], {})], comparison)
+                self.assertIn('INCOMPLETE', summary)
+                self.assertIn('removed | io.netty:netty-bom:4.1.1', summary)
+
+    def test_unverified_gradle_edits_with_existing_graph_rows(self):
+        statements = ['implementation(libs.netty)',
+                      "implementation('org.yaml:snakeyaml:2.7' + suffix)",
+                      'implementation("org.yaml:snakeyaml:2.7${suffix}")',
+                      "implementation 'org.yaml:snakeyaml:2.7' suffix",
+                      "/* implementation 'org.yaml:snakeyaml:2.7' */"]
+        for statement in statements:
+            with self.subTest(statement=statement):
+                patch_text = "@@ -0,0 +1,2 @@\n+implementation 'org.yaml:snakeyaml:2.7'\n+" + statement
+                comparison = {'files': [{'filename': 'build.gradle', 'patch': patch_text}]}
+                summary, _ = self.run_workflow([([self.item(vulnerabilities=[])], {})], comparison)
+                self.assertIn('INCOMPLETE', summary)
+                self.assertIn('outside supported literal declarations', summary)
+                self.assertNotIn('DECLARED (unverified)', summary)
+
+    def test_blank_and_comment_edits_are_ignored(self):
+        patch_text = "@@ -0,0 +1,3 @@\n+implementation 'org.yaml:snakeyaml:2.7'\n+  // implementation 'missing:artifact:1'\n+   "
+        comparison = {'files': [{'filename': 'build.gradle', 'patch': patch_text}]}
+        summary, _ = self.run_workflow([([self.item(vulnerabilities=[])], {})], comparison)
+        self.assertNotIn('INCOMPLETE', summary)
+        self.assertNotIn('missing:artifact', summary)
+
     def test_dynamic_gradle_declarations_with_unrelated_maven_graph(self):
         pom = self.item(manifest='pom.xml', name='other:dependency', vulnerabilities=[])
         for filename in ('build.gradle', 'settings.gradle.kts'):
@@ -176,7 +240,8 @@ class DependencyReviewTest(unittest.TestCase):
         comparison = {'files': [{'filename': 'settings.gradle', 'patch': '@@ -1 +1 @@\n---old\n+++new',
                                  'additions': 1, 'deletions': 1}]}
         summary, _ = self.run_workflow([([self.item(manifest='settings.gradle')], {})], comparison)
-        self.assertNotIn('INCOMPLETE', summary)
+        self.assertIn('outside supported literal declarations', summary)
+        self.assertNotIn('patch may be truncated', summary)
 
     def test_comparison_failure_missing_and_truncated_patches(self):
         graph = [([self.item()], {})]
