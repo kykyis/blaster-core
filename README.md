@@ -52,6 +52,14 @@ are under `blaster-cli/build/reports/cli-acceptance/`.
 A pull request from this repository uses the push checks for its head SHA. A fork pull request runs
 the verification matrix with read-only permissions. Match the SHA in Job Summary to the revision under review.
 
+The [Dependency Review workflow](.github/workflows/dependency-review.yml) runs for pull requests
+targeting `main`, including fork pull requests, with a read-only token. Job Summary records the
+compared commits, dependency changes available to GitHub, and known vulnerabilities of severity
+`low` or higher. Review the licenses of added or updated dependencies manually, including missing
+or ambiguous license information. The workflow uses no license allowlist or denylist. Findings are
+diagnostic and merging does not depend on this check. A full Gradle diff depends on the dependency
+snapshots available for the compared commits.
+
 The [Sonar diagnostic workflow](.github/workflows/sonar.yml) uses the aggregate JaCoCo report when a
 maintainer activates the pilot. The local `check` and the Core verification matrix run independently.
 
