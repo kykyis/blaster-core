@@ -425,6 +425,24 @@ class RunYamlTest {
         assertEquals(1, missing.column());
     }
 
+    @Test
+    void locatesInvalidTypesAndUnsupportedProfileVariants() throws Exception {
+        rejectAt(VALID.replace("vus: 2", "vus: '2'"), "/scenarios/0/model/vus", 6, 32);
+        rejectAt(VALID.replace("type: closed", "type: unsupported"), "/scenarios/0/model/type", 6, 19);
+        rejectAt(VALID.replace("vus: 2, duration: 30s", "startVus: 0, segments: [{kind: unsupported, duration: 2s}]"),
+                "/scenarios/0/model/segments/0/kind", 6, 58);
+    }
+
+    private void rejectAt(String yaml, String pointer, int line, int column) throws Exception {
+        var file = write(yaml);
+        var failure = assertThrows(ConfigException.class, () -> RunYaml.read(file));
+        assertEquals(ConfigException.Kind.STRUCTURE, failure.kind());
+        assertEquals(file, failure.source());
+        assertEquals(pointer, failure.pointer());
+        assertEquals(line, failure.line());
+        assertEquals(column, failure.column());
+    }
+
     private void rejectYamlFeature(String yaml, String token, String feature) throws Exception {
         var file = write(yaml);
         var failure = assertThrows(ConfigException.class, () -> RunYaml.read(file));
