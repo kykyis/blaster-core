@@ -7,6 +7,6 @@ dependencies {
     api project(':blaster-bootstrap')
     implementation project(':blaster-http-api')
 
-    implementation 'org.yaml:snakeyaml:2.4'
+    implementation 'org.yaml:snakeyaml:2.7'
     testRuntimeOnly project(':blaster-data-local')
 }
