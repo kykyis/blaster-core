@@ -35,34 +35,45 @@ report=architecture-tests/build/test-results/test/TEST-io.blaster.architecture.I
 grep -Eq 'ForbiddenInternalProbe \(:blaster-bootstrap\).*NanoClock \(:blaster-core\)' "$report"
 rm -- "$internal_probe"
 
-contract=blaster-config/src/test/java/io/blaster/config/RunYamlTest.java
-method=reportsUnknownRootPropertyBeforeMissingRequiredProperty
-grep -Fq "void $method(" "$contract"
-awk -v method="$method" '
-    index($0, "void " method "(") {
-        print "    @org.junit.jupiter.api.Disabled(\"Controlled CI probe\")"
-    }
-    { print }
-' "$contract" > "$probe_dir/RunYamlTest.java"
-cp "$probe_dir/RunYamlTest.java" "$contract"
-if ./gradlew --no-daemon --offline --no-build-cache --console=plain :blaster-config:check > "$probe_dir/contract.log" 2>&1; then
-    echo "The JUnit verifier accepted a skipped required contract test." >&2
-    exit 1
-fi
-cat "$probe_dir/contract.log"
-grep -Fq ':blaster-config:verifyUnitTests FAILED' "$probe_dir/contract.log"
-grep -Fq "$method" "$probe_dir/contract.log"
-report=blaster-config/build/test-results/test/TEST-io.blaster.config.RunYamlTest.xml
-awk -v method="$method" '
-    /<testcase / {
-        selected = index($0, method "(")
-        if (selected) print
-    }
-    selected && /<skipped/ { print; skipped = 1 }
-    END { exit !skipped }
-' "$report"
-grep -E '<testcase .*name="rejectsUnsupportedStructureWithPointers\(\)"[^>]*/>' "$report"
+require_test_case() {
+    local rule=$1 module=$2 suite=$3 method=$4 sibling=$5
+    local suite_path
+    suite_path=$(printf '%s' "$suite" | tr . /)
+    local source="$module/src/test/java/$suite_path.java"
+    local log="$probe_dir/$rule.log"
+    local report="$module/build/test-results/test/TEST-$suite.xml"
+    grep -Fq "void $method(" "$source"
+    awk -v method="$method" '
+        index($0, "void " method "(") {
+            print "    @org.junit.jupiter.api.Disabled(\"Controlled CI probe\")"
+        }
+        { print }
+    ' "$source" > "$probe_dir/disabled-test.java"
+    cp "$probe_dir/disabled-test.java" "$source"
+    if ./gradlew --no-daemon --offline --no-build-cache --console=plain ":$module:check" > "$log" 2>&1; then
+        echo "The JUnit verifier accepted skipped test $rule $suite.$method." >&2
+        exit 1
+    fi
+    cat "$log"
+    grep -Fq ":$module:verifyUnitTests FAILED" "$log"
+    grep -Fq "$rule $suite.$method()" "$log"
+    awk -v method="$method" '
+        /<testcase / {
+            selected = index($0, "name=\"" method "()\"")
+            if (selected) print
+        }
+        selected && /<skipped/ { print; skipped = 1 }
+        END { exit !skipped }
+    ' "$report"
+    grep -E "<testcase .*name=\"$sibling\\(\\)\"[^>]*/>" "$report"
+    git restore -- "$source"
+}
+
+require_test_case A1 architecture-tests io.blaster.architecture.InternalBoundariesTest \
+    productionUsesInternalTypesOnlyWithinTheirOwningProject allowsReferencesWithinTheOwningProject
+require_test_case GRC-04 blaster-config io.blaster.config.RunYamlTest \
+    reportsUnknownRootPropertyBeforeMissingRequiredProperty rejectsUnsupportedStructureWithPointers
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    printf '\nGuardrail probes rejected a formatting violation, a cross-project internal reference, and a skipped required contract test.\n' >> "$GITHUB_STEP_SUMMARY"
+    printf '\nGuardrail probes rejected a formatting violation, a cross-project internal reference, and skipped required A1 and GRC-04 tests.\n' >> "$GITHUB_STEP_SUMMARY"
 fi

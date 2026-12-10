@@ -122,7 +122,12 @@ def coreAcceptanceSuites = [
         'io.blaster.architecture.SupportedSignaturesTest',
     ],
 ]
-def contractAcceptanceCases = [
+def requiredAcceptanceCases = [
+    ':architecture-tests': [
+        'io.blaster.architecture.InternalBoundariesTest.productionUsesInternalTypesOnlyWithinTheirOwningProject()': 'A1',
+        'io.blaster.architecture.DependencyBoundariesTest.productionDependenciesFollowTheModuleAndLibraryContracts()': 'A2',
+        'io.blaster.architecture.SupportedSignaturesTest.productionSignaturesExposeOnlyExternalTypes()': 'A3',
+    ],
     ':blaster-bootstrap': [
         'io.blaster.bootstrap.BootstrapTest.isolatesTransportOwnershipBetweenOverlappingRuns()': 'GRC-01',
     ],
@@ -156,7 +161,7 @@ subprojects {
         def results = unitTest.map { it.reports.junitXml.outputLocation.get() }
         def testReports = files(results).asFileTree.matching { include 'TEST-*.xml' }
         def requiredSuites = coreAcceptanceSuites.getOrDefault(project.path, [])
-        def requiredCases = contractAcceptanceCases.getOrDefault(project.path, [:])
+        def requiredCases = requiredAcceptanceCases.getOrDefault(project.path, [:])
         tasks.register('verifyUnitTests') {
             dependsOn unitTest
             inputs.files(testReports)
