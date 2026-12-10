@@ -57,6 +57,12 @@ jobs:
           printf '## %s\n\n- Requested SHA `%s`\n- Required result **missing**. See checkout and JDK setup steps.\n' \
             "$BLASTER_CHECK_NAME" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Lint changed workflows
+        if: runner.os == 'Linux' && !cancelled()
+        env:
+          BLASTER_LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: bash .github/scripts/lint-workflows.sh "$BLASTER_LINT_BASE"
+
       - name: Run static diagnostics
         if: runner.os == 'Linux' && !cancelled() && steps.verify.outcome == 'success'
         id: diagnostics
