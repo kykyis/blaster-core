@@ -1,0 +1,66 @@
+name: Sonar diagnostic pilot
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - codex/gri-13-ci
+
+permissions: {}
+
+jobs:
+  sonar:
+    # The SHA variable makes the branch push opt-in for one reviewed commit.
+    if: >-
+      github.repository == 'kykyis/blaster-core' &&
+      ((github.event_name == 'push' && vars.SONAR_PILOT_SHA != '' && github.sha == vars.SONAR_PILOT_SHA) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Validate pilot settings
+        env:
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+        run: |
+          test -n "$SONAR_ORGANIZATION" || { echo 'Set SONAR_ORGANIZATION repository variable.' >&2; exit 1; }
+          test -n "$SONAR_PROJECT_KEY" || { echo 'Set SONAR_PROJECT_KEY repository variable.' >&2; exit 1; }
+
+      - name: Compile and collect coverage
+        run: ./gradlew --no-daemon --no-build-cache -Pcoverage coverageReport :architecture-tests:test
+
+      - name: Authenticate to SonarQube Cloud
+        id: auth
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
+        with:
+          project-key: ${{ vars.SONAR_PROJECT_KEY }}
+          export-env: false
+
+      - name: Analyze diagnostic baseline
+        env:
+          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
+          SONAR_REGION: ${{ steps.auth.outputs.sonar-region }}
+          SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
+          AUTH_ORGANIZATION: ${{ steps.auth.outputs.organization }}
+          AUTH_PROJECT_KEY: ${{ steps.auth.outputs.project-key }}
+        run: |
+          test "$SONAR_ORGANIZATION" = "$AUTH_ORGANIZATION" && test "$SONAR_PROJECT_KEY" = "$AUTH_PROJECT_KEY" || {
+            echo 'Sonar authentication returned a different organization or project.' >&2
+            exit 1
+          }
+          ./gradlew --no-daemon --no-build-cache -Psonar sonar \
+            "-Dsonar.organization=$SONAR_ORGANIZATION" "-Dsonar.projectKey=$SONAR_PROJECT_KEY"

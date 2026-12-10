@@ -1,0 +1,32 @@
+// Apply this script only when the sonar Gradle property is present.
+buildscript {
+    repositories {
+        gradlePluginPortal()
+    }
+    dependencies {
+        classpath 'org.sonarqube:org.sonarqube.gradle.plugin:7.6.0.18749'
+    }
+}
+
+apply plugin: org.sonarqube.gradle.SonarQubePlugin
+
+def coverageXml = layout.buildDirectory.file('reports/jacoco/aggregate/coverage.xml').get().asFile.absolutePath
+sonar {
+    properties {
+        property 'sonar.coverage.jacoco.xmlReportPaths', coverageXml
+        property 'sonar.qualitygate.wait', 'false'
+    }
+}
+
+// Each product module imports the same aggregate report against its own source set.
+subprojects {
+    plugins.withId('java') {
+        if (path != ':architecture-tests') {
+            sonar {
+                properties {
+                    property 'sonar.coverage.jacoco.xmlReportPaths', coverageXml
+                }
+            }
+        }
+    }
+}

@@ -217,3 +217,7 @@ apply from: 'gradle/quality/forbidden-apis.gradle'
 apply from: 'gradle/quality/spotbugs.gradle'
 apply from: 'gradle/quality/coverage.gradle'
 apply from: 'gradle/quality/ci-verification.gradle'
+
+if (providers.gradleProperty('sonar').isPresent()) {
+    apply from: 'gradle/quality/sonar.gradle'
+}
