@@ -54,11 +54,14 @@ the verification matrix with read-only permissions. Match the SHA in Job Summary
 
 The [Dependency Review workflow](.github/workflows/dependency-review.yml) runs for pull requests
 targeting `main`, including fork pull requests, with a read-only token. Job Summary records the
-compared commits, dependency changes available to GitHub, and known vulnerabilities of severity
-`low` or higher. Review the licenses of added or updated dependencies manually, including missing
-or ambiguous license information. The workflow uses no license allowlist or denylist. Findings are
-diagnostic and merging does not depend on this check. A full Gradle diff depends on the dependency
-snapshots available for the compared commits.
+compared commits, dependency changes returned by GitHub, and known vulnerabilities of severity
+`low` or higher across all dependency scopes. Findings are diagnostic and merging does not depend
+on this check. The workflow bounds the size of Job Summary and uploads zero Actions artifacts.
+
+When GitHub cannot confirm Gradle coverage, the summary marks the review incomplete. It also shows
+literal Maven coordinate changes found in Gradle declarations when available. The resolved graph
+and vulnerability coverage depend on the snapshots available for the compared commits. Review the
+licenses of added or updated dependencies manually, including missing or ambiguous license information.
 
 The [Sonar diagnostic workflow](.github/workflows/sonar.yml) uses the aggregate JaCoCo report when a
 maintainer activates the pilot. The local `check` and the Core verification matrix run independently.
