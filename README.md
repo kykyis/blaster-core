@@ -29,10 +29,25 @@ On Windows, run `.\gradlew.bat check assemble :blaster-cli:installDist`. The che
 The installed CLI is under `blaster-cli/build/install/blaster/`. Build a ZIP with
 `./gradlew :blaster-cli:distZip` and find it under `blaster-cli/build/distributions/`.
 
-The [Core verification workflow](.github/workflows/core.yml) runs the build and acceptance tests on Linux x64,
-Windows x64, and macOS ARM64 with JDK 25. Acceptance runs the unpacked CLI outside the checkout against a
-loopback HTTP server. The workflow uploads the distribution ZIP, JUnit XML, and CLI logs. Local CLI logs
-are written to `blaster-cli/build/reports/cli-acceptance/`.
+Run `./gradlew spotlessCheck` for formatting or `./gradlew :blaster-core:test` for focused Core tests.
+On Windows, use the same tasks with `gradlew.bat`.
+
+The [Core verification workflow](.github/workflows/core.yml) runs the full `check` on Linux x64 and
+`./gradlew platformCheck assemble :blaster-cli:installDist` on macOS ARM64. On Windows x64, it runs the
+same platform tasks with `gradlew.bat`. The platform profile includes the product tests and the acceptance
+tests for the unpacked CLI on loopback. Spotless and ArchUnit run in the full profile.
+
+Run `./gradlew check -Pcoverage coverageReport` to produce the Linux profile's JaCoCo reports locally.
+The aggregate XML is `build/reports/jacoco/aggregate/coverage.xml`. Each product module writes
+`build/reports/jacoco/coverage/coverage.xml`. Coverage includes instrumented Gradle test JVMs.
+CLI processes started as separate JVMs are outside the coverage scope.
+
+Run `bash .github/scripts/lint-workflows.sh` on Linux x64 or macOS to validate GitHub Actions
+workflows with the pinned actionlint release. CI requires lint when workflow or lint files change.
+
+The workflow records the verified commit, required tasks, and diagnostic findings in Job Summary.
+JUnit XML, the distribution ZIP, and CLI logs stay in the checkout used for the build. Local CLI logs
+are under `blaster-cli/build/reports/cli-acceptance/`.
 
 ## Java package imports
 
