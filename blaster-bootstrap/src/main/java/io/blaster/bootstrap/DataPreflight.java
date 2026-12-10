@@ -36,6 +36,19 @@ final class DataPreflight {
 
     static List<Selection> resolve(RunPlan plan, DataPlan data, DataProviderCatalog catalog) {
         validateRequirementOwners(plan, data);
+        var sources = indexSources(data, catalog);
+        var pools = resolvePools(data, sources);
+        var needed = new LinkedHashSet<String>();
+        require(data.runRequirements(), "/run/pools", null, pools, needed);
+        for (var scenario : plan.preparedScenarios()) {
+            var path = scenarioPoolsPath(scenario.id());
+            require(data.scenarioRequirements().getOrDefault(scenario.id(), List.of()), path, scenario.id(), pools,
+                    needed);
+        }
+        return pools.values().stream().filter(entry -> needed.contains(entry.pool().name())).toList();
+    }
+
+    private static Map<String, Source<?>> indexSources(DataPlan data, DataProviderCatalog catalog) {
         var sources = new LinkedHashMap<String, Source<?>>();
         for (var spec : data.sources()) {
             var path = "/data/sources/" + escape(spec.name());
@@ -48,6 +61,10 @@ final class DataPreflight {
             }
             sources.put(spec.name(), resolveSource(provider, spec, path));
         }
+        return sources;
+    }
+
+    private static Map<String, Selection> resolvePools(DataPlan data, Map<String, Source<?>> sources) {
         var pools = new LinkedHashMap<String, Selection>();
         for (var pool : data.pools()) {
             var path = "/data/pools/" + escape(pool.name());
@@ -75,14 +92,7 @@ final class DataPreflight {
             pools.put(pool.name(), new Selection(pool, source,
                     new DataSeed(data.seed(), pool.name(), pool.scope().name()), options, new LinkedHashSet<>()));
         }
-        var needed = new LinkedHashSet<String>();
-        require(data.runRequirements(), "/run/pools", null, pools, needed);
-        for (var scenario : plan.preparedScenarios()) {
-            var path = scenarioPoolsPath(scenario.id());
-            require(data.scenarioRequirements().getOrDefault(scenario.id(), List.of()), path, scenario.id(), pools,
-                    needed);
-        }
-        return pools.values().stream().filter(entry -> needed.contains(entry.pool().name())).toList();
+        return pools;
     }
 
     private static void validateRequirementOwners(RunPlan plan, DataPlan data) {
