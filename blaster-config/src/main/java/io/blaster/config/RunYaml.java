@@ -724,31 +724,7 @@ public final class RunYaml {
             return;
         }
         Object value = switch ((String) schema.get("type")) {
-            case "object" -> {
-                var fields = mapping(node, path);
-                Map<?, ?> properties = schema.get("properties") instanceof Map<?, ?> known ? known : Map.of();
-                fields.forEach((key, child) -> {
-                    var childPath = path + "/" + escape(key);
-                    if (properties.get(key) instanceof Map<?, ?> property) {
-                        validate(child, property, childPath);
-                    } else if (schema.get("additionalProperties") instanceof Map<?, ?> additional) {
-                        validate(child, additional, childPath);
-                    } else if (Boolean.FALSE.equals(schema.get("additionalProperties"))) {
-                        throw error(Kind.STRUCTURE, childPath, "Unknown field");
-                    }
-                });
-                if (schema.get("required") instanceof List<?> required) {
-                    for (var key : required) {
-                        if (!fields.containsKey(key)) {
-                            throw error(Kind.STRUCTURE, path + "/" + escape((String) key), "Required field is missing");
-                        }
-                    }
-                }
-                if (schema.containsKey("minProperties") && fields.size() != 1) {
-                    throw error(Kind.STRUCTURE, path, "Expected exactly one repeat limit");
-                }
-                yield fields;
-            }
+            case "object" -> validateMapping(node, schema, path);
             case "array" -> {
                 if (!(node instanceof SequenceNode sequence) || !Tag.SEQ.equals(node.getTag())) {
                     throw error(Kind.STRUCTURE, path, "Expected an array");
@@ -785,6 +761,32 @@ public final class RunYaml {
         if (schema.containsKey("const") && !schema.get("const").equals(value)) {
             throw error(Kind.STRUCTURE, path, "Expected " + schema.get("const"));
         }
+    }
+
+    private Map<String, Node> validateMapping(Node node, Map<?, ?> schema, String path) {
+        var fields = mapping(node, path);
+        Map<?, ?> properties = schema.get("properties") instanceof Map<?, ?> known ? known : Map.of();
+        fields.forEach((key, child) -> {
+            var childPath = path + "/" + escape(key);
+            if (properties.get(key) instanceof Map<?, ?> property) {
+                validate(child, property, childPath);
+            } else if (schema.get("additionalProperties") instanceof Map<?, ?> additional) {
+                validate(child, additional, childPath);
+            } else if (Boolean.FALSE.equals(schema.get("additionalProperties"))) {
+                throw error(Kind.STRUCTURE, childPath, "Unknown field");
+            }
+        });
+        if (schema.get("required") instanceof List<?> required) {
+            for (var key : required) {
+                if (!fields.containsKey(key)) {
+                    throw error(Kind.STRUCTURE, path + "/" + escape((String) key), "Required field is missing");
+                }
+            }
+        }
+        if (schema.containsKey("minProperties") && fields.size() != 1) {
+            throw error(Kind.STRUCTURE, path, "Expected exactly one repeat limit");
+        }
+        return fields;
     }
 
     private Map<?, ?> variant(Node node, String path, List<?> alternatives) {
