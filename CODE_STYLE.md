@@ -57,6 +57,29 @@ context, including lifecycle ordering, concurrency, diagnostics, and hot-path
 cost. Prefer a change that clarifies ownership or a phase of work. Record the
 behavioral test that protects the change.
 
-Treat `spotBugsReport` and `forbiddenApisReport` as diagnostic inputs. A change to
-an enforced rule, threshold, scope, exclusion, or suppression requires owner
-approval and a separate commit with the reason and the verification.
+Treat `spotBugsReport` and `forbiddenApisReport` as diagnostic inputs.
+
+## Changes to mandatory checks
+
+Review the full set of inputs that enforce a check before changing it:
+
+- The [Gradle build](build.gradle), subproject build files, [settings](settings.gradle),
+  [wrapper](gradle/wrapper/gradle-wrapper.properties), and plugin versions.
+- The [CI workflow](.github/workflows/core.yml), its verification scripts, and
+  the [quality configuration](gradle/quality), including target selection,
+  rules, thresholds, exclusions, and suppressions.
+- The JUnit XML verifier, [architecture tests](architecture-tests/src/test),
+  and required contract tests, including their assertions and fixtures.
+
+Get explicit owner approval before weakening a check, changing a threshold,
+narrowing coverage, adding an exclusion or suppression, or disabling or
+weakening a required test. This applies to the protections themselves.
+Changes such as ignoring failures, excluding a whole directory, and weakening
+the assertion in a test require the same approval.
+
+Record each approved change in a separate commit. Include the reason, the
+previous and new scope, the verification performed, and a reference to the
+owner's approval. An approved exception belongs in the check configuration.
+Give it a rule, a specific scope, an owner, and an expiry or removal condition.
+Keep Spotless inline disable markers inactive. Verify an analyzer's inline and
+configuration-based suppression paths before making it mandatory.
