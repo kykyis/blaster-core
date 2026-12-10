@@ -4,13 +4,14 @@ on:
   push:
     branches:
       - main
+      - codex/gri-05-dependency-review
 
 permissions:
   contents: read
 
 jobs:
   submit-dependency-graph:
-    if: github.repository == 'kykyis/blaster-core' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.repository == 'kykyis/blaster-core' && github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/codex/gri-05-dependency-review')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

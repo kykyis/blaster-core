@@ -1,0 +1,27 @@
+name: Dependency Review probe
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    if: github.repository == 'kykyis/blaster-core' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'codex/gri-05-dependency-review'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Record reviewed commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          printf 'Base SHA: `%s`\n\nHead SHA: `%s`\n' "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294
+        with:
+          warn-only: true
+          comment-summary-in-pr: never
+          retry-on-snapshot-warnings: true
