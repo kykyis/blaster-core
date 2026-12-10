@@ -49,6 +49,12 @@ The workflow records the verified commit, required tasks, and diagnostic finding
 JUnit XML, the distribution ZIP, and CLI logs stay in the checkout used for the build. Local CLI logs
 are under `blaster-cli/build/reports/cli-acceptance/`.
 
+A pull request from this repository uses the push checks for its head SHA. A fork pull request runs
+the verification matrix with read-only permissions. Match the SHA in Job Summary to the revision under review.
+
+The [Sonar diagnostic workflow](.github/workflows/sonar.yml) uses the aggregate JaCoCo report when a
+maintainer activates the pilot. The local `check` and the Core verification matrix run independently.
+
 ## Java package imports
 
 Use these packages when writing a Java scenario or embedding the runner.

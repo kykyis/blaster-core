@@ -27,6 +27,7 @@ Use English for all project content, including code comments, Javadoc, documenta
 
 ## Planning and changes
 
+- Apply the current global delegation policy in `~/.codex/AGENTS.md` for information-intensive work and subagent coordination.
 - Read the current specification, acceptance criteria, and open review notes before changing behavior. Treat reports about an earlier commit as evidence and verify the current implementation.
 - Keep each planned task in its own buildable commit. Put the task ID first when one exists. Put each independent review fix in a separate commit prefixed with `FIX:`. Keep documentation-only changes separate.
 - Keep commits local by default. Push commits, branches, or tags to a remote only when the user explicitly asks for a push.
@@ -52,4 +53,6 @@ Use English for all project content, including code comments, Javadoc, documenta
 - Use controlled clocks and explicit timer delivery in deadline tests. Use latches or barriers with bounded waits to order concurrent events. Reproduce a reported bug through the affected entry point and keep the regression check when existing tests missed it.
 - Run the relevant checks before committing. For distribution acceptance, build from a clean checkout and run the unpacked launcher outside the source tree against a loopback fixture. Cover both ordinary completion and shutdown, and preserve logs that explain a failure.
 - Verify CI against the full commit SHA. Start with the completed check statuses and Job Summary. For failures, inspect the reported step or test and record the affected platform. A configured matrix, queued workflow, and completed matrix are distinct results.
+- For a same-repository pull request, use the completed push checks for its head SHA. Verify fork pull requests through the dedicated read-only event run.
+- Track diagnostic service runs separately from the required checks. Record the verified SHA, accepted evidence, and outstanding authorization or verification in the stage report when handing work to another session.
 - Follow the [mandatory check approval policy](CODE_STYLE.md#changes-to-mandatory-checks) when changing a verification rule, its scope, or its exceptions.
