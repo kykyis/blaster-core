@@ -337,55 +337,9 @@ public final class RunYaml {
     private DataConfiguration data(Node node) {
         var sections = mapping(node, "/data");
         var sources = new ArrayList<DataConfiguration.Source>();
-        mapping(sections.get("sources"), "/data/sources").forEach((name, input) -> {
-            var path = "/data/sources/" + escape(name);
-            var fields = mapping(input, path);
-            var provider = string(fields.get("provider"), path + "/provider");
-            if (!provider.equals("csv")) {
-                throw error(Kind.SEMANTIC, path + "/provider", "Unsupported data provider in YAML");
-            }
-            var settingsPath = path + "/settings";
-            var settings = mapping(fields.get("settings"), settingsPath);
-            var values = new LinkedHashMap<String, Object>();
-            var sensitive = new java.util.HashSet<String>();
-            settings.forEach((key, value) -> {
-                var field = settingsPath + "/" + escape(key);
-                if (key.equals("path") || key.equals("delimiter")) {
-                    var text = string(value, field);
-                    var reference = ENVIRONMENT.matcher(text);
-                    if (reference.matches()) {
-                        var variable = reference.group(1);
-                        text = environment.apply(variable);
-                        if (text == null || text.isBlank()) {
-                            throw error(Kind.SEMANTIC, field,
-                                    "Missing value for environment variable '" + variable + "'");
-                        }
-                        sensitive.add(key);
-                    }
-                    values.put(key, text);
-                } else if (key.equals("maxInputBytes")) {
-                    values.put(key, positiveLong(value, field));
-                } else {
-                    values.put(key, positive(value, field));
-                }
-            });
-            var columns = new ArrayList<DataSchema.Column>();
-            var names = new java.util.HashSet<String>();
-            var sequence = (SequenceNode) fields.get("columns");
-            for (int i = 0; i < sequence.getValue().size(); i++) {
-                var at = path + "/columns/" + i;
-                var column = mapping(sequence.getValue().get(i), at);
-                var columnName = string(column.get("name"), at + "/name");
-                if (!names.add(columnName)) {
-                    throw error(Kind.SEMANTIC, at + "/name", "Duplicate column name");
-                }
-                columns.add(
-                        new DataSchema.Column(columnName, enumValue(DataType.class, column.get("type"), at + "/type"),
-                                column.containsKey("nullable") && bool(column.get("nullable"), at + "/nullable")));
-            }
-            sources.add(new DataConfiguration.Source(name, provider, new DataSchema(columns),
-                    new FileSettings(source.toAbsolutePath().normalize().getParent(), values, sensitive)));
-        });
+        for (var entry : mapping(sections.get("sources"), "/data/sources").entrySet()) {
+            sources.add(dataSource(entry.getKey(), entry.getValue()));
+        }
         var pools = new ArrayList<PoolSpec>();
         mapping(sections.get("pools"), "/data/pools").forEach((name, input) -> {
             var path = "/data/pools/" + escape(name);
@@ -422,6 +376,61 @@ public final class RunYaml {
                     maxRows, maxBytes, null, key));
         });
         return new DataConfiguration(sources, pools);
+    }
+
+    private DataConfiguration.Source dataSource(String name, Node input) {
+        var path = "/data/sources/" + escape(name);
+        var fields = mapping(input, path);
+        var provider = string(fields.get("provider"), path + "/provider");
+        if (!provider.equals("csv")) {
+            throw error(Kind.SEMANTIC, path + "/provider", "Unsupported data provider in YAML");
+        }
+        var settingsPath = path + "/settings";
+        var settings = mapping(fields.get("settings"), settingsPath);
+        var values = new LinkedHashMap<String, Object>();
+        var sensitive = new java.util.HashSet<String>();
+        for (var entry : settings.entrySet()) {
+            var key = entry.getKey();
+            var value = entry.getValue();
+            var field = settingsPath + "/" + escape(key);
+            if (key.equals("path") || key.equals("delimiter")) {
+                var text = string(value, field);
+                var reference = ENVIRONMENT.matcher(text);
+                if (reference.matches()) {
+                    var variable = reference.group(1);
+                    text = environment.apply(variable);
+                    if (text == null || text.isBlank()) {
+                        throw error(Kind.SEMANTIC, field,
+                                "Missing value for environment variable '" + variable + "'");
+                    }
+                    sensitive.add(key);
+                }
+                values.put(key, text);
+            } else if (key.equals("maxInputBytes")) {
+                values.put(key, positiveLong(value, field));
+            } else {
+                values.put(key, positive(value, field));
+            }
+        }
+        var schema = dataSchema((SequenceNode) fields.get("columns"), path + "/columns");
+        return new DataConfiguration.Source(name, provider, schema,
+                new FileSettings(source.toAbsolutePath().normalize().getParent(), values, sensitive));
+    }
+
+    private DataSchema dataSchema(SequenceNode sequence, String path) {
+        var columns = new ArrayList<DataSchema.Column>();
+        var names = new java.util.HashSet<String>();
+        for (int i = 0; i < sequence.getValue().size(); i++) {
+            var at = path + "/" + i;
+            var column = mapping(sequence.getValue().get(i), at);
+            var columnName = string(column.get("name"), at + "/name");
+            if (!names.add(columnName)) {
+                throw error(Kind.SEMANTIC, at + "/name", "Duplicate column name");
+            }
+            columns.add(new DataSchema.Column(columnName, enumValue(DataType.class, column.get("type"), at + "/type"),
+                    column.containsKey("nullable") && bool(column.get("nullable"), at + "/nullable")));
+        }
+        return new DataSchema(columns);
     }
 
     private <E extends Enum<E>> E enumValue(Class<E> type, Node node, String path) {
