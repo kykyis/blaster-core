@@ -79,8 +79,3 @@ jobs:
         if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'
         run: bash .github/scripts/probe-guardrails.sh
 
-      - name: Print architecture acceptance reports
-        if: runner.os == 'Linux' && steps.verify.outcome == 'success' && github.event_name == 'push'
-        run: |
-          cat architecture-tests/build/reports/architecture/core-graph.txt
-          cat architecture-tests/build/reports/architecture/supported-signatures.txt
