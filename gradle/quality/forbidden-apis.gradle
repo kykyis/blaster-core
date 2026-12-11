@@ -12,6 +12,8 @@ def timingSignatures = file('gradle/quality/forbidden-clock.txt')
 def asyncSignatures = file('gradle/quality/forbidden-executor.txt')
 def resourceSignatures = file('gradle/quality/forbidden-resource.txt')
 def runtimePackages = ['runtime', 'scheduling', 'time'].collect { "io/blaster/core/internal/${it}/**/*.class" }
+def coordinator = ['io/blaster/core/run/Runner.class', 'io/blaster/core/run/Runner$*.class']
+def poolRuntime = ['io/blaster/core/internal/data/**/*.class']
 
 def resourceOwnership = [
     'io.blaster.core.internal.data.PrefetchPool': 'java.lang.Thread$Builder#unstarted(java.lang.Runnable)',
@@ -79,10 +81,11 @@ def registerScan = { String taskName, root, libraries, List<String> includes, Li
 
 def classes = core.tasks.named('compileJava', JavaCompile).flatMap { it.destinationDirectory }
 def libraries = core.sourceSets.main.compileClasspath
-def clockScan = registerScan('forbiddenClockScan', classes, libraries, runtimePackages, [timingSignatures], null)
+def clockScan = registerScan('forbiddenClockScan', classes, libraries,
+        runtimePackages + poolRuntime + coordinator + ['io/blaster/core/internal/execution/**/*.class'],
+        [timingSignatures], null)
 def asyncScan = registerScan('forbiddenExecutorScan', classes, libraries,
-        runtimePackages + ['io/blaster/core/internal/data/**/*.class',
-                           'io/blaster/core/run/Runner.class', 'io/blaster/core/run/Runner$*.class'],
+        runtimePackages + poolRuntime + coordinator,
         [asyncSignatures], null)
 def resourceScan = registerScan('forbiddenResourceScan', classes, libraries,
         ['io/blaster/core/**/*.class'], [resourceSignatures], null)
@@ -96,8 +99,11 @@ tasks.register('forbiddenApisReport') {
 def fixtures = architecture.tasks.named('compileTestJava', JavaCompile).flatMap { it.destinationDirectory }
 def fixtureScan = registerScan('forbiddenApisFixtureScan', fixtures, files(fixtures),
         ['io/blaster/architecture/fixtures/runtime/RuntimeCalls.class',
-         'io/blaster/architecture/fixtures/runtime/AsyncCalls*.class'], [timingSignatures, asyncSignatures],
+         'io/blaster/architecture/fixtures/runtime/AsyncCalls*.class',
+         'io/blaster/architecture/fixtures/runtime/TimingCalls.class'], [timingSignatures, asyncSignatures],
         ['java.lang.System#currentTimeMillis()',
+         'java.time.Instant#now()', 'java.time.Clock#system(java.time.ZoneId)', 'java.time.InstantSource#system()',
+         'java.time.ZonedDateTime#now(java.time.ZoneId)',
          'java.util.concurrent.CompletableFuture#runAsync(java.lang.Runnable)',
          'java.util.concurrent.CompletableFuture#supplyAsync(java.util.function.Supplier)',
          'java.util.concurrent.CompletableFuture#thenApplyAsync(java.util.function.Function)',
