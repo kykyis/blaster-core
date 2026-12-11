@@ -22,7 +22,7 @@ def verify(report, pilot):
         raise SystemExit(f'Unexpected NCSS and Cognitive Complexity fixture results: {ncss}')
     print('NCSS 39/40 and Cognitive Complexity 20 fixtures passed')
 
-    if pilot == 'dense':
+    if pilot in ('dense', 'all'):
         dense = Counter((filename, method) for filename, rule, method in findings
                         if rule == 'DenseStatementBlock' and filename != 'NcssFixture.java')
         expected = Counter({
@@ -48,9 +48,21 @@ def verify(report, pilot):
             raise SystemExit(f'Expected the nested block at line {child}, got {locations}')
         print('DenseStatementBlock 8/9, layout and nested block fixtures passed')
 
+    if pilot in ('lambda', 'all'):
+        fixture = Path('gradle/quality/fixtures/readability/LambdaFixture.java')
+        markers = ('sixStatements = value ->', 'map(child ->', 'twoControls = value ->')
+        expected = [line for line, text in enumerate(fixture.read_text().splitlines(), 1)
+                    if any(marker in text for marker in markers)]
+        locations = [int(item.attrib['beginline']) for source in root.findall('{*}file')
+                     if Path(source.attrib['name']).name == fixture.name
+                     for item in source.findall('{*}violation') if item.attrib['rule'] == 'ComplexLambdaBody']
+        if sorted(locations) != expected:
+            raise SystemExit(f'Expected ComplexLambdaBody at lines {expected}, got {locations}')
+        print('ComplexLambdaBody 5/6, local controls and nested lambda fixtures passed')
+
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--pilot', choices=['dense'])
+    parser.add_argument('--pilot', choices=['dense', 'lambda', 'all'])
     args = parser.parse_args()
     verify(Path('build/reports/readability/fixtures.xml'), args.pilot)

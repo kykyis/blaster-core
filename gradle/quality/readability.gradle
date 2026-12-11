@@ -15,10 +15,11 @@ def pmdLauncher = providers.provider {
     project(':blaster-core').javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }.get()
 }
 def pilot = providers.gradleProperty('readabilityPilot').orElse('').get()
-if (!(pilot in ['', 'dense'])) {
-    throw new GradleException('readabilityPilot must be dense')
+def profiles = ['': [], dense: ['dense'], lambda: ['lambda'], all: ['dense', 'lambda']]
+if (!profiles.containsKey(pilot)) {
+    throw new GradleException('readabilityPilot must be dense, lambda, or all')
 }
-def pilotRuleSets = pilot ? [file('gradle/quality/pmd-dense.xml')] : []
+def pilotRuleSets = profiles[pilot].collect { name -> file("gradle/quality/pmd-${name}.xml") }
 def pilotSources = fileTree('gradle/quality/readability-rules') { include '**/*.java' }
 def compileRules = tasks.register('compileReadabilityRules', JavaCompile) {
     source pilotSources

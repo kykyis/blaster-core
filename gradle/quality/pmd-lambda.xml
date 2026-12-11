@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="Blaster complex lambda pilot" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
+    <description>Optional PMD pilot for the work owned by one lambda body.</description>
+    <rule name="ComplexLambdaBody" language="java" class="io.blaster.quality.pmd.ComplexLambdaBody"
+          message="Lambda body has more than five direct statements or more than one local control construct.">
+        <description>Analyzes the lambda's block body while omitting controls inside nested lambdas and types.</description>
+        <priority>3</priority>
+    </rule>
+</ruleset>
