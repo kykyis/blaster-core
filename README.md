@@ -50,7 +50,8 @@ JUnit XML, the distribution ZIP, and CLI logs stay in the checkout used for the 
 are under `blaster-cli/build/reports/cli-acceptance/`.
 
 A pull request from this repository uses the push checks for its head SHA. A fork pull request runs
-the verification matrix with read-only permissions. Match the SHA in Job Summary to the revision under review.
+the verification matrix with read-only permissions. For same-repository pull requests, the pull-request-triggered
+Core job is intentionally skipped to avoid duplicating the push checks. Match the SHA in Job Summary to the revision under review.
 
 The [Dependency Review workflow](.github/workflows/dependency-review.yml) runs for pull requests
 targeting `main`, including fork pull requests, with a read-only token. Job Summary records the
