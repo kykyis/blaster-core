@@ -21,6 +21,10 @@ def javaSourceSets = provider {
         sets == null ? [] : [sets.main, sets.test]
     }
 }
+def standaloneJavaDirectories = [file('examples/java'), file('examples/shared-state')]
+def standaloneJavaSources = standaloneJavaDirectories.collect { directory ->
+    fileTree(directory) { include '**/*.java' }
+}
 def starterSources = files(
         'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterApplication.java',
         'blaster-cli/src/main/resources/io/blaster/cli/starter/StarterScenario.java')
@@ -30,8 +34,7 @@ spotless {
     lineEndings = com.diffplug.spotless.LineEnding.UNIX
     java {
         target javaSourceSets.map { sets -> sets.collect { it.allJava } },
-                fileTree('examples/java') { include '**/*.java' },
-                fileTree('examples/shared-state') { include '**/*.java' }, starterSources
+                standaloneJavaSources, starterSources
         removeUnusedImports()
         eclipse('4.38').configFile('gradle/quality/eclipse-jdt.properties')
         importOrder('java|javax', 'io.blaster', '', '\\#')
@@ -212,6 +215,8 @@ tasks.named('check') {
     dependsOn subprojects.collect { "${it.path}:check" }
 }
 
+ext.readabilityStandaloneSources = standaloneJavaSources
+ext.readabilityStarterSources = starterSources
 apply from: 'gradle/quality/readability.gradle'
 apply from: 'gradle/quality/forbidden-apis.gradle'
 apply from: 'gradle/quality/spotbugs.gradle'

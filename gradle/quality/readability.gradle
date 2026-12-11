@@ -15,45 +15,110 @@ def reportLevel = providers.gradleProperty('pmdCalibrationLevel').orElse('20').m
     }
     level
 }
-def productionSources = files(provider {
-    subprojects.findAll { it.path != ':architecture-tests' }.collect { project ->
-        project.extensions.findByType(SourceSetContainer)?.findByName('main')?.allJava
-    }.findAll { it != null }
-})
-
-tasks.register('readabilityReport', JavaExec) {
+def scopeNames = ['production', 'tests', 'standalone', 'starter']
+def inventoryDirectory = layout.buildDirectory.dir('reports/readability/inputs')
+def inventory = tasks.register('readabilityInputs') {
     group = 'verification'
-    description = 'Report cognitive complexity in production Java sources.'
-    classpath = pmdTool
-    mainClass = 'net.sourceforge.pmd.cli.PmdCli'
-    javaLauncher = project(':blaster-core').javaToolchains.launcherFor {
-        languageVersion = JavaLanguageVersion.of(25)
-    }
-    inputs.files(productionSources).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.file(ruleSet).withPathSensitivity(PathSensitivity.NONE)
-    inputs.property('reportLevel', reportLevel)
-    def report = layout.buildDirectory.file(reportLevel.map { "reports/readability/cognitive-${it}.xml" })
-    outputs.file(report)
-    doFirst {
-        def threshold = reportLevel.get()
-        def sources = productionSources.files.collect { relativePath(it) }.sort()
-        if (sources.isEmpty()) {
-            throw new GradleException('No production Java sources for PMD')
+    description = 'Validate the Java inventory and write one sorted source list per readability scope.'
+    doLast {
+        def directory = inventoryDirectory.get().asFile
+        directory.mkdirs()
+        scopeNames.each { name -> new File(directory, "${name}.txt").delete() }
+        def sources = scopeNames.collectEntries { name -> [(name): []] }
+        def problems = []
+        def recordTarget = { String scope, String target, Collection<File> entries ->
+            if (entries.empty) {
+                problems.add("Empty Java target: ${target}")
+            }
+            sources[scope].addAll(entries)
         }
-        def sourceList = new File(temporaryDir, 'sources.txt')
-        sourceList.setText(sources.join('\n') + '\n', 'UTF-8')
-        def rules = ruleSet
-        if (threshold != '20') {
-            rules = new File(temporaryDir, 'calibration.xml')
-            rules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
-                    "name=\"reportLevel\" value=\"${threshold}\""), 'UTF-8')
+        def sourceDirectories = []
+        subprojects.each { module ->
+            def sets = module.extensions.findByType(SourceSetContainer)
+            if (sets != null) {
+                sets.each { sourceDirectories.addAll(it.java.srcDirs) }
+                if (module.path != ':architecture-tests') {
+                    recordTarget('production', "${module.path} main", sets.main.allJava.files)
+                }
+                recordTarget('tests', "${module.path} test", sets.test.allJava.files)
+            }
         }
-        def output = report.get().asFile
-        output.parentFile.mkdirs()
-        logger.lifecycle("PMD ${pmdVersion} scanning ${sources.size()} production Java files at threshold ${threshold}")
-        // A single worker keeps parsing deterministic on the production baseline.
-        args 'check', '--file-list', sourceList, '--rulesets', rules, '--use-version', 'java-25',
-                '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
-                '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1'
+        readabilityStandaloneSources.each { tree ->
+            recordTarget('standalone', relativePath(tree.dir), tree.files)
+        }
+        readabilityStarterSources.files.each { source ->
+            recordTarget('starter', relativePath(source), source.isFile() ? [source] : [])
+        }
+
+        def assigned = [:]
+        sources.each { scope, entries ->
+            entries.each { source ->
+                def path = relativePath(source.canonicalFile)
+                def previous = assigned.putIfAbsent(path, scope)
+                if (previous != null) {
+                    problems.add("Duplicate Java input: ${path} (${previous}, ${scope})")
+                }
+            }
+        }
+        def checkoutRoots = (subprojects.collect { it.file('src') } + sourceDirectories + file('examples')).toSet()
+        def checkoutSources = checkoutRoots.collectMany { root ->
+            fileTree(root) {
+                include '**/*.java'
+                exclude '**/build/**', '**/.gradle/**'
+            }.files
+        }.collect { relativePath(it.canonicalFile) }.toSet()
+        (checkoutSources - assigned.keySet()).each { path -> problems.add("Unregistered Java input: ${path}") }
+        if (!problems.empty) {
+            throw new GradleException(problems.sort().join('\n'))
+        }
+        sources.each { scope, entries ->
+            def paths = entries.collect { relativePath(it.canonicalFile) }.sort()
+            new File(directory, "${scope}.txt").setText(paths.join('\n') + '\n', 'UTF-8')
+            logger.lifecycle("Readability inputs: ${scope} ${paths.size()}")
+        }
     }
+}
+
+def registerReport = { String taskName, String scope ->
+    tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        description = "Report readability diagnostics in ${scope} Java sources."
+        dependsOn inventory
+        classpath = pmdTool
+        mainClass = 'net.sourceforge.pmd.cli.PmdCli'
+        javaLauncher = project(':blaster-core').javaToolchains.launcherFor {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+        // Run for every requested diagnostic invocation, including runs with unchanged inputs.
+        def report = layout.buildDirectory.file(reportLevel.map { level ->
+            def suffix = scope == 'production' ? '' : "-${scope}"
+            "reports/readability/cognitive-${level}${suffix}.xml"
+        })
+        doFirst {
+            def threshold = reportLevel.get()
+            def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
+            def rules = ruleSet
+            if (threshold != '20') {
+                rules = new File(temporaryDir, 'calibration.xml')
+                rules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
+                        "name=\"reportLevel\" value=\"${threshold}\""), 'UTF-8')
+            }
+            def output = report.get().asFile
+            output.parentFile.mkdirs()
+            logger.lifecycle("PMD ${pmdVersion} scanning ${scope} Java files at threshold ${threshold}")
+            args 'check', '--file-list', sourceList, '--rulesets', rules, '--use-version', 'java-25',
+                    '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
+                    '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1'
+        }
+    }
+}
+
+def productionReport = registerReport('readabilityReport', 'production')
+def calibrationReports = (scopeNames - 'production').collect { scope ->
+    registerReport("readability${scope.capitalize()}Report", scope)
+}
+tasks.register('readabilityCalibration') {
+    group = 'verification'
+    description = 'Run separate local PMD reports for all Java scopes.'
+    dependsOn productionReport, calibrationReports
 }
