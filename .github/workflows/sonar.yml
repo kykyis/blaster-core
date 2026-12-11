@@ -41,7 +41,7 @@ jobs:
           test -n "$SONAR_PROJECT_KEY" || { echo 'Set SONAR_PROJECT_KEY repository variable.' >&2; exit 1; }
 
       - name: Compile and collect coverage
-        run: ./gradlew --no-daemon --no-build-cache -Pcoverage coverageReport :architecture-tests:test
+        run: ./gradlew --no-daemon -Pcoverage coverageReport :architecture-tests:test
 
       - name: Authenticate to SonarQube Cloud
         id: auth
@@ -63,5 +63,5 @@ jobs:
             echo 'Sonar authentication returned a different organization or project.' >&2
             exit 1
           }
-          ./gradlew --no-daemon --no-build-cache -Psonar sonar \
+          ./gradlew --no-daemon -Psonar sonar \
             "-Dsonar.organization=$SONAR_ORGANIZATION" "-Dsonar.projectKey=$SONAR_PROJECT_KEY"

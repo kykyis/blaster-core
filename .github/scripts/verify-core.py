@@ -62,7 +62,7 @@ def verify(mode):
     tasks = ['check' if mode == 'linux' else 'platformCheck', 'assemble', ':blaster-cli:installDist']
     if mode == 'linux':
         tasks += ['-Pcoverage', 'coverageReport']
-    arguments = ['--no-daemon', '--no-build-cache', '--rerun-tasks', '--console=plain', *tasks]
+    arguments = ['--no-daemon', '--rerun-tasks', '--console=plain', *tasks]
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     with tempfile.TemporaryDirectory(prefix='blaster-verification-') as scratch:
         report = Path(scratch) / 'outcomes.json'
