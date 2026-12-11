@@ -98,6 +98,8 @@ def pmd(report, scope='production'):
         raise IncompleteReport('PMD report, Java inputs and completion metadata disagree')
     if metadata['sourceRulesetSha256'] != sha256(Path('gradle/quality/pmd.xml')):
         raise IncompleteReport('The PMD ruleset changed after the scan')
+    if any(sha256(Path(path)) != digest for path, digest in metadata.get('pilotInputs', {}).items()):
+        raise IncompleteReport('The PMD pilot changed after the scan')
     inputs = inventory.read_text(encoding='utf-8').splitlines()
     expected = frozenset(inputs)
     if not expected or len(expected) != len(inputs):
