@@ -36,6 +36,8 @@ the contract you changed.
 - Use blank lines at meaningful boundaries. Keep a cohesive operation together when its order matters. Extract a helper when it clarifies a responsibility or contract. Keep a multiline invocation or builder together as a single operation.
 - Use lambdas and streams for compact mappings, filters, and selections. Keep error handling, state changes, and ordering-sensitive operations visible. Prefer a named operation or explicit control flow for a substantial business decision, deeply nested lambdas, or a pipeline whose phases are hard to read.
 
+Use the [control-flow review examples](java-control-flow-review.md) to calibrate the manual audit.
+
 ### Logical blocks
 
 **Unacceptable**
