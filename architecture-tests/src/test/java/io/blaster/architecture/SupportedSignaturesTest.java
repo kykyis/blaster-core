@@ -84,7 +84,8 @@ class SupportedSignaturesTest {
         type.getInterfaces().forEach(parent -> signatures.add(type.getName() + " IMPLEMENTS " + parent.getName()));
         for (var field : type.getFields()) {
             if (visible(field.getModifiers())) {
-                signatures.add("FIELD " + field.getFullName() + " : " + field.getType().getName() + " " + modifiers(field.getModifiers()));
+                signatures.add("FIELD " + field.getFullName() + " : " + field.getType().getName() + " "
+                        + modifiers(field.getModifiers()));
             }
         }
         for (var method : type.getMethods()) {
