@@ -28,7 +28,7 @@ jobs:
         uses: gradle/actions/dependency-submission@8da46b539cd8fe6ab27ca75128919a18d757604c
         with:
           dependency-graph: generate-and-submit
-          cache-disabled: true
+          cache-disabled: false
           build-scan-publish: false
 
   review-dependency-changes:
