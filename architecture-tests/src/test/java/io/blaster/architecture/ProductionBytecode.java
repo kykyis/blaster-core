@@ -25,11 +25,18 @@ record ProductionBytecode(JavaClasses classes, Map<String, String> owners) {
         Map<String, List<Path>> roots = new LinkedHashMap<>();
         for (String project : projects.split(",")) {
             var value = System.getProperty("blaster.architecture.roots" + project, "");
+            if (roots.containsKey(project)) {
+                throw new IllegalStateException("Duplicate production project " + project);
+            }
             roots.put(project,
                     value.isBlank()
                             ? List.of()
                             : Arrays.stream(value.split(Pattern.quote(File.pathSeparator)))
                                     .map(Path::of).toList());
+        }
+        var contract = ProjectContract.load();
+        if (!roots.keySet().equals(contract.keySet())) {
+            throw new IllegalStateException("Production manifest differs from contract: " + roots.keySet());
         }
         return importRoots(roots);
     }
@@ -37,12 +44,19 @@ record ProductionBytecode(JavaClasses classes, Map<String, String> owners) {
     static ProductionBytecode importRoots(Map<String, List<Path>> roots) throws IOException {
         var owners = new HashMap<String, String>();
         var paths = new ArrayList<Path>();
+        var uniqueRoots = new java.util.HashSet<Path>();
         for (var entry : roots.entrySet()) {
             String project = entry.getKey();
             if (entry.getValue().isEmpty()) {
                 throw new IllegalStateException(project + " has no production class roots");
             }
             for (Path root : entry.getValue()) {
+                if (!Files.isDirectory(root)) {
+                    throw new IllegalStateException(project + " is missing production class root " + root);
+                }
+                if (!uniqueRoots.add(root.toRealPath())) {
+                    throw new IllegalStateException("Duplicate production class root for " + project + ": " + root);
+                }
                 indexRoot(owners, project, root);
                 paths.add(root);
             }

@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Exercise the actual Gradle architecture checks in an isolated checkout."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+
+def append(path, text):
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write("\n" + text + "\n")
+
+
+def run(root, label, tasks, expected=None):
+    command = [str(root / "gradlew"), "--no-daemon", "--console=plain", *tasks]
+    result = subprocess.run(command, cwd=root, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, check=False)
+    if expected is None:
+        passed = result.returncode == 0
+    else:
+        passed = result.returncode != 0 and expected in result.stdout
+    if not passed:
+        print(result.stdout, flush=True)
+        raise RuntimeError(f"{label}: unexpected Gradle result {result.returncode}")
+    print(f"PASS: {label}", flush=True)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        append(Path(summary), f"- PASS: {label}")
+
+
+def main():
+    source = Path(__file__).resolve().parents[2]
+    with tempfile.TemporaryDirectory(prefix="blaster-architecture-") as directory:
+        root = Path(directory) / "checkout"
+        shutil.copytree(source, root, ignore=shutil.ignore_patterns(".git", ".gradle", "build"))
+        contract = root / "architecture-tests/project-dependencies.properties"
+        settings = root / "settings.gradle"
+        api = root / "blaster-api/build.gradle"
+        original_contract = contract.read_text(encoding="utf-8")
+        original_settings = settings.read_text(encoding="utf-8")
+        original_api = api.read_text(encoding="utf-8")
+        task = [":architecture-tests:verifyDeclaredDependencies"]
+
+        append(api, "dependencies { implementation project(':blaster-http-api') }")
+        run(root, "unused forbidden compile edge", task, "Forbidden declared project dependencies:")
+        api.write_text(original_api, encoding="utf-8")
+
+        append(api, "dependencies { testImplementation project(':blaster-http-api') }")
+        run(root, "test-only edge excluded", task)
+        api.write_text(original_api, encoding="utf-8")
+
+        append(settings, "include 'architecture-fixture'")
+        fixture = root / "architecture-fixture"
+        fixture.mkdir()
+        (fixture / "build.gradle").write_text("plugins { id 'java-library' }\n", encoding="utf-8")
+        run(root, "unclassified Java project", task, "unclassified [:architecture-fixture]")
+        java = fixture / "src/main/java/fixture/Probe.java"
+        java.parent.mkdir(parents=True)
+        java.write_text("package fixture; public class Probe {}\n", encoding="utf-8")
+        contract.write_text(original_contract + ":architecture-fixture=||\n", encoding="utf-8")
+        run(root, "registered project included in bytecode", [":architecture-tests:test"])
+        settings.write_text(original_settings, encoding="utf-8")
+        run(root, "absent contract project", task, "Architecture contract references absent project: :architecture-fixture")
+        contract.write_text(original_contract, encoding="utf-8")
+        run(root, "existing direct edges and transitive classpaths", task)
+
+
+if __name__ == "__main__":
+    main()

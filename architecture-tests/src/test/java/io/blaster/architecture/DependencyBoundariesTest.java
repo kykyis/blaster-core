@@ -15,23 +15,15 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DependencyBoundariesTest {
-    // Product module contracts keep the API independent and route discovery through SPI.
-    // Bootstrap, Config, CLI and the example compose the public layers they use.
-    private static final Map<String, Set<String>> PROJECT_DEPENDENCIES = Map.ofEntries(
-            Map.entry(":blaster-api", Set.of()),
-            Map.entry(":blaster-spi", Set.of(":blaster-api")),
-            Map.entry(":blaster-core", Set.of(":blaster-api", ":blaster-spi")),
-            Map.entry(":blaster-http-api", Set.of(":blaster-api")),
-            Map.entry(":blaster-http-netty", Set.of(":blaster-http-api", ":blaster-spi")),
-            Map.entry(":blaster-data-local", Set.of(":blaster-api", ":blaster-spi")),
-            Map.entry(":blaster-data-jdbc", Set.of(":blaster-api", ":blaster-spi")),
-            Map.entry(":blaster-bootstrap", Set.of(":blaster-api", ":blaster-core", ":blaster-spi")),
-            Map.entry(":blaster-config", Set.of(":blaster-api", ":blaster-bootstrap", ":blaster-core",
-                    ":blaster-http-api", ":blaster-spi")),
-            Map.entry(":blaster-cli", Set.of(":blaster-api", ":blaster-bootstrap", ":blaster-config",
-                    ":blaster-core", ":examples:http")),
-            Map.entry(":examples:http", Set.of(":blaster-api", ":blaster-bootstrap", ":blaster-core",
-                    ":blaster-http-api")));
+    private static final Map<String, Set<String>> PROJECT_DEPENDENCIES = loadContract();
+
+    private static Map<String, Set<String>> loadContract() {
+        try {
+            return ProjectContract.load();
+        } catch (IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    }
 
     // HTTP API exposes Jackson by contract. Config validates JSON and the local
     // data adapter streams JSON. The remaining libraries belong to their adapters or Core.
