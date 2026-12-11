@@ -10,7 +10,23 @@ def core = evaluationDependsOn(':blaster-core')
 def architecture = evaluationDependsOn(':architecture-tests')
 def timingSignatures = file('gradle/quality/forbidden-clock.txt')
 def asyncSignatures = file('gradle/quality/forbidden-executor.txt')
+def resourceSignatures = file('gradle/quality/forbidden-resource.txt')
 def runtimePackages = ['runtime', 'scheduling', 'time'].collect { "io/blaster/core/internal/${it}/**/*.class" }
+
+def resourceOwnership = [
+    'io.blaster.core.internal.data.PrefetchPool': 'java.lang.Thread$Builder#unstarted(java.lang.Runnable)',
+    'io.blaster.core.internal.time.ScheduledDeadlineTimer': 'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)'
+]
+def describeResourceFindings = { String log ->
+    def invocations = (log =~ /Forbidden method invocation: ([^\r\n]+)\R[^\r\n]*?\bin (\S+) \(([^\r\n]+)\)/)
+            .collect { match, signature, owner, location -> [signature, owner, location] }
+    def counts = invocations.countBy { signature, owner, location -> [owner, signature] }
+    invocations.collect { signature, owner, location ->
+        def category = signature == resourceOwnership[owner] && counts[[owner, signature]] == 1
+                ? 'Documented owner' : 'Ownership review'
+        "${category}: ${owner} (${location}) calls ${signature}"
+    }.sort().join('\n')
+}
 
 def registerScan = { String taskName, root, libraries, List<String> includes, List<File> signatures,
                      List<String> expectedMethods ->
@@ -25,6 +41,9 @@ def registerScan = { String taskName, root, libraries, List<String> includes, Li
         inputs.files(signatures).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.property('includes', includes)
         inputs.property('expectedMethods', expectedMethods ?: [])
+        if (taskName == 'forbiddenResourceScan') {
+            inputs.property('resourceOwnership', resourceOwnership)
+        }
         outputs.file(report)
         ignoreExitValue = true
         def capture = new ByteArrayOutputStream()
@@ -40,7 +59,9 @@ def registerScan = { String taskName, root, libraries, List<String> includes, Li
             def exitCode = executionResult.get().exitValue
             def output = report.get().asFile
             output.parentFile.mkdirs()
-            output.setText("Forbidden APIs 3.11\nClass patterns: ${includes.join(', ')}\nExit: ${exitCode}\n${log}", 'UTF-8')
+            def ownership = taskName == 'forbiddenResourceScan' ? describeResourceFindings(log) : ''
+            output.setText("Forbidden APIs 3.11\nClass patterns: ${includes.join(', ')}\nExit: ${exitCode}\n${log}" +
+                    (ownership.empty ? '' : "\n${ownership}\n"), 'UTF-8')
             logger.lifecycle(log.stripTrailing())
             def marker = 'Forbidden method invocation: '
             def findings = log.readLines().findAll { it.contains(marker) }.collect {
@@ -63,16 +84,19 @@ def asyncScan = registerScan('forbiddenExecutorScan', classes, libraries,
         runtimePackages + ['io/blaster/core/internal/data/**/*.class',
                            'io/blaster/core/run/Runner.class', 'io/blaster/core/run/Runner$*.class'],
         [asyncSignatures], null)
+def resourceScan = registerScan('forbiddenResourceScan', classes, libraries,
+        ['io/blaster/core/**/*.class'], [resourceSignatures], null)
 
 tasks.register('forbiddenApisReport') {
     group = 'verification'
-    description = 'Report scoped Core wall-clock, implicit async and parallel execution calls.'
-    dependsOn clockScan, asyncScan
+    description = 'Report scoped Core wall-clock, async execution and resource ownership calls.'
+    dependsOn clockScan, asyncScan, resourceScan
 }
 
 def fixtures = architecture.tasks.named('compileTestJava', JavaCompile).flatMap { it.destinationDirectory }
 def fixtureScan = registerScan('forbiddenApisFixtureScan', fixtures, files(fixtures),
-        ['io/blaster/architecture/fixtures/runtime/*.class'], [timingSignatures, asyncSignatures],
+        ['io/blaster/architecture/fixtures/runtime/RuntimeCalls.class',
+         'io/blaster/architecture/fixtures/runtime/AsyncCalls*.class'], [timingSignatures, asyncSignatures],
         ['java.lang.System#currentTimeMillis()',
          'java.util.concurrent.CompletableFuture#runAsync(java.lang.Runnable)',
          'java.util.concurrent.CompletableFuture#supplyAsync(java.util.function.Supplier)',
@@ -86,9 +110,16 @@ def fixtureScan = registerScan('forbiddenApisFixtureScan', fixtures, files(fixtu
          'java.util.Collection#parallelStream()', 'java.util.Collection#parallelStream()',
          'java.util.stream.BaseStream#parallel()', 'java.util.stream.IntStream#parallel()',
          'java.util.stream.LongStream#parallel()', 'java.util.stream.DoubleStream#parallel()'])
+def resourceFixtureScan = registerScan('forbiddenResourceFixtureScan', fixtures, files(fixtures),
+        ['io/blaster/architecture/fixtures/runtime/ResourceCalls.class'], [resourceSignatures],
+        ['java.lang.Thread#<init>(**)', 'java.lang.Thread#<init>(**)',
+         'java.lang.Thread#startVirtualThread(java.lang.Runnable)', 'java.lang.Thread#startVirtualThread(java.lang.Runnable)',
+         'java.lang.Thread$Builder#start(java.lang.Runnable)', 'java.lang.Thread$Builder#unstarted(java.lang.Runnable)',
+         'java.util.concurrent.Executors#newFixedThreadPool(**)',
+         'java.util.concurrent.ThreadPoolExecutor#<init>(**)'])
 tasks.register('forbiddenApisProbe') {
     group = 'verification'
     description = 'Compare Forbidden APIs and ArchUnit against direct and indirect runtime call fixtures.'
-    dependsOn fixtureScan
+    dependsOn fixtureScan, resourceFixtureScan
     dependsOn ':architecture-tests:runtimeApiProbe'
 }
