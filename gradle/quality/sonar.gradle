@@ -15,6 +15,8 @@ sonar {
     properties {
         property 'sonar.coverage.jacoco.xmlReportPaths', coverageXml
         property 'sonar.qualitygate.wait', 'false'
+        // JaCoCo measures product Java coverage; CI Python scripts remain statically analyzed.
+        property 'sonar.coverage.exclusions', '.github/scripts/**/*.py'
     }
 }
 
