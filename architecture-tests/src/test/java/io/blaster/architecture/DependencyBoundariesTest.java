@@ -95,7 +95,8 @@ class DependencyBoundariesTest {
         assertAllowed(fixtureBytecode(fixture, owner, targetOwners));
     }
 
-    private static ProductionBytecode fixtureBytecode(Class<?> fixture, String owner, Map<String, String> targetOwners) {
+    private static ProductionBytecode fixtureBytecode(Class<?> fixture, String owner,
+            Map<String, String> targetOwners) {
         var owners = new java.util.HashMap<>(targetOwners);
         owners.put(fixture.getName(), owner);
         return new ProductionBytecode(new ClassFileImporter().importClasses(fixture), owners);
