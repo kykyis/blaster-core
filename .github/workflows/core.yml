@@ -15,7 +15,6 @@ jobs:
   verify:
     # The push check already verifies the head SHA of a same-repository PR.
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
-    name: Verify (${{ matrix.platform }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     env:
