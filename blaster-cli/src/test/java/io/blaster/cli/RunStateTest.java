@@ -59,6 +59,15 @@ class RunStateTest {
     }
 
     @Test
+    void absentStateDirectoryIsNotAnIoFailure() throws Exception {
+        var root = temp.resolve("private");
+        assertFalse(RunState.requestStop(root, UUID.randomUUID()));
+        assertFalse(Files.exists(root));
+        var file = Files.createFile(root);
+        assertThrows(IOException.class, () -> RunState.requestStop(file, UUID.randomUUID()));
+    }
+
+    @Test
     void rejectsPathsThatCannotHoldPrivateState() throws IOException {
         var file = Files.createFile(temp.resolve("file"));
         assertThrows(IOException.class, () -> new RunState(file));
