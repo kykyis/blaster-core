@@ -4,5 +4,5 @@ plugins {
 
 dependencies {
     api project(':blaster-spi')
-    testImplementation 'com.h2database:h2:2.5.250'
+    testImplementation 'com.h2database:h2:2.5.252'
 }
