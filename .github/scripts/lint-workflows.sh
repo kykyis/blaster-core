@@ -32,7 +32,7 @@ version=1.7.12
 scratch=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/blaster-actionlint.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 archive="$scratch/actionlint.tar.gz"
-curl --fail --silent --show-error --location --retry 2 \
+curl --fail --silent --show-error --location --proto-redir '=https' --retry 2 \
     "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_${platform}.tar.gz" \
     --output "$archive"
 printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -

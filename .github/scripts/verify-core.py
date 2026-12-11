@@ -57,12 +57,12 @@ def coverage_summary(required):
     return lines, missing
 
 
-def verify(mode, gradle_args):
+def verify(mode):
     wrapper = ['.\\gradlew.bat'] if os.name == 'nt' else ['bash', '.github/scripts/gradle-with-central-retry.sh']
     tasks = ['check' if mode == 'linux' else 'platformCheck', 'assemble', ':blaster-cli:installDist']
     if mode == 'linux':
         tasks += ['-Pcoverage', 'coverageReport']
-    arguments = ['--no-daemon', '--no-build-cache', '--rerun-tasks', '--console=plain', *tasks, *gradle_args]
+    arguments = ['--no-daemon', '--no-build-cache', '--rerun-tasks', '--console=plain', *tasks]
     sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
     with tempfile.TemporaryDirectory(prefix='blaster-verification-') as scratch:
         report = Path(scratch) / 'outcomes.json'
@@ -108,5 +108,5 @@ def verify(mode, gradle_args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=['linux', 'platform'])
-    mode, gradle_args = parser.parse_known_args()
-    raise SystemExit(verify(mode.mode, gradle_args))
+    mode = parser.parse_args()
+    raise SystemExit(verify(mode.mode))
