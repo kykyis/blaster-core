@@ -65,6 +65,36 @@ def main():
         contract.write_text(original_contract, encoding="utf-8")
         run(root, "existing direct edges and transitive classpaths", task)
 
+        local = root / "blaster-data-local/build.gradle"
+        original_local = local.read_text(encoding="utf-8")
+        original_edge = ":blaster-data-local=:blaster-api,:blaster-spi|:blaster-api,:blaster-spi|"
+        restricted_edge = ":blaster-data-local=:blaster-api,:blaster-spi|:blaster-spi|"
+        if original_contract.count(original_edge) != 1:
+            raise RuntimeError("Transitive fixture contract must be updated")
+        contract.write_text(original_contract.replace(original_edge, restricted_edge), encoding="utf-8")
+        append(local, """
+tasks.register('assertTransitiveApi') {
+    doLast {
+        def ids = configurations.compileClasspath.incoming.resolutionResult.allComponents*.id
+        if (!ids.any { it instanceof org.gradle.api.artifacts.component.ProjectComponentIdentifier &&
+                it.projectPath == ':blaster-api' }) {
+            throw new GradleException('Expected transitive blaster-api on compileClasspath')
+        }
+        if (configurations.api.dependencies.withType(ProjectDependency).any { it.path == ':blaster-api' } ||
+                configurations.implementation.dependencies.withType(ProjectDependency).any { it.path == ':blaster-api' }) {
+            throw new GradleException('Expected no direct blaster-api declaration')
+        }
+    }
+}
+""")
+        run(root, "allowed transitive API without direct declaration",
+            task + [":blaster-data-local:assertTransitiveApi", ":architecture-tests:test"])
+        append(local, "dependencies { implementation project(':blaster-api') }")
+        run(root, "forbidden direct declaration of transitive API", task,
+            ":blaster-data-local implementation :blaster-api 1")
+        local.write_text(original_local, encoding="utf-8")
+        contract.write_text(original_contract, encoding="utf-8")
+
 
 if __name__ == "__main__":
     main()
