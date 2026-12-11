@@ -6,23 +6,38 @@ This inventory records direct thread and executor creation in Core production co
 
 | Resource or work | Creation or scheduling site | Cancellation and completion responsibility |
 | --- | --- | --- |
-| Run coordinator | `Runner.start` obtains a thread from the injected coordinator `ThreadFactory` and starts it. The default factory is made with `Thread.ofVirtual` in `Runner(NanoClock)`. | The coordinator runs preparation, users, and cleanup, then returns. Stop is requested through `RunControl`. No separate join is performed by `Runner.start`. Starting a thread returned by a supplied factory is not a direct creation signal. |
+| Run coordinator | `Runner.start` obtains a thread from the injected coordinator `ThreadFactory` and starts it. The default factory is made with `Thread.ofVirtual` in `Runner(NanoClock)`. | The coordinator runs preparation, users, and cleanup, then returns. Stop is requested through `RunControl`. The handle exposes outcome and cleanup completion. |
 | Deadline scheduler | `ScheduledDeadlineTimer` constructs one `ScheduledThreadPoolExecutor`. `Runner.start` obtains one timer per run through its timer factory. | Tickets cancel scheduled callbacks. Coordinator finalization closes the timer. `DeadlineTimerTest.closesTheExecutorAndDropsDelayedTasks` verifies close, cancellation, and rejection after close. The executor constructor is a documented owner candidate. |
 | Virtual user | `VirtualUser(UserContext, ...)` creates a named virtual thread factory and uses it to create the user thread. `UserDrive` is the production caller. | The run admission and user lifecycle code requests cancellation and confirms completion by joining the thread. `RunnerExitQueueTest` and `DeferredCleanupTest` cover exit confirmation and resources held until user exit. |
 | Prefetch producer | `PrefetchPool` constructs one unstarted named virtual thread and `start()` starts it. | `stopDelivery()` wakes readers and schedules a helper virtual thread to interrupt the producer. `close()` requests cursor cancellation when needed, joins the producer, and closes the cursor. `PrefetchPoolTest` and `PoolStopTest` cover producer and cursor closure. The `Thread.Builder.unstarted` creation is a documented owner candidate. |
-| Pool read cancellation | `PoolCancellation.Cursor.requestCancel` schedules `DataCursor.requestCancel` with an explicit `Thread::startVirtualThread` executor. `RunControl` owns the cancellation coordinator. | `Cursor.close` waits for the cancellation future before closing the source. `PoolStopTest` exercises this path through run stop. There is no dedicated `PoolCancellation` test. |
+| Pool read cancellation | `PoolCancellation.Cursor.requestCancel` schedules `DataCursor.requestCancel` with an explicit `Thread::startVirtualThread` executor. `RunControl` owns the cancellation coordinator. | `Cursor.close` waits for the cancellation future before closing the source. `PoolStopTest` exercises this path through run stop. This test supplies integration coverage for the cancellation coordinator. |
 | Early scenario cleanup | `Runner.coordinate` schedules scenario teardown with `CompletableFuture.runAsync` and the explicit `Thread::startVirtualThread` executor. | The coordinator joins the cleanup future before closing its enclosing scopes and resources. `DeferredCleanupTest.delayedCleanupKeepsACompleteWindow` verifies that cleanup is awaited. |
-| Stop signals and outcome publication | `RunControl` starts helper virtual threads for interrupt delivery and outcome publication. `VuControl.cancelAndSignal` starts a helper for a VU deadline signal. | These helpers deliver a signal or publish a result. Their thread exit is not explicitly joined. `DeferredCleanupTest` and `PoolStopTest` exercise cancellation paths, but do not assert helper thread termination. |
-| Finalization failure publication | `RunHandle.failFinalization` starts a helper virtual thread to complete the outcome exceptionally. | Cleanup completion is published synchronously. The outcome helper is not explicitly joined. `RunnerFinalizationTest` verifies both stages and resource closure, not helper thread termination. |
-
-The exact implementation references are `blaster-core/src/main/java/io/blaster/core/run/Runner.java`, `RunHandle.java`, `blaster-core/src/main/java/io/blaster/core/internal/runtime/VirtualUser.java`, `RunControl.java`, `VuControl.java`, `blaster-core/src/main/java/io/blaster/core/internal/time/ScheduledDeadlineTimer.java`, `blaster-core/src/main/java/io/blaster/core/internal/data/PrefetchPool.java`, and `PoolCancellation.java`.
+| Stop signals and outcome publication | `RunControl` starts helper virtual threads for interrupt delivery and outcome publication. `VuControl.cancelAndSignal` starts a helper for a VU deadline signal. | These helpers deliver a signal or publish a result. `DeferredCleanupTest` and `PoolStopTest` exercise cancellation and resource closure. Helper thread exit remains an open review item. |
+| Finalization failure publication | `RunHandle.failFinalization` starts a helper virtual thread to complete the outcome exceptionally. | Cleanup completion is published synchronously. `RunnerFinalizationTest` verifies both stages and resource closure. Helper thread exit remains an open review item. |
 
 ## Ownership decisions
 
-`Thread.ofVirtual()` can produce a builder or factory without creating a thread. A supplied `ThreadFactory` or `Executor` is a dependency, not direct creation by the receiving method. `ResourceCalls` includes controls for these cases, along with direct constructors, builder starts, unstarted builder threads, static starts and method references, executor factory calls, and an executor constructor. Starting a thread returned by a factory is intentionally not forbidden because the signature scanner cannot establish the thread's provenance.
+`Thread.ofVirtual()` constructs a builder. `factory()` creates a
+`ThreadFactory` and actual thread creation happens when the factory is called.
+The supplied factory or executor remains responsible for allocation.
+`ResourceCalls` exercises usage through those dependencies as well as direct
+constructors, starts, method references and executor factories.
 
-The production inventory is diagnostic evidence, not approval for new ownership exceptions. The helper-thread findings in `PoolCancellation.Cursor.requestCancel`, `RunControl.publish`, `RunControl.deliver`, `VuControl.cancelAndSignal`, `PrefetchPool.stopDelivery`, `RunHandle.failFinalization`, and `Runner.coordinate` early cleanup need site-specific project owner approval before an exception is added. If they remain unapproved, retain them as findings and list the exact source method in the report. Do not blanket-exempt their packages or classes.
+The prefetch producer and the deadline scheduler are documented creation sites.
+The scanner retains their signature matches in the report. It labels the seven
+helper-thread matches `Ownership review`. These sites require project owner
+approval for any future exception.
 
-The `PrefetchPool` producer creation and `ScheduledDeadlineTimer` executor construction are the two documented owner points. `Runner` coordinator starts and `VirtualUser` starts use a supplied `ThreadFactory`. They are intentionally outside the direct-creation signatures because those signatures cannot establish factory provenance.
+| Creation site | Proposed owner for review | Existing lifecycle evidence |
+| --- | --- | --- |
+| `PoolCancellation.Cursor.requestCancel` | `PoolCancellation` under `RunControl` | `PoolStopTest` exercises cancellation before resource closure. |
+| `RunControl.publish` and `RunControl.deliver` | `RunControl` | `DeferredCleanupTest` exercises outcome publication and the stopped user's eventual exit. |
+| `VuControl.cancelAndSignal` | `VuControl` | The runtime deadline tests exercise cancellation ordering and deadline delivery. |
+| `PrefetchPool.stopDelivery` | `PrefetchPool` | `PoolStopTest` checks interruption and closure of the producer and cursor. |
+| `RunHandle.failFinalization` | `RunHandle` | `RunnerFinalizationTest` verifies cleanup closure and outcome publication on failure. |
+| Early cleanup in `Runner.coordinate` | `Runner` | `DeferredCleanupTest` verifies that cleanup is awaited. |
 
-Core production code has no `CompletableFuture.delayedExecutor` call. The per-run `ScheduledDeadlineTimer` is owned by `Runner`, but this does not define ownership for future delayed work using an arbitrary supplied executor. The delayed-execution owner remains unresolved. An explicit executor argument alone is not an ownership decision.
+Runner owns the per-run `ScheduledDeadlineTimer` for current deadline callbacks.
+Future `CompletableFuture.delayedExecutor` use still needs an owner for
+submission, cancellation and executor shutdown. See
+[the delayed-work proposal](runtime-api-diagnostics.md#resource-creation).

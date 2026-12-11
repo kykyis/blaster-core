@@ -157,6 +157,14 @@ class 示例 {
                 'Scanned 1 class file(s) for forbidden API invocations (in 0.1s), 1 error(s).\n')
         self.write(text_report, good)
         self.assertEqual(summary.forbidden(text_report, 'clock')[1][0][1], '示例.java:2')
+        self.write(text_report, good.replace('Exit: 1\n', 'Exit: 1\nStatus: FINDINGS\n'))
+        self.assertEqual(len(summary.forbidden(text_report, 'clock')[1]), 1)
+        self.write(text_report, good.replace('Exit: 1\n', 'Exit: 1\nStatus: INCOMPLETE\n'))
+        with self.assertRaises(IncompleteReport):
+            summary.forbidden(text_report, 'clock')
+        self.write(text_report, 'Forbidden APIs 3.11\nClass patterns: Core\nExit: none\nStatus: ERROR\n')
+        with self.assertRaises(ReportError):
+            summary.forbidden(text_report, 'clock')
         self.write(text_report, good.replace('1 error(s)', '2 error(s)'))
         with self.assertRaises(ReportError):
             summary.forbidden(text_report, 'clock')

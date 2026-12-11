@@ -47,17 +47,24 @@ def spotbugs(report, scope):
 
 def forbidden(report, scope):
     text = report.read_text(encoding='utf-8')
-    header = re.match(r'Forbidden APIs (\S+)\nClass patterns: ([^\n]+)\nExit: (\d+)\n', text)
-    totals = re.search(r'Scanned (\d+) class file\(s\).*?, (\d+) error\(s\)\.', text)
-    if header is None or totals is None or int(totals[1]) <= 0:
-        raise IncompleteReport('Missing Forbidden APIs scan totals or no classes scanned')
-    if header[3] not in ('0', '1'):
+    header = re.match(
+        r'Forbidden APIs (\S+)\nClass patterns: ([^\n]+)\nExit: ([^\n]+)\n(?:Status: ([^\n]+)\n)?', text)
+    if header is None:
+        raise IncompleteReport('Missing Forbidden APIs scan header')
+    status = header[4]
+    if status == 'INCOMPLETE':
+        raise IncompleteReport('Forbidden APIs coverage is incomplete')
+    if status not in (None, 'CLEAN', 'FINDINGS') or header[3] not in ('0', '1'):
         raise ReportError(f'Forbidden APIs failed with exit {header[3]}')
+    totals = re.search(r'Scanned (\d+) class file\(s\).*?, (\d+) error\(s\)\.', text)
+    if totals is None or int(totals[1]) <= 0:
+        raise IncompleteReport('Missing Forbidden APIs scan totals or no classes scanned')
     if f'forbidden-{scope}.txt' not in text:
         raise IncompleteReport(f'Forbidden APIs input does not match {scope}')
     pattern = r'Forbidden method invocation: ([^\n]+)\n[^\n]*?\bin (\S+) \(([^\n]+)\)'
     findings = [((rule, owner, ''), location) for rule, owner, location in re.findall(pattern, text)]
-    if len(findings) != int(totals[2]) or bool(findings) != (header[3] == '1'):
+    if (len(findings) != int(totals[2]) or bool(findings) != (header[3] == '1')
+            or (status is not None and bool(findings) != (status == 'FINDINGS'))):
         raise ReportError('Forbidden APIs scan totals do not match parsed findings')
     return {'version': header[1], 'patterns': header[2],
             'configuration': sha256(QUALITY / f'forbidden-{scope}.txt')}, findings, []
