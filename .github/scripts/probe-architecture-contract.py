@@ -58,7 +58,7 @@ def main():
         java = fixture / "src/main/java/fixture/Probe.java"
         java.parent.mkdir(parents=True)
         java.write_text("package fixture; public class Probe {}\n", encoding="utf-8")
-        contract.write_text(original_contract + ":architecture-fixture=||\n", encoding="utf-8")
+        contract.write_text(original_contract + ":architecture-fixture=|||other\n", encoding="utf-8")
         run(root, "registered project included in bytecode", [":architecture-tests:test"])
         settings.write_text(original_settings, encoding="utf-8")
         run(root, "absent contract project", task, "Architecture contract references absent project: :architecture-fixture")
@@ -67,8 +67,8 @@ def main():
 
         local = root / "blaster-data-local/build.gradle"
         original_local = local.read_text(encoding="utf-8")
-        original_edge = ":blaster-data-local=:blaster-api,:blaster-spi|:blaster-api,:blaster-spi|"
-        restricted_edge = ":blaster-data-local=:blaster-api,:blaster-spi|:blaster-spi|"
+        original_edge = ":blaster-data-local=:blaster-api,:blaster-spi|:blaster-api,:blaster-spi||adapter"
+        restricted_edge = ":blaster-data-local=:blaster-api,:blaster-spi|:blaster-spi||adapter"
         if original_contract.count(original_edge) != 1:
             raise RuntimeError("Transitive fixture contract must be updated")
         contract.write_text(original_contract.replace(original_edge, restricted_edge), encoding="utf-8")

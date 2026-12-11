@@ -11,6 +11,17 @@ final class ProjectContract {
     private ProjectContract() {
     }
 
+    static Set<String> adapters() throws IOException {
+        var path = Path.of(System.getProperty("blaster.architecture.contract"));
+        var result = new java.util.TreeSet<String>();
+        for (String line : Files.readAllLines(path)) {
+            if (line.endsWith("|adapter")) {
+                result.add(line.split("=", 2)[0]);
+            }
+        }
+        return Set.copyOf(result);
+    }
+
     static Map<String, Set<String>> load() throws IOException {
         var path = Path.of(System.getProperty("blaster.architecture.contract"));
         var projects = new HashMap<String, Set<String>>();
@@ -20,8 +31,8 @@ final class ProjectContract {
                 throw new IllegalStateException("Invalid or duplicate architecture project: " + line);
             }
             var modes = parts[1].split("\\|", -1);
-            if (modes.length != 3) {
-                throw new IllegalStateException("Expected three dependency modes: " + line);
+            if (modes.length != 4) {
+                throw new IllegalStateException("Expected three dependency modes and role: " + line);
             }
             projects.put(parts[0], modes[0].isEmpty() ? Set.of() : Set.of(modes[0].split(",")));
         }

@@ -25,6 +25,22 @@ class DependencyBoundariesTest {
         }
     }
 
+    private static Set<String> adapters() {
+        try {
+            return ProjectContract.adapters();
+        } catch (IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+    }
+
+    @Test
+    void rejectsDirectAdapterImplementationReference() {
+        var failure = assertThrows(AssertionError.class,
+                () -> checkFixture(DependencyFixtures.AdapterReference.class, ":blaster-data-local",
+                        Map.of("io.blaster.http.netty.NettyHttpTransport", ":blaster-http-netty")));
+        assertTrue(failure.getMessage().contains("Adapter isolation"));
+    }
+
     // HTTP API exposes Jackson by contract. Config validates JSON and the local
     // data adapter streams JSON. The remaining libraries belong to their adapters or Core.
     private static final Map<String, Set<String>> LIBRARY_OWNERS = Map.of(
@@ -74,6 +90,7 @@ class DependencyBoundariesTest {
 
     static void assertAllowed(ProductionBytecode bytecode) {
         var violations = new ArrayList<String>();
+        var adapterOwners = adapters();
         for (var caller : bytecode.classes()) {
             String owner = bytecode.owners().get(caller.getName());
             for (var dependency : caller.getDirectDependenciesFromSelf()) {
@@ -82,6 +99,11 @@ class DependencyBoundariesTest {
                 if (targetOwner != null && !owner.equals(targetOwner)
                         && !PROJECT_DEPENDENCIES.get(owner).contains(targetOwner)) {
                     violations.add(owner + " -> " + target.getName() + " (" + targetOwner + "): "
+                            + dependency.getDescription());
+                }
+                if (targetOwner != null && !owner.equals(targetOwner)
+                        && adapterOwners.contains(owner) && adapterOwners.contains(targetOwner)) {
+                    violations.add("Adapter isolation: " + owner + " -> " + targetOwner + ": "
                             + dependency.getDescription());
                 }
                 LIBRARY_OWNERS.forEach((library, allowedOwners) -> {

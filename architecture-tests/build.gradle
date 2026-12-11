@@ -32,10 +32,10 @@ gradle.projectsEvaluated {
 // Columns: bytecode, declared compile, runtime packaging.
 def allowedEdges = contract.collectEntries { owner, value ->
     def modes = value.split('\\|', -1)
-    if (modes.length != 3) {
-        throw new GradleException("Expected three dependency modes for ${owner}")
+    if (modes.length != 4 || !(modes[3] in ['adapter', 'other'])) {
+        throw new GradleException("Expected three dependency modes and role for ${owner}")
     }
-    def targets = modes.collect { it.empty ? [] as Set : it.split(',') as Set }
+    def targets = modes.take(3).collect { it.empty ? [] as Set : it.split(',') as Set }
     if (targets.flatten().any { !(it in productionProjects) }) {
         throw new GradleException("Unknown architecture dependency target for ${owner}")
     }
@@ -74,7 +74,9 @@ def verifyDeclaredDependencies = tasks.register('verifyDeclaredDependencies') {
     inputs.property('declaredEdges', declaredEdges.map { it.collect { edge -> edge.join(' ') }.sort() })
     doLast {
         def violations = declaredEdges.get().findAll { owner, configuration, target, mode ->
-            !(target in allowedEdges[owner][mode])
+            !(target in allowedEdges[owner][mode]) ||
+                    (mode == 1 && owner != target && contract.getProperty(owner).endsWith('|adapter') &&
+                            contract.getProperty(target, '').endsWith('|adapter'))
         }
         if (!violations.empty) {
             throw new GradleException("Forbidden declared project dependencies:\n" +
