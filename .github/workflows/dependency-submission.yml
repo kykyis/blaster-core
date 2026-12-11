@@ -30,3 +30,13 @@ jobs:
           dependency-graph: generate-and-submit
           cache-disabled: true
           build-scan-publish: false
+
+  review-dependency-changes:
+    needs: submit-dependency-graph
+    if: ${{ !cancelled() && needs.submit-dependency-graph.result != 'skipped' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/dependency-review.yml
+    with:
+      base_sha: ${{ github.event.before }}
+      head_sha: ${{ github.sha }}
