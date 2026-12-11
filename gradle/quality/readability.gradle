@@ -49,6 +49,67 @@ def scopeDefinitions = [
 ]
 def scopeNames = scopeDefinitions.keySet().toList()
 def inventoryDirectory = layout.buildDirectory.dir('reports/readability/inputs')
+def collectReadabilityInputs = {
+    def sources = scopeNames.collectEntries { name -> [(name): []] }
+    def problems = []
+    def recordTarget = { String scope, String target, Collection<File> entries ->
+        if (entries.empty) {
+            problems.add("Empty Java target: ${target}")
+        }
+        sources[scope].addAll(entries)
+    }
+    def sourceDirectories = []
+    subprojects.each { module ->
+        def sets = module.extensions.findByType(SourceSetContainer)
+        if (sets != null) {
+            sets.each { sourceDirectories.addAll(it.java.srcDirs) }
+            if (module.path != ':architecture-tests') {
+                recordTarget('production', "${module.path} main", sets.main.allJava.files)
+            }
+            recordTarget('tests', "${module.path} test", sets.test.allJava.files)
+        }
+    }
+    readabilityStandaloneSources.each { tree ->
+        recordTarget('standalone', relativePath(tree.dir), tree.files)
+    }
+    readabilityStarterSources.files.each { source ->
+        recordTarget('starter', relativePath(source), source.isFile() ? [source] : [])
+    }
+
+    def assigned = [:]
+    sources.each { scope, entries ->
+        entries.each { source ->
+            def path = relativePath(source.canonicalFile)
+            def previous = assigned.putIfAbsent(path, scope)
+            if (previous != null) {
+                problems.add("Duplicate Java input: ${path} (${previous}, ${scope})")
+            }
+        }
+    }
+    def checkoutRoots = (subprojects.collect { it.file('src') } + sourceDirectories + file('examples')).toSet()
+    def checkoutSources = checkoutRoots.collectMany { root ->
+        fileTree(root) {
+            include '**/*.java'
+            exclude '**/build/**', '**/.gradle/**'
+        }.files
+    }.collect { relativePath(it.canonicalFile) }.toSet()
+    (checkoutSources - assigned.keySet()).each { path -> problems.add("Unregistered Java input: ${path}") }
+    if (!problems.empty) {
+        throw new GradleException(problems.sort().join('\n'))
+    }
+    sources.collectEntries { scope, entries ->
+        [(scope): entries.collect { relativePath(it.canonicalFile) }.sort()]
+    }
+}
+
+tasks.register('readabilityCurrentInputs') {
+    group = 'verification'
+    description = 'Print the current readability inputs without changing the saved scan inventory.'
+    doLast {
+        logger.quiet("Readability current inputs: ${JsonOutput.toJson(collectReadabilityInputs())}")
+    }
+}
+
 def inventory = tasks.register('readabilityInputs') {
     group = 'verification'
     description = 'Validate the Java inventory and write one sorted source list per readability scope.'
@@ -56,55 +117,7 @@ def inventory = tasks.register('readabilityInputs') {
         def directory = inventoryDirectory.get().asFile
         directory.mkdirs()
         scopeNames.each { name -> new File(directory, "${name}.txt").delete() }
-        def sources = scopeNames.collectEntries { name -> [(name): []] }
-        def problems = []
-        def recordTarget = { String scope, String target, Collection<File> entries ->
-            if (entries.empty) {
-                problems.add("Empty Java target: ${target}")
-            }
-            sources[scope].addAll(entries)
-        }
-        def sourceDirectories = []
-        subprojects.each { module ->
-            def sets = module.extensions.findByType(SourceSetContainer)
-            if (sets != null) {
-                sets.each { sourceDirectories.addAll(it.java.srcDirs) }
-                if (module.path != ':architecture-tests') {
-                    recordTarget('production', "${module.path} main", sets.main.allJava.files)
-                }
-                recordTarget('tests', "${module.path} test", sets.test.allJava.files)
-            }
-        }
-        readabilityStandaloneSources.each { tree ->
-            recordTarget('standalone', relativePath(tree.dir), tree.files)
-        }
-        readabilityStarterSources.files.each { source ->
-            recordTarget('starter', relativePath(source), source.isFile() ? [source] : [])
-        }
-
-        def assigned = [:]
-        sources.each { scope, entries ->
-            entries.each { source ->
-                def path = relativePath(source.canonicalFile)
-                def previous = assigned.putIfAbsent(path, scope)
-                if (previous != null) {
-                    problems.add("Duplicate Java input: ${path} (${previous}, ${scope})")
-                }
-            }
-        }
-        def checkoutRoots = (subprojects.collect { it.file('src') } + sourceDirectories + file('examples')).toSet()
-        def checkoutSources = checkoutRoots.collectMany { root ->
-            fileTree(root) {
-                include '**/*.java'
-                exclude '**/build/**', '**/.gradle/**'
-            }.files
-        }.collect { relativePath(it.canonicalFile) }.toSet()
-        (checkoutSources - assigned.keySet()).each { path -> problems.add("Unregistered Java input: ${path}") }
-        if (!problems.empty) {
-            throw new GradleException(problems.sort().join('\n'))
-        }
-        sources.each { scope, entries ->
-            def paths = entries.collect { relativePath(it.canonicalFile) }.sort()
+        collectReadabilityInputs().each { scope, paths ->
             new File(directory, "${scope}.txt").setText(paths.join('\n') + '\n', 'UTF-8')
             logger.lifecycle("Readability inputs: ${scope} ${paths.size()}")
         }

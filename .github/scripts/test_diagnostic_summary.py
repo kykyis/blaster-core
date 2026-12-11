@@ -40,6 +40,10 @@ class DiagnosticFixtures(unittest.TestCase):
         env.start()
         self.write(QUALITY / 'pmd.xml', '<ruleset/>')
         self.write(INVENTORY, f'{SOURCE}\n')
+        self.current_inputs = {'production': frozenset({SOURCE.as_posix()})}
+        live_inventory = patch.object(summary, 'current_pmd_inputs', return_value=self.current_inputs)
+        self.addCleanup(live_inventory.stop)
+        live_inventory.start()
 
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -69,14 +73,14 @@ class 示例 {
 
     def test_pmd_overloads_repeated_keys_and_line_shift(self):
         self.make_report()
-        _, original, ambiguous = pmd(REPORT)
+        _, original, ambiguous = pmd(REPORT, current_inputs=self.current_inputs)
         self.assertFalse(ambiguous)
         keys = [key for key, _ in original]
         self.assertEqual(keys[0], keys[1])
         self.assertNotEqual(keys[0], keys[2])
         self.assertIn('示例', keys[0][3])
         self.make_report(offset=4)
-        _, shifted, ambiguous = pmd(REPORT)
+        _, shifted, ambiguous = pmd(REPORT, current_inputs=self.current_inputs)
         self.assertFalse(ambiguous)
         self.assertEqual(keys, [key for key, _ in shifted])
         self.assertNotEqual(original[0][1], shifted[0][1])
@@ -84,11 +88,11 @@ class 示例 {
     def test_wrong_scope_and_stale_sources_are_incomplete(self):
         self.make_report(scope='tests')
         with self.assertRaisesRegex(IncompleteReport, 'Expected scope production'):
-            pmd(REPORT)
+            pmd(REPORT, current_inputs=self.current_inputs)
         self.make_report()
         self.write(SOURCE, SOURCE.read_text(encoding='utf-8') + '\n')
         with self.assertRaisesRegex(IncompleteReport, 'source content changed'):
-            pmd(REPORT)
+            pmd(REPORT, current_inputs=self.current_inputs)
 
     def test_baseline_remains_immutable_on_errors_and_missing_sources(self):
         self.write(BASELINE, json.dumps({
@@ -111,6 +115,14 @@ class 示例 {
                 self.assertIn(f'PMD / production** · {status}', rendered)
                 self.assertNotIn('resolved', rendered)
                 self.assertEqual(BASELINE.read_bytes(), before)
+
+    def test_unavailable_live_inventory_is_incomplete(self):
+        self.make_report()
+        self.write(BASELINE, json.dumps({'schemaVersion': 2, 'sha': 'historical', 'scopes': {}}))
+        with patch.object(summary, 'current_pmd_inputs', side_effect=IncompleteReport('Inventory unavailable')):
+            rendered = '\n'.join(summary.summarize())
+        self.assertIn('PMD / production** · incomplete · Inventory unavailable', rendered)
+        self.assertNotIn('resolved', rendered)
 
     def test_diff_and_limited_unicode_hints(self):
         def key(index):

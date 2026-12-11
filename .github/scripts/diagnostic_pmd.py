@@ -77,7 +77,25 @@ def source_index(sources, *, cwd=None):
     return index
 
 
-def pmd(report, scope='production'):
+def current_pmd_inputs():
+    wrapper = Path('gradlew.bat' if os.name == 'nt' else 'gradlew').resolve()
+    command = [str(wrapper), '--offline', '--quiet', '--console=plain', 'readabilityCurrentInputs']
+    try:
+        completed = subprocess.run(command, check=True, capture_output=True, encoding='utf-8', timeout=60)
+        prefix = 'Readability current inputs: '
+        payload, = [line[len(prefix):] for line in completed.stdout.splitlines() if line.startswith(prefix)]
+        scopes = json.loads(payload)
+        if not isinstance(scopes, dict) or set(scopes) != set(PMD_SCOPES):
+            raise ValueError('Unexpected PMD inventory scopes')
+        if any(not isinstance(paths, list) or not all(isinstance(path, str) for path in paths)
+               for paths in scopes.values()):
+            raise ValueError('Unexpected PMD inventory paths')
+        return {scope: frozenset(paths) for scope, paths in scopes.items()}
+    except (OSError, subprocess.SubprocessError, TypeError, ValueError) as error:
+        raise IncompleteReport('Could not verify the current Java input inventory') from error
+
+
+def pmd(report, scope='production', *, current_inputs):
     root = ET.parse(report).getroot()
     if root.tag != '{http://pmd.sourceforge.net/report/2.0.0}pmd':
         raise ReportError('Unexpected PMD XML root')
@@ -104,6 +122,10 @@ def pmd(report, scope='production'):
     expected = frozenset(inputs)
     if not expected or len(expected) != len(inputs):
         raise IncompleteReport('Empty PMD input scope or repeated Java source')
+    current = current_inputs[scope]
+    if expected != current:
+        added, removed = len(current - expected), len(expected - current)
+        raise IncompleteReport(f'Java inputs changed after the PMD scan ({added} added, {removed} removed)')
     content = hashlib.sha256()
     for source in inputs:
         path = Path(java_path(source))

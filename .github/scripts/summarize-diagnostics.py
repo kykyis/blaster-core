@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-from diagnostic_pmd import IncompleteReport, PMD_SCOPES, ReportError, pmd, read_json, sha256
+from diagnostic_pmd import IncompleteReport, PMD_SCOPES, ReportError, current_pmd_inputs, pmd, read_json, sha256
 
 
 QUALITY = Path('gradle/quality')
@@ -129,13 +129,28 @@ def summarize():
     if outcome and outcome != 'success':
         return lines + [f'- **Incomplete** · scan status {quoted(outcome)}. See the static diagnostics step.']
 
-    inputs = []
+    pmd_reports = {}
     for scope in PMD_SCOPES:
         suffix = '' if scope == 'production' else f'-{scope}'
         path = reports / 'readability' / f'cognitive-20{suffix}.xml'
         # Only production is expected in hosted diagnostics. Show locally requested scopes when present.
         if scope == 'production' or path.exists():
-            inputs.append(('PMD', scope, path, pmd))
+            pmd_reports[scope] = path
+
+    current_inputs = {}
+    inventory_error = None
+    if any(path.is_file() for path in pmd_reports.values()):
+        try:
+            current_inputs = current_pmd_inputs()
+        except IncompleteReport as error:
+            inventory_error = error
+
+    def read_pmd(path, scope):
+        if inventory_error is not None and path.is_file():
+            raise inventory_error
+        return pmd(path, scope, current_inputs=current_inputs)
+
+    inputs = [('PMD', scope, path, read_pmd) for scope, path in pmd_reports.items()]
     inputs.extend(('SpotBugs', scope, reports / 'spotbugs' / f'{scope}.xml', spotbugs)
                   for scope in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'))
     inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
