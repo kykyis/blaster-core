@@ -19,7 +19,11 @@ final class ProjectContract {
             if (parts.length != 2 || projects.containsKey(parts[0])) {
                 throw new IllegalStateException("Invalid or duplicate architecture project: " + line);
             }
-            projects.put(parts[0], parts[1].isEmpty() ? Set.of() : Set.of(parts[1].split(",")));
+            var modes = parts[1].split("\\|", -1);
+            if (modes.length != 3) {
+                throw new IllegalStateException("Expected three dependency modes: " + line);
+            }
+            projects.put(parts[0], modes[0].isEmpty() ? Set.of() : Set.of(modes[0].split(",")));
         }
 
         return Map.copyOf(projects);

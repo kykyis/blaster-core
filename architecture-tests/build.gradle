@@ -29,6 +29,60 @@ gradle.projectsEvaluated {
         throw new GradleException("Architecture project inventory mismatch: unclassified ${missing.sort()}, absent ${extra.sort()}")
     }
 }
+// Columns: bytecode, declared compile, runtime packaging.
+def allowedEdges = contract.collectEntries { owner, value ->
+    def modes = value.split('\\|', -1)
+    if (modes.length != 3) {
+        throw new GradleException("Expected three dependency modes for ${owner}")
+    }
+    def targets = modes.collect { it.empty ? [] as Set : it.split(',') as Set }
+    if (targets.flatten().any { !(it in productionProjects) }) {
+        throw new GradleException("Unknown architecture dependency target for ${owner}")
+    }
+    [(owner): targets]
+}
+
+def declaredEdges = provider {
+    productionProjects.collectMany { owner ->
+        def producer = rootProject.project(owner)
+        producer.configurations.collectMany { configuration ->
+            def dependencies = configuration.dependencies.withType(ProjectDependency)
+            if (dependencies.empty) {
+                return []
+            }
+            def mode
+            if (configuration.name in ['api', 'implementation', 'compileOnly', 'compileOnlyApi']) {
+                mode = 1
+            } else if (configuration.name == 'runtimeOnly') {
+                mode = 2
+            } else if (configuration.name in ['testImplementation', 'testRuntimeOnly', 'testCompileOnly', 'testCompileOnlyApi'] ||
+                    (owner == ':blaster-data-local' && configuration.name == 'exampleRuntime')) {
+                return []
+            } else {
+                throw new GradleException("Unclassified project dependency configuration: ${owner}:${configuration.name}")
+            }
+            dependencies.collect { dependency ->
+                [owner, configuration.name, dependency.path, mode]
+            }
+        }
+    }
+}
+
+def verifyDeclaredDependencies = tasks.register('verifyDeclaredDependencies') {
+    group = 'verification'
+    inputs.file(contractFile)
+    inputs.property('declaredEdges', declaredEdges.map { it.collect { edge -> edge.join(' ') }.sort() })
+    doLast {
+        def violations = declaredEdges.get().findAll { owner, configuration, target, mode ->
+            !(target in allowedEdges[owner][mode])
+        }
+        if (!violations.empty) {
+            throw new GradleException("Forbidden declared project dependencies:\n" +
+                    violations.collect { it.join(' ') }.sort().join('\n'))
+        }
+    }
+}
+
 def productionRoots = productionProjects.collectEntries { path ->
     def producer = evaluationDependsOn(path)
     [(path): producer.sourceSets.main.output.classesDirs]
@@ -64,5 +118,6 @@ tasks.register('runtimeApiProbe', Test) {
 }
 
 tasks.named('test', Test) {
+    dependsOn verifyDeclaredDependencies
     filter.excludeTestsMatching 'io.blaster.architecture.RuntimeApiProbe'
 }
