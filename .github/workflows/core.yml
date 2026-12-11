@@ -78,3 +78,7 @@ jobs:
       - name: Probe mandatory guardrail failures
         if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'
         run: bash .github/scripts/probe-guardrails.sh
+
+      - name: Probe architecture contract fixtures
+        if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_name == 'grx-04-05-architecture-contract' && steps.verify.outcome == 'success'
+        run: python .github/scripts/probe-architecture-contract.py

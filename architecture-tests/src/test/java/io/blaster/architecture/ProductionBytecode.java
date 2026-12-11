@@ -44,12 +44,16 @@ record ProductionBytecode(JavaClasses classes, Map<String, String> owners) {
     static ProductionBytecode importRoots(Map<String, List<Path>> roots) throws IOException {
         var owners = new HashMap<String, String>();
         var paths = new ArrayList<Path>();
+        var uniqueRoots = new java.util.HashSet<Path>();
         for (var entry : roots.entrySet()) {
             String project = entry.getKey();
             if (entry.getValue().isEmpty()) {
                 throw new IllegalStateException(project + " has no production class roots");
             }
             for (Path root : entry.getValue()) {
+                if (!uniqueRoots.add(root.toRealPath())) {
+                    throw new IllegalStateException("Duplicate production class root for " + project + ": " + root);
+                }
                 indexRoot(owners, project, root);
                 paths.add(root);
             }

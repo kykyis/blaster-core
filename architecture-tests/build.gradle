@@ -84,6 +84,9 @@ def verifyDeclaredDependencies = tasks.register('verifyDeclaredDependencies') {
 }
 
 def productionRoots = productionProjects.collectEntries { path ->
+    if (rootProject.findProject(path) == null) {
+        throw new GradleException("Architecture contract references absent project: ${path}")
+    }
     def producer = evaluationDependsOn(path)
     [(path): producer.sourceSets.main.output.classesDirs]
 }
