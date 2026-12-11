@@ -11,6 +11,11 @@ dependencies {
 }
 
 def ruleSet = file('gradle/quality/pmd.xml')
+def pmdArguments = { File sourceList, String rules, File output ->
+    ['check', '--file-list', sourceList, '--rulesets', rules, '--use-version', 'java-25',
+     '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
+     '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1']
+}
 def reportLevel = providers.gradleProperty('pmdCalibrationLevel').orElse('20').map { level ->
     if (!(level in ['15', '20', '25'])) {
         throw new GradleException('pmdCalibrationLevel must be 15, 20, or 25')
@@ -127,9 +132,7 @@ def registerReport = { String taskName, String scope ->
             output.parentFile.mkdirs()
             delete(output, metadata.get())
             logger.lifecycle("PMD ${pmdVersion} scanning ${scope} Java files at threshold ${threshold}")
-            args 'check', '--file-list', sourceList, '--rulesets', activeRules, '--use-version', 'java-25',
-                    '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
-                    '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1'
+            args pmdArguments(sourceList, activeRules.path, output)
         }
         doLast {
             def hash = { File input ->
@@ -172,4 +175,26 @@ tasks.register('readabilityCalibration') {
     group = 'verification'
     description = 'Run separate local PMD reports for all Java scopes.'
     dependsOn productionReport, calibrationReports
+}
+
+tasks.register('readabilityFixtureReport', JavaExec) {
+    group = 'verification'
+    description = 'Run the default readability rules on local boundary fixtures.'
+    classpath = pmdTool
+    mainClass = 'net.sourceforge.pmd.cli.PmdCli'
+    javaLauncher = project(':blaster-core').javaToolchains.launcherFor {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+    doFirst {
+        def sources = fileTree('gradle/quality/fixtures/readability') { include '**/*.java' }.files
+        if (sources.empty) {
+            throw new GradleException('No Java readability fixtures')
+        }
+        def sourceList = new File(temporaryDir, 'sources.txt')
+        sourceList.setText(sources.collect { relativePath(it) }.sort().join('\n') + '\n', 'UTF-8')
+        def output = layout.buildDirectory.file('reports/readability/fixtures.xml').get().asFile
+        output.parentFile.mkdirs()
+        delete(output)
+        args pmdArguments(sourceList, ruleSet.path, output)
+    }
 }

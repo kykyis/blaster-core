@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ruleset name="Blaster readability" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
-    <description>Cognitive complexity pilot for production Java.</description>
+    <description>Method readability diagnostics for Java.</description>
     <rule ref="category/java/design.xml/CognitiveComplexity">
         <properties>
             <property name="reportLevel" value="20"/>
+        </properties>
+    </rule>
+    <rule ref="category/java/design.xml/NcssCount">
+        <properties>
+            <property name="methodReportLevel" value="40"/>
+            <!-- Keep this rule scoped to methods and constructors. -->
+            <property name="classReportLevel" value="2147483647"/>
         </properties>
     </rule>
 </ruleset>
