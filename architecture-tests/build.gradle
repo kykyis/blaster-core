@@ -104,6 +104,7 @@ tasks.withType(Test).configureEach {
     inputs.files(productionRoots.values()).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.property('productionProjects', productionProjects)
     inputs.file(contractFile)
+    systemProperty 'blaster.architecture.graphReport', layout.buildDirectory.file('reports/architecture/core-graph.txt').get().asFile.absolutePath
     systemProperty 'blaster.architecture.contract', contractFile.absolutePath
     systemProperty 'blaster.architecture.projects', productionProjects.join(',')
     doFirst {
