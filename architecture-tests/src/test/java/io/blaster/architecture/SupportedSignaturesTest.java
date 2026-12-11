@@ -1,6 +1,9 @@
 package io.blaster.architecture;
 
 import java.io.IOException;
+import java.lang.classfile.Attributes;
+import java.lang.classfile.ClassFile;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -67,6 +70,8 @@ class SupportedSignaturesTest {
         for (var type : production.classes()) {
             if (supported(type, production.owners().get(type.getName()))) {
                 signatures.addAll(inventory(type));
+                var source = type.getSource().orElseThrow().getUri();
+                signatures.addAll(recordComponents(type.getName(), java.nio.file.Files.readAllBytes(Path.of(source))));
             }
         }
         var path = java.nio.file.Path.of(System.getProperty("blaster.architecture.graphReport"))
@@ -112,6 +117,31 @@ class SupportedSignaturesTest {
             }
         }
         return signatures;
+    }
+
+    private static Set<String> recordComponents(String name, byte[] bytes) {
+        var signatures = new TreeSet<String>();
+        ClassFile.of().parse(bytes).findAttribute(Attributes.record()).ifPresent(record -> {
+            var components = record.components();
+            for (int index = 0; index < components.size(); index++) {
+                var component = components.get(index);
+                var generic = component.findAttribute(Attributes.signature())
+                        .map(attribute -> attribute.signature().stringValue()).orElse("");
+                signatures.add("RECORD_COMPONENT " + name + " " + index + " " + component.name().stringValue()
+                        + " " + component.descriptor().stringValue() + " " + generic);
+            }
+        });
+        return signatures;
+    }
+
+    @Test
+    void inventoryIncludesExplicitRecordComponent() throws IOException {
+        var name = SignatureFixtures.ComponentLeak.class.getName();
+        try (var stream = SignatureFixtures.ComponentLeak.class.getResourceAsStream("/"
+                + name.replace('.', '/') + ".class")) {
+            var components = recordComponents(name, java.util.Objects.requireNonNull(stream).readAllBytes());
+            assertTrue(components.stream().anyMatch(line -> line.contains(" 0 value ")));
+        }
     }
 
     private static List<String> modifiers(Set<JavaModifier> modifiers) {
