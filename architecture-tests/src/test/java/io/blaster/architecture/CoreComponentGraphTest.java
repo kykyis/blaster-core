@@ -53,11 +53,13 @@ class CoreComponentGraphTest {
         var report = new ArrayList<String>();
         report.add("Core class inventory: " + owners.size());
         owners.forEach((name, owner) -> report.add(owner + " : " + name));
-        report.add("Strongly connected components: " + cycles(graph));
+        report.add("Strongly connected components: " + cycles(graph).stream().map(Object::toString).sorted().toList());
+        report.add("Component edges: " + witnesses.size());
         witnesses.forEach((edge, evidence) -> {
             report.add(edge);
             evidence.forEach(report::add);
         });
+        report.forEach(System.out::println);
         var path = Path.of(System.getProperty("blaster.architecture.graphReport"));
         Files.createDirectories(path.getParent());
         Files.write(path, report);
