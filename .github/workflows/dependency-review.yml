@@ -4,6 +4,14 @@ on:
   pull_request:
     branches:
       - main
+  workflow_call:
+    inputs:
+      base_sha:
+        required: true
+        type: string
+      head_sha:
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -14,8 +22,8 @@ jobs:
     steps:
       - name: Review dependency changes
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ inputs.base_sha || github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ inputs.head_sha || github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: |
@@ -91,6 +99,9 @@ jobs:
               if isinstance(exc, urllib.error.HTTPError):
                   return 'HTTP ' + str(exc.code)
               return type(exc).__name__
+
+          if base == '0' * 40:
+              incomplete.append('No previous commit is available for comparison')
 
           graph = []
           warnings = []
