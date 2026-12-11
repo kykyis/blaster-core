@@ -40,6 +40,9 @@ final class StateDirectory {
         try {
             var parent = path.getParent().toRealPath();
             path = parent.resolve(path.getFileName());
+            if (!create && Files.notExists(path, NOFOLLOW_LINKS)) {
+                return path;
+            }
             var store = Files.getFileStore(parent);
             var fsType = store.type().toLowerCase(Locale.ROOT);
             if (!(WINDOWS ? WINDOWS_LOCAL : POSIX_LOCAL).contains(fsType)) {
