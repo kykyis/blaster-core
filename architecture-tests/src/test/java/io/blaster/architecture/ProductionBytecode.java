@@ -51,6 +51,9 @@ record ProductionBytecode(JavaClasses classes, Map<String, String> owners) {
                 throw new IllegalStateException(project + " has no production class roots");
             }
             for (Path root : entry.getValue()) {
+                if (!Files.isDirectory(root)) {
+                    throw new IllegalStateException(project + " is missing production class root " + root);
+                }
                 if (!uniqueRoots.add(root.toRealPath())) {
                     throw new IllegalStateException("Duplicate production class root for " + project + ": " + root);
                 }
