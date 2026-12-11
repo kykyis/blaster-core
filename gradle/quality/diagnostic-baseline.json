@@ -1,6 +1,75 @@
 {
+  "schemaVersion": 2,
   "sha": "e366dc5d3212c8556b987ab50886034ef3b8a6a1",
-  "findings": {
+  "scopes": {
+    "PMD": {
+      "production": {
+        "version": "7.30.0",
+        "scopeDefinition": "gradle-main-java-v1",
+        "rulesetSha256": "208b157b730ad8307097cdf3cb08339cb160eb82d951671f0aa2cf4444138b17",
+        "rules": {
+          "CognitiveComplexity": {
+            "definition": "category/java/design.xml/CognitiveComplexity",
+            "properties": {
+              "reportLevel": "20"
+            }
+          }
+        },
+        "findings": [
+          ["CognitiveComplexity", ":blaster-cli", "blaster-cli/src/main/java/io/blaster/cli/StateDirectory.java", "io.blaster.cli.StateDirectory", "open(Path,boolean)"],
+          ["CognitiveComplexity", ":blaster-config", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "io.blaster.config.RunYaml", "data(Node)"],
+          ["CognitiveComplexity", ":blaster-config", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "io.blaster.config.RunYaml", "entries(Map<String,Node>,String,int)"],
+          ["CognitiveComplexity", ":blaster-config", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "io.blaster.config.RunYaml", "groups(Node,List<ClosedConfig.Entry>,int)"],
+          ["CognitiveComplexity", ":blaster-config", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "io.blaster.config.RunYaml", "validate(Node,Map<?,?>,String)"],
+          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/data/PoolBindings.java", "io.blaster.core.internal.data.PoolBindings", "prepare(NamedDataPools,ResourceScope,Predicate<TestPool>,String,boolean)"],
+          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/execution/IterationExecutor.java", "io.blaster.core.internal.execution.IterationExecutor", "executeChain(Chain<?>,UserContext)"],
+          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "io.blaster.core.internal.runtime.UserDrive", "launch(ScenarioPlan,IterationPolicy,BooleanSupplier,boolean,long,boolean)"],
+          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "io.blaster.core.internal.runtime.UserDrive", "run()"],
+          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "io.blaster.core.internal.runtime.UserDrive", "runClosed(ClosedProfile)"],
+          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "io.blaster.core.internal.runtime.UserDrive", "runOpen(OpenProfile)"],
+          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/VuWork.java", "io.blaster.core.internal.runtime.VuWork", "run()"],
+          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/run/Runner.java", "io.blaster.core.run.Runner", "coordinate(UUID,RunPlan,ResourceScope.Ownership,RunControl,DeadlineTimer,List<TestPool>)"],
+          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/run/Runner.java", "io.blaster.core.run.Runner", "start(RunPlan,ResourceScope,Map<String,?>,List<TestPool>,Consumer<RunHandle>)"],
+          ["CognitiveComplexity", ":blaster-data-local", "blaster-data-local/src/main/java/io/blaster/data/local/GeneratorDataProvider.java", "io.blaster.data.local.GeneratorDataProvider.Template", "parseTemplate(String)"],
+          ["CognitiveComplexity", ":blaster-http-api", "blaster-http-api/src/main/java/io/blaster/http/internal/execution/HttpActionExecution.java", "io.blaster.http.internal.execution.HttpActionExecution", "decode(RawResponse,List<Action.NamedCheck<RawResponse>>,Function<RawResponse,T>,Failure.Phase,ActionInvocation)"],
+          ["CognitiveComplexity", ":blaster-http-api", "blaster-http-api/src/main/java/io/blaster/http/response/JsonChecks.java", "io.blaster.http.response.JsonChecks", "sameValue(JsonNode,JsonNode)"]
+        ],
+        "ambiguous": []
+      }
+    },
+    "SpotBugs": {
+      "blaster-core": {
+        "version": "4.10.3",
+        "configuration": "d073e2215d90b23b85107e3bafed15556f7c2b11de2c1b0854a873f0ddb53986",
+        "findings": []
+      },
+      "blaster-http-netty": {
+        "version": "4.10.3",
+        "configuration": "d073e2215d90b23b85107e3bafed15556f7c2b11de2c1b0854a873f0ddb53986",
+        "findings": []
+      },
+      "blaster-data-jdbc": {
+        "version": "4.10.3",
+        "configuration": "d073e2215d90b23b85107e3bafed15556f7c2b11de2c1b0854a873f0ddb53986",
+        "findings": []
+      }
+    },
+    "Forbidden APIs": {
+      "clock": {
+        "version": "3.11",
+        "configuration": "c2315497139157aaefb922ebd4162284fdb15e229450c49cb356852c6407fee8",
+        "patterns": "io/blaster/core/internal/runtime/**/*.class, io/blaster/core/internal/scheduling/**/*.class, io/blaster/core/internal/time/**/*.class",
+        "findings": []
+      },
+      "executor": {
+        "version": "3.11",
+        "configuration": "621116dbf6641885ed8f3b2ee16fc01ee7871bd0b6a9535f488659325ec36e45",
+        "patterns": "io/blaster/core/internal/runtime/**/*.class, io/blaster/core/internal/scheduling/**/*.class, io/blaster/core/internal/time/**/*.class, io/blaster/core/internal/data/**/*.class, io/blaster/core/run/Runner.class, io/blaster/core/run/Runner$*.class",
+        "findings": []
+      }
+    }
+  },
+  "legacyFindings": {
     "PMD": [
       ["CognitiveComplexity", "blaster-cli/src/main/java/io/blaster/cli/StateDirectory.java", "open(Path, boolean)"],
       ["CognitiveComplexity", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "data(Node)"],

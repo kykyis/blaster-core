@@ -1,3 +1,5 @@
+import groovy.json.JsonOutput
+
 def pmdTool = configurations.create('readabilityTool') {
     canBeConsumed = false
     canBeResolved = true
@@ -15,7 +17,13 @@ def reportLevel = providers.gradleProperty('pmdCalibrationLevel').orElse('20').m
     }
     level
 }
-def scopeNames = ['production', 'tests', 'standalone', 'starter']
+def scopeDefinitions = [
+        production: 'gradle-main-java-v1',
+        tests: 'gradle-test-java-v1',
+        standalone: 'standalone-examples-v1',
+        starter: 'cli-starter-java-v1'
+]
+def scopeNames = scopeDefinitions.keySet().toList()
 def inventoryDirectory = layout.buildDirectory.dir('reports/readability/inputs')
 def inventory = tasks.register('readabilityInputs') {
     group = 'verification'
@@ -94,21 +102,63 @@ def registerReport = { String taskName, String scope ->
             def suffix = scope == 'production' ? '' : "-${scope}"
             "reports/readability/cognitive-${level}${suffix}.xml"
         })
+        def metadata = report.map { file -> new File(file.asFile.path + '.json') }
+        def activeRules = ruleSet
+        def sourcesFingerprint = { File list ->
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            list.eachLine('UTF-8') { path ->
+                digest.update(path.getBytes('UTF-8'))
+                digest.update((byte) 0)
+                digest.update(java.security.MessageDigest.getInstance('SHA-256').digest(file(path).bytes))
+            }
+            digest.digest().encodeHex().toString()
+        }
+        def inputFingerprint
         doFirst {
             def threshold = reportLevel.get()
             def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
-            def rules = ruleSet
+            inputFingerprint = sourcesFingerprint(sourceList)
             if (threshold != '20') {
-                rules = new File(temporaryDir, 'calibration.xml')
-                rules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
+                activeRules = new File(temporaryDir, 'calibration.xml')
+                activeRules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
                         "name=\"reportLevel\" value=\"${threshold}\""), 'UTF-8')
             }
             def output = report.get().asFile
             output.parentFile.mkdirs()
+            delete(output, metadata.get())
             logger.lifecycle("PMD ${pmdVersion} scanning ${scope} Java files at threshold ${threshold}")
-            args 'check', '--file-list', sourceList, '--rulesets', rules, '--use-version', 'java-25',
+            args 'check', '--file-list', sourceList, '--rulesets', activeRules, '--use-version', 'java-25',
                     '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
                     '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1'
+        }
+        doLast {
+            def hash = { File input ->
+                java.security.MessageDigest.getInstance('SHA-256').digest(input.bytes).encodeHex().toString()
+            }
+            def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
+            if (inputFingerprint != sourcesFingerprint(sourceList)) {
+                throw new GradleException("Java inputs changed during ${scope} PMD scan")
+            }
+            def rules = new groovy.xml.XmlSlurper().parse(activeRules).rule.collectEntries { rule ->
+                def name = rule.@name.text() ?: rule.@ref.text().tokenize('/').last()
+                def properties = rule.properties.property.collectEntries { property ->
+                    def value = property.@value.text() ?: property.value.text()
+                    [(property.@name.text()): value]
+                }
+                [(name): [definition: rule.@ref.text() ?: rule.@class.text(), properties: properties]]
+            }
+            def data = [
+                    scope: scope,
+                    scopeDefinition: scopeDefinitions[scope],
+                    version: pmdVersion,
+                    rulesetSha256: hash(activeRules),
+                    sourceRulesetSha256: hash(ruleSet),
+                    rules: rules,
+                    reportSha256: hash(report.get().asFile),
+                    sourcesSha256: hash(sourceList),
+                    sourceContentSha256: inputFingerprint
+            ]
+            metadata.get().setText(JsonOutput.toJson(data) + '\n', 'UTF-8')
         }
     }
 }

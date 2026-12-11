@@ -10,14 +10,7 @@ import re
 import xml.etree.ElementTree as ET
 
 
-def pmd(report):
-    root = ET.parse(report).getroot()
-    for source in root.findall('{*}file'):
-        for finding in source.findall('{*}violation'):
-            signature = re.search(r"The method '(.+)' has a cognitive complexity", finding.text or '')
-            symbol = signature[1] if signature else finding.attrib.get('method', '')
-            location = f'{source.attrib["name"]}:{finding.attrib["beginline"]}'
-            yield (finding.attrib['rule'], source.attrib['name'], symbol), location
+from diagnostic_pmd import pmd
 
 
 def spotbugs(report):
@@ -43,7 +36,6 @@ def summarize():
     reports = Path('build/reports')
     baseline = json.loads(Path('gradle/quality/diagnostic-baseline.json').read_text(encoding='utf-8'))
     tools = [
-        ('PMD', [reports / 'readability/cognitive-20.xml'], pmd),
         ('SpotBugs', [reports / 'spotbugs' / f'blaster-{module}.xml'
                       for module in ('core', 'http-netty', 'data-jdbc')], spotbugs),
         ('Forbidden APIs', [reports / 'forbidden-apis' / f'forbidden{kind}Scan.txt'
@@ -53,13 +45,23 @@ def summarize():
     outcome = os.getenv('BLASTER_DIAGNOSTICS_OUTCOME')
     if outcome and outcome != 'success':
         return lines + [f'- Scan status **{html.escape(outcome)}**. See the static diagnostics step.']
+    try:
+        _, findings, ambiguous = pmd(reports / 'readability/cognitive-20.xml')
+        accepted = baseline['scopes']['PMD']['production']
+        remaining = Counter(tuple(key) for key in accepted['findings'])
+        new = Counter(key for key, _ in findings) - remaining
+        lines.append(f'- PMD · {len(findings) + len(ambiguous)} findings, {sum(new.values())} new')
+        lines.extend(f'  - Ambiguous {html.escape(rule)} at {html.escape(location)}'
+                     for rule, location in ambiguous[:5])
+    except (OSError, ET.ParseError, KeyError, ValueError) as error:
+        lines.append(f'- PMD unavailable ({html.escape(str(error))}). See the static diagnostics step.')
     for name, paths, read in tools:
         try:
             findings = [finding for path in paths for finding in read(path)]
         except (OSError, ET.ParseError, KeyError) as error:
             lines.append(f'- {name} unavailable ({type(error).__name__}). See the static diagnostics step.')
             continue
-        remaining = Counter(tuple(key) for key in baseline['findings'][name])
+        remaining = Counter(tuple(key) for key in baseline['legacyFindings'][name])
         new = []
         for key, location in findings:
             if remaining[key]:
