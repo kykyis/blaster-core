@@ -77,27 +77,49 @@ class SupportedSignaturesTest {
 
     private static Set<String> inventory(JavaClass type) {
         var signatures = new TreeSet<String>();
-        signatures.add("TYPE " + type.getName() + " " + type.getTypeParameters());
+        signatures.add("TYPE " + type.getName() + " " + modifiers(type.getModifiers()) + " "
+                + type.getTypeParameters().stream().map(parameter -> parameter.getName() + " extends "
+                        + parameter.getUpperBounds().stream().map(JavaType::getName).toList()).toList());
         type.getSuperclass().ifPresent(parent -> signatures.add(type.getName() + " EXTENDS " + parent.getName()));
         type.getInterfaces().forEach(parent -> signatures.add(type.getName() + " IMPLEMENTS " + parent.getName()));
         for (var field : type.getFields()) {
             if (visible(field.getModifiers())) {
-                signatures.add("FIELD " + field.getFullName() + " : " + field.getType().getName());
+                signatures.add("FIELD " + field.getFullName() + " : " + field.getType().getName() + " " + modifiers(field.getModifiers()));
             }
         }
         for (var method : type.getMethods()) {
             if (visible(method.getModifiers())) {
                 signatures.add("METHOD " + method.getFullName() + " : " + method.getReturnType().getName()
-                        + " " + method.getParameterTypes().stream().map(JavaType::getName).toList());
+                        + " " + method.getParameterTypes().stream().map(JavaType::getName).toList()
+                        + " " + modifiers(method.getModifiers()) + " throws "
+                        + method.getExceptionTypes().stream().map(JavaType::getName).toList());
             }
         }
         for (var constructor : type.getConstructors()) {
             if (visible(constructor.getModifiers())) {
                 signatures.add("CONSTRUCTOR " + constructor.getFullName() + " "
-                        + constructor.getParameterTypes().stream().map(JavaType::getName).toList());
+                        + constructor.getParameterTypes().stream().map(JavaType::getName).toList()
+                        + " " + modifiers(constructor.getModifiers()) + " throws "
+                        + constructor.getExceptionTypes().stream().map(JavaType::getName).toList());
             }
         }
         return signatures;
+    }
+
+    private static List<String> modifiers(Set<JavaModifier> modifiers) {
+        return modifiers.stream().map(Enum::name).sorted().toList();
+    }
+
+    @Test
+    void inventoryIncludesPublicRecordAccessorAndGenericSignature() {
+        var fixtures = new ClassFileImporter().importClasses(
+                SignatureFixtures.GenericLeak.class, SignatureFixtures.ComponentLeak.class);
+        var generic = inventory(fixtures.get(SignatureFixtures.GenericLeak.class));
+        var record = inventory(fixtures.get(SignatureFixtures.ComponentLeak.class));
+        assertTrue(generic.stream().anyMatch(line -> line.contains("GenericLeak.leak()")
+                && line.contains(InternalType.class.getName())));
+        assertTrue(record.stream().anyMatch(line -> line.contains("ComponentLeak.value()")
+                && line.contains(InternalType.class.getName())));
     }
 
     @Test
