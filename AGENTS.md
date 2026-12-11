@@ -27,6 +27,8 @@ Use English for all project content, including code comments, Javadoc, documenta
 
 ## Planning and changes
 
+**MANDATORY CODE STYLE:** All agents modifying Java code MUST read and strictly comply with [docs/CODE_STYLE.md](docs/CODE_STYLE.md). Its requirements apply to newly written and modified code, including production sources, tests, examples, and CLI starter sources. Passing automated formatting and verification checks does not exempt agents from mandatory readability requirements that are not yet enforced automatically.
+
 - Apply the current global delegation policy in `~/.codex/AGENTS.md` for information-intensive work and subagent coordination.
 - Read the current specification, acceptance criteria, and open review notes before changing behavior. Treat reports about an earlier commit as evidence and verify the current implementation.
 - Keep each planned task in its own buildable commit. Put the task ID first when one exists. Put each independent review fix in a separate commit prefixed with `FIX:`. Keep documentation-only changes separate.

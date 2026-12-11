@@ -29,6 +29,102 @@ the contract you changed.
 
 ## Review conventions
 
+**Required readability.** These rules apply to production Java, unit, integration and acceptance tests, examples, and the CLI starter sources.
+
+- Related statements MUST be grouped into logical blocks. Distinct blocks MUST be separated by one blank line. When a method contains several independent phases, give each phase its own block. Validation, preparation, execution, state changes, result handling, and publication commonly form distinct phases.
+- Separate a control statement from neighboring work when the statement forms its own phase. Keep a compact sequence of related guards together. Keep the arms of `if/else` and the parts of `try/catch/finally` together. Keep a local temporary beside its immediate use when both implement one operation.
+- Use blank lines at meaningful boundaries. Keep a cohesive operation together when its order matters. Extract a helper when it clarifies a responsibility or contract. Keep a multiline invocation or builder together as a single operation.
+- Use lambdas and streams for compact mappings, filters, and selections. Keep error handling, state changes, and ordering-sensitive operations visible. Prefer a named operation or explicit control flow for a substantial business decision, deeply nested lambdas, or a pipeline whose phases are hard to read.
+
+### Logical blocks
+
+**Unacceptable**
+
+```java
+public void execute(Request request) {
+    var config = loadConfig(request);
+    var client = createClient(config);
+    var context = createContext(client);
+    if (!context.isReady()) {
+        return;
+    }
+    var result = client.execute(request);
+    var outcome = mapResult(result);
+    metrics.record(outcome);
+    publisher.publish(outcome);
+}
+```
+
+**Required**
+
+```java
+public void execute(Request request) {
+    var config = loadConfig(request);
+    var client = createClient(config);
+    var context = createContext(client);
+
+    if (!context.isReady()) {
+        return;
+    }
+
+    var result = client.execute(request);
+    var outcome = mapResult(result);
+
+    metrics.record(outcome);
+    publisher.publish(outcome);
+}
+```
+
+Preparation, readiness validation, execution and result mapping, and publication effects form distinct logical blocks.
+
+### Lambdas and streams
+
+**Acceptable compact transformation**
+
+```java
+var ids = sources.stream()
+        .filter(Source::enabled)
+        .map(Source::id)
+        .toList();
+```
+
+**Unacceptable when the lambda owns independent business phases**
+
+```java
+requests.forEach(request -> {
+    var result = service.execute(request);
+    if (result.failed()) {
+        failures.record(request.id(), result.error());
+    } else {
+        var outcome = mapResult(result);
+        state.put(request.id(), outcome);
+        publisher.publish(outcome);
+    }
+});
+```
+
+**Required structure for the same ordered work**
+
+```java
+for (var request : requests) {
+    var result = service.execute(request);
+
+    if (result.failed()) {
+        failures.record(request.id(), result.error());
+        continue;
+    }
+
+    var outcome = mapResult(result);
+    state.put(request.id(), outcome);
+
+    publisher.publish(outcome);
+}
+```
+
+This example assumes a List with a defined traversal order and preserves the order of effects for each request. When a library requires a callback, a named operation is acceptable if it preserves the calling thread, first failure, and lock boundaries.
+
+### Existing contract-sensitive conventions
+
 - Group related statements into logical blocks. Name intermediate results when
   their meaning matters across several statements. Preserve the order of
   validation and the first reported error. In `RunYaml.entries`, keep selection
