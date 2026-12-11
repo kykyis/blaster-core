@@ -11,10 +11,17 @@ for attempt in 1 2 3; do
     if (( status == 0 )); then
         exit 0
     fi
-    if (( attempt == 3 )) || ! grep -Eq "Could not (GET|HEAD).*(repo\.maven\.apache\.org|repo1\.maven\.org).*status code 429" "$log"; then
+
+    # Only retry dependency transport/resolution failures. Never conceal
+    # compilation, verification or test failures with another Gradle run.
+    if ! grep -Eq 'Could not (GET|HEAD).*status code 429|Plugin \[id: .*\] was not found in any of the following sources:|Could not resolve (all files for configuration|plugin artifact)|Could not (GET|HEAD|download|resolve).*https?://' "$log"; then
         exit "$status"
     fi
-    delay=$((attempt * 20))
-    echo "Maven Central rate-limited a dependency request. Retrying in $delay seconds."
+    if (( attempt == 3 )); then
+        exit "$status"
+    fi
+
+    delay=$((attempt * 15))
+    echo "Gradle dependency resolution failed. Retrying in $delay seconds (attempt $((attempt + 1))/3)."
     sleep "$delay"
 done
