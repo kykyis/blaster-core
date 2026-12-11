@@ -95,6 +95,18 @@ tasks.register('assertTransitiveApi') {
         local.write_text(original_local, encoding="utf-8")
         contract.write_text(original_contract, encoding="utf-8")
 
+        adapter_edge = ":blaster-data-local=:blaster-api,:blaster-spi|:blaster-api,:blaster-spi||adapter"
+        allowed_adapter_edge = adapter_edge.replace("|:blaster-api,:blaster-spi|",
+            "|:blaster-api,:blaster-spi,:blaster-data-jdbc|")
+        if original_contract.count(adapter_edge) != 1:
+            raise RuntimeError("Adapter fixture contract must be updated")
+        contract.write_text(original_contract.replace(adapter_edge, allowed_adapter_edge), encoding="utf-8")
+        append(local, "dependencies { implementation project(':blaster-data-jdbc') }")
+        run(root, "adapter isolation despite allowed declared edge", task,
+            ":blaster-data-local implementation :blaster-data-jdbc 1")
+        local.write_text(original_local, encoding="utf-8")
+        contract.write_text(original_contract, encoding="utf-8")
+
 
 if __name__ == "__main__":
     main()
