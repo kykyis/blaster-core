@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     env:
-      BLASTER_USE_REPO1: ${{ matrix.platform == 'linux-x64' && 'true' || 'false' }}
+      BLASTER_USE_REPO1: 'false'
       BLASTER_CHECK_NAME: Verify (${{ matrix.platform }})
       BLASTER_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     strategy:
