@@ -93,7 +93,10 @@ class SupportedSignaturesTest {
                 signatures.add("METHOD " + method.getFullName() + " : " + method.getReturnType().getName()
                         + " " + method.getParameterTypes().stream().map(JavaType::getName).toList()
                         + " " + modifiers(method.getModifiers()) + " throws "
-                        + method.getExceptionTypes().stream().map(JavaType::getName).toList());
+                        + method.getExceptionTypes().stream().map(JavaType::getName).toList()
+                        + " typeParameters " + method.getTypeParameters().stream().map(parameter -> parameter.getName()
+                                + " extends " + parameter.getUpperBounds().stream().map(JavaType::getName).toList())
+                                .toList());
             }
         }
         for (var constructor : type.getConstructors()) {
@@ -101,7 +104,11 @@ class SupportedSignaturesTest {
                 signatures.add("CONSTRUCTOR " + constructor.getFullName() + " "
                         + constructor.getParameterTypes().stream().map(JavaType::getName).toList()
                         + " " + modifiers(constructor.getModifiers()) + " throws "
-                        + constructor.getExceptionTypes().stream().map(JavaType::getName).toList());
+                        + constructor.getExceptionTypes().stream().map(JavaType::getName).toList()
+                        + " typeParameters " + constructor.getTypeParameters().stream()
+                                .map(parameter -> parameter.getName() + " extends "
+                                        + parameter.getUpperBounds().stream().map(JavaType::getName).toList())
+                                .toList());
             }
         }
         return signatures;
