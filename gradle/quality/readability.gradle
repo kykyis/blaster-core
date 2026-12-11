@@ -148,6 +148,7 @@ def registerReport = { String taskName, String scope ->
                 [(name): [definition: rule.@ref.text() ?: rule.@class.text(), properties: properties]]
             }
             def data = [
+                    schemaVersion: 1,
                     scope: scope,
                     scopeDefinition: scopeDefinitions[scope],
                     version: pmdVersion,

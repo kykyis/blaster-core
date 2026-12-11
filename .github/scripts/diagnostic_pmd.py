@@ -89,6 +89,8 @@ def pmd(report, scope='production'):
     if not metadata_file.is_file() or not inventory.is_file():
         raise IncompleteReport('Missing PMD completion metadata or Java inputs')
     metadata = read_json(metadata_file)
+    if metadata.get('schemaVersion') != 1:
+        raise IncompleteReport('Unsupported PMD completion metadata')
     if metadata['scope'] != scope:
         raise IncompleteReport(f'Expected scope {scope}, got {metadata["scope"]}')
     if (metadata['reportSha256'] != sha256(report) or metadata['sourcesSha256'] != sha256(inventory)
