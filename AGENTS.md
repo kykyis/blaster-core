@@ -55,4 +55,4 @@ Use English for all project content, including code comments, Javadoc, documenta
 - Verify CI against the full commit SHA. Start with the completed check statuses and Job Summary. For failures, inspect the reported step or test and record the affected platform. A configured matrix, queued workflow, and completed matrix are distinct results.
 - For a same-repository pull request, use the completed push checks for its head SHA. Verify fork pull requests through the dedicated read-only event run.
 - Track diagnostic service runs separately from the required checks. Record the verified SHA, accepted evidence, and outstanding authorization or verification in the stage report when handing work to another session.
-- Follow the [mandatory check approval policy](CODE_STYLE.md#changes-to-mandatory-checks) when changing a verification rule, its scope, or its exceptions.
+- Follow the [mandatory check approval policy](docs/CODE_STYLE.md#changes-to-mandatory-checks) when changing a verification rule, its scope, or its exceptions.

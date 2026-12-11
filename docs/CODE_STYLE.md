@@ -1,8 +1,8 @@
 # Java code style
 
 Blaster Core uses JDK 25 and the checked-in Gradle Wrapper. Spotless applies the
-[Eclipse JDT profile](gradle/quality/eclipse-jdt.properties). The
-[root build](build.gradle) defines the Java sources, import ordering, and encoding.
+[Eclipse JDT profile](../gradle/quality/eclipse-jdt.properties). The
+[root build](../build.gradle) defines the Java sources, import ordering, and encoding.
 
 ## Formatting and checks
 
@@ -33,21 +33,21 @@ the contract you changed.
   their meaning matters across several statements. Preserve the order of
   validation and the first reported error. In `RunYaml.entries`, keep selection
   of the effective model distinct from checks on the resolved scenario.
-  [RunYaml.java](blaster-config/src/main/java/io/blaster/config/RunYaml.java)
+  [RunYaml.java](../blaster-config/src/main/java/io/blaster/config/RunYaml.java)
 - Use a stream for a short transformation or selection. Keep operations that
   mutate state, report errors, or depend on ordering visible in the control flow.
   The final filter in `DataPreflight.resolve` selects needed pools in their
-  original order. [DataPreflight.java](blaster-bootstrap/src/main/java/io/blaster/bootstrap/DataPreflight.java)
+  original order. [DataPreflight.java](../blaster-bootstrap/src/main/java/io/blaster/bootstrap/DataPreflight.java)
 - Keep a longer method together when its steps implement one operation and the
   order is part of the contract. `TransportClient.close` prevents event-loop
   callers from blocking and coordinates shutdown of accepted exchanges and
   shared resources. Changes there need the transport shutdown tests.
-  [TransportClient.java](blaster-http-netty/src/main/java/io/blaster/http/netty/internal/client/TransportClient.java)
+  [TransportClient.java](../blaster-http-netty/src/main/java/io/blaster/http/netty/internal/client/TransportClient.java)
 - Make lock and callback boundaries explicit in lifecycle code. In
   `RunControl.publish`, the run state lock protects selection of the outcome.
   Observer notification happens after leaving the lock. Preserve that boundary
   when changing publication or extracting a helper.
-  [RunControl.java](blaster-core/src/main/java/io/blaster/core/internal/runtime/RunControl.java)
+  [RunControl.java](../blaster-core/src/main/java/io/blaster/core/internal/runtime/RunControl.java)
 
 ## Diagnostic findings
 
@@ -63,12 +63,12 @@ Treat `spotBugsReport` and `forbiddenApisReport` as diagnostic inputs.
 
 Review the full set of inputs that enforce a check before changing it:
 
-- The [Gradle build](build.gradle), subproject build files, [settings](settings.gradle),
-  [wrapper](gradle/wrapper/gradle-wrapper.properties), and plugin versions.
-- The [CI workflow](.github/workflows/core.yml), its verification scripts, and
-  the [quality configuration](gradle/quality), including target selection,
+- The [Gradle build](../build.gradle), subproject build files, [settings](../settings.gradle),
+  [wrapper](../gradle/wrapper/gradle-wrapper.properties), and plugin versions.
+- The [CI workflow](../.github/workflows/core.yml), its verification scripts, and
+  the [quality configuration](../gradle/quality), including target selection,
   rules, thresholds, exclusions, and suppressions.
-- The JUnit XML verifier, [architecture tests](architecture-tests/src/test),
+- The JUnit XML verifier, [architecture tests](../architecture-tests/src/test),
   and required contract tests, including their assertions and fixtures.
 
 Get explicit owner approval before weakening a check, changing a threshold,

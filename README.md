@@ -32,6 +32,8 @@ The installed CLI is under `blaster-cli/build/install/blaster/`. Build a ZIP wit
 Run `./gradlew spotlessCheck` for formatting or `./gradlew :blaster-core:test` for focused Core tests.
 On Windows, use the same tasks with `gradlew.bat`.
 
+See the [Java code style guide](docs/CODE_STYLE.md) for formatting and review conventions.
+
 The [Core verification workflow](.github/workflows/core.yml) runs the full `check` on Linux x64 and
 `./gradlew platformCheck assemble :blaster-cli:installDist` on macOS ARM64. On Windows x64, it runs the
 same platform tasks with `gradlew.bat`. The platform profile includes the product tests and the acceptance
