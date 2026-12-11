@@ -3,25 +3,33 @@
 
 from collections import Counter
 import html
-import json
 import os
 from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
+from diagnostic_pmd import IncompleteReport, PMD_SCOPES, ReportError, current_pmd_inputs, pmd, read_json, sha256
 
-def pmd(report):
+
+QUALITY = Path('gradle/quality')
+HINT_LIMIT = 5
+
+
+def spotbugs(report, scope):
     root = ET.parse(report).getroot()
-    for source in root.findall('{*}file'):
-        for finding in source.findall('{*}violation'):
-            signature = re.search(r"The method '(.+)' has a cognitive complexity", finding.text or '')
-            symbol = signature[1] if signature else finding.attrib.get('method', '')
-            location = f'{source.attrib["name"]}:{finding.attrib["beginline"]}'
-            yield (finding.attrib['rule'], source.attrib['name'], symbol), location
-
-
-def spotbugs(report):
-    root = ET.parse(report).getroot()
+    if root.tag != 'BugCollection':
+        raise ReportError('Unexpected SpotBugs XML root')
+    errors = root.find('Errors')
+    totals = root.find('FindBugsSummary')
+    if errors is None or totals is None or int(totals.attrib['total_classes']) <= 0:
+        raise IncompleteReport('Missing SpotBugs scan totals or no classes scanned')
+    if int(errors.attrib['errors']) or int(errors.attrib['missingClasses']):
+        raise ReportError('SpotBugs reported analysis errors or missing classes')
+    project = root.find('Project')
+    if project is None or not any(f'/{scope}/build/' in (jar.text or '').replace(chr(92), '/')
+                                  for jar in project.findall('Jar')):
+        raise IncompleteReport(f'SpotBugs input does not match {scope}')
+    findings = []
     for finding in root.findall('BugInstance'):
         owner = finding.find('Class').attrib['classname']
         member = finding.find('Method')
@@ -30,45 +38,132 @@ def spotbugs(report):
         symbol = member.attrib.get('name', '') + member.attrib.get('signature', '') if member is not None else ''
         source = finding.find('SourceLine')
         location = f'{source.attrib["sourcepath"]}:{source.attrib.get("start", "?")}' if source is not None else owner
-        yield (finding.attrib['type'], owner, symbol), location
+        findings.append(((finding.attrib['type'], owner, symbol), location))
+    if len(findings) != int(totals.attrib['total_bugs']):
+        raise IncompleteReport('SpotBugs findings do not match reported total')
+    configuration = sha256(QUALITY / 'spotbugs-include.xml')
+    return {'version': root.attrib['version'], 'configuration': configuration}, findings, []
 
 
-def forbidden(report):
+def forbidden(report, scope):
+    text = report.read_text(encoding='utf-8')
+    header = re.match(r'Forbidden APIs (\S+)\nClass patterns: ([^\n]+)\nExit: (\d+)\n', text)
+    totals = re.search(r'Scanned (\d+) class file\(s\).*?, (\d+) error\(s\)\.', text)
+    if header is None or totals is None or int(totals[1]) <= 0:
+        raise IncompleteReport('Missing Forbidden APIs scan totals or no classes scanned')
+    if header[3] not in ('0', '1'):
+        raise ReportError(f'Forbidden APIs failed with exit {header[3]}')
+    if f'forbidden-{scope}.txt' not in text:
+        raise IncompleteReport(f'Forbidden APIs input does not match {scope}')
     pattern = r'Forbidden method invocation: ([^\n]+)\n[^\n]*?\bin (\S+) \(([^\n]+)\)'
-    for rule, owner, location in re.findall(pattern, report.read_text(encoding='utf-8')):
-        yield (rule, owner, ''), location
+    findings = [((rule, owner, ''), location) for rule, owner, location in re.findall(pattern, text)]
+    if len(findings) != int(totals[2]) or bool(findings) != (header[3] == '1'):
+        raise ReportError('Forbidden APIs scan totals do not match parsed findings')
+    return {'version': header[1], 'patterns': header[2],
+            'configuration': sha256(QUALITY / f'forbidden-{scope}.txt')}, findings, []
+
+
+def quoted(value):
+    return '<code>' + html.escape(str(value)) + '</code>'
+
+
+def comparison(tool, scope, data, accepted):
+    metadata, findings, ambiguous = data
+    label = f'{tool} / {scope}'
+    lines = [f'- **{label}** · {len(findings) + len(ambiguous)} findings']
+    if accepted is None:
+        lines[0] += ' · baseline missing'
+        return lines
+    if accepted['version'] != metadata['version'] or any(metadata.get(key) != accepted[key]
+                                                          for key in ('configuration', 'patterns', 'scopeDefinition') if key in accepted):
+        lines[0] += ' · incompatible tool version or configuration'
+        return lines
+
+    current = Counter(key for key, _ in findings)
+    previous = Counter(tuple(key) for key in accepted['findings'])
+    unresolved = Counter(rule for rule, _ in ambiguous)
+    historical = Counter(key[0] for key in accepted.get('ambiguous', []))
+    rules = {key[0] for key in current | previous} | unresolved.keys() | historical.keys()
+    if tool == 'PMD':
+        rules |= metadata['rules'].keys() | accepted['rules'].keys()
+
+    new = Counter()
+    for rule in sorted(rules):
+        title = '  - ' + quoted(rule)
+        if tool == 'PMD' and (metadata['rules'].get(rule) is None or
+                              metadata['rules'].get(rule) != accepted['rules'].get(rule)):
+            count = sum(value for key, value in current.items() if key[0] == rule) + unresolved[rule]
+            lines.append(f'{title} · {count} findings · baseline missing or incompatible rule')
+            continue
+        if unresolved[rule] or historical[rule]:
+            lines.append(f'{title} · incomplete identity comparison'
+                         f' · {unresolved[rule]} current and {historical[rule]} historical ambiguous')
+            continue
+        rule_current = Counter({key: count for key, count in current.items() if key[0] == rule})
+        rule_previous = Counter({key: count for key, count in previous.items() if key[0] == rule})
+        rule_new = rule_current - rule_previous
+        new.update(rule_new)
+        lines.append(f'{title} · {sum((rule_current & rule_previous).values())} existing'
+                     f' · {sum(rule_new.values())} new · {sum((rule_previous - rule_current).values())} resolved')
+    if not rules:
+        lines.append('  - 0 existing · 0 new · 0 resolved')
+
+    hints = [f'Ambiguous {quoted(rule)} at {quoted(location)}' for rule, location in sorted(ambiguous)]
+    for key, location in sorted(findings):
+        if new[key]:
+            hints.append(f'New {quoted(key[0])} at {quoted(location)}')
+            new[key] -= 1
+    lines.extend(f'  - {hint}' for hint in hints[:HINT_LIMIT])
+    if len(hints) > HINT_LIMIT:
+        lines.append(f'  - {len(hints) - HINT_LIMIT} more locations in the diagnostic report')
+    return lines
 
 
 def summarize():
     reports = Path('build/reports')
-    baseline = json.loads(Path('gradle/quality/diagnostic-baseline.json').read_text(encoding='utf-8'))
-    tools = [
-        ('PMD', [reports / 'readability/cognitive-20.xml'], pmd),
-        ('SpotBugs', [reports / 'spotbugs' / f'blaster-{module}.xml'
-                      for module in ('core', 'http-netty', 'data-jdbc')], spotbugs),
-        ('Forbidden APIs', [reports / 'forbidden-apis' / f'forbidden{kind}Scan.txt'
-                            for kind in ('Clock', 'Executor')], forbidden),
-    ]
-    lines = ['', '### Linux static diagnostics', '', f'- Baseline `{baseline["sha"]}`']
+    baseline = read_json(QUALITY / 'diagnostic-baseline.json')
+    lines = ['', '### Linux static diagnostics', '', '- Baseline ' + quoted(baseline['sha'])]
+    if baseline['schemaVersion'] != 2:
+        return lines + ['- **Error** · unsupported diagnostic baseline schema']
     outcome = os.getenv('BLASTER_DIAGNOSTICS_OUTCOME')
     if outcome and outcome != 'success':
-        return lines + [f'- Scan status **{html.escape(outcome)}**. See the static diagnostics step.']
-    for name, paths, read in tools:
+        return lines + [f'- **Incomplete** · scan status {quoted(outcome)}. See the static diagnostics step.']
+
+    pmd_reports = {}
+    for scope in PMD_SCOPES:
+        suffix = '' if scope == 'production' else f'-{scope}'
+        path = reports / 'readability' / f'cognitive-20{suffix}.xml'
+        # Only production is expected in hosted diagnostics. Show locally requested scopes when present.
+        if scope == 'production' or path.exists():
+            pmd_reports[scope] = path
+
+    current_inputs = {}
+    inventory_error = None
+    if any(path.is_file() for path in pmd_reports.values()):
         try:
-            findings = [finding for path in paths for finding in read(path)]
-        except (OSError, ET.ParseError, KeyError) as error:
-            lines.append(f'- {name} unavailable ({type(error).__name__}). See the static diagnostics step.')
-            continue
-        remaining = Counter(tuple(key) for key in baseline['findings'][name])
-        new = []
-        for key, location in findings:
-            if remaining[key]:
-                remaining[key] -= 1
-            else:
-                new.append((key[0], location))
-        counts = ', '.join(f'{html.escape(rule)} × {count}' for rule, count in sorted(Counter(rule for rule, _ in new).items()))
-        lines.append(f'- {name} · {len(findings)} findings, {len(new)} new' + (f' ({counts})' if counts else ''))
-        lines.extend(f'  - `{html.escape(rule)}` at `{html.escape(location)}`' for rule, location in sorted(new)[:5])
+            current_inputs = current_pmd_inputs()
+        except IncompleteReport as error:
+            inventory_error = error
+
+    def read_pmd(path, scope):
+        if inventory_error is not None and path.is_file():
+            raise inventory_error
+        return pmd(path, scope, current_inputs=current_inputs)
+
+    inputs = [('PMD', scope, path, read_pmd) for scope, path in pmd_reports.items()]
+    inputs.extend(('SpotBugs', scope, reports / 'spotbugs' / f'{scope}.xml', spotbugs)
+                  for scope in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'))
+    inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
+                  for scope in ('clock', 'executor'))
+
+    scopes = baseline['scopes']
+    for tool, scope, path, read in inputs:
+        try:
+            lines.extend(comparison(tool, scope, read(path, scope), scopes.get(tool, {}).get(scope)))
+        except (FileNotFoundError, IncompleteReport) as error:
+            lines.append(f'- **{tool} / {scope}** · incomplete · {html.escape(str(error))}')
+        except (OSError, ET.ParseError, AttributeError, KeyError, ValueError) as error:
+            lines.append(f'- **{tool} / {scope}** · error · {html.escape(str(error))}')
     return lines
 
 

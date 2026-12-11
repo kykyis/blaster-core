@@ -1,3 +1,5 @@
+import groovy.json.JsonOutput
+
 def pmdTool = configurations.create('readabilityTool') {
     canBeConsumed = false
     canBeResolved = true
@@ -9,51 +11,232 @@ dependencies {
 }
 
 def ruleSet = file('gradle/quality/pmd.xml')
+def pmdLauncher = providers.provider {
+    project(':blaster-core').javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }.get()
+}
+def pilot = providers.gradleProperty('readabilityPilot').orElse('').get()
+def profiles = ['': [], dense: ['dense'], lambda: ['lambda'], all: ['dense', 'lambda']]
+if (!profiles.containsKey(pilot)) {
+    throw new GradleException('readabilityPilot must be dense, lambda, or all')
+}
+def pilotRuleSets = profiles[pilot].collect { name -> file("gradle/quality/pmd-${name}.xml") }
+def pilotSources = fileTree('gradle/quality/readability-rules') { include '**/*.java' }
+def compileRules = tasks.register('compileReadabilityRules', JavaCompile) {
+    source pilotSources
+    classpath = pmdTool
+    destinationDirectory = layout.buildDirectory.dir('readability-rules/classes')
+    javaCompiler = project(':blaster-core').javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+    sourceCompatibility = '25'
+    targetCompatibility = '25'
+    options.encoding = 'UTF-8'
+}
+def pmdArguments = { File sourceList, String rules, File output ->
+    ['check', '--file-list', sourceList, '--rulesets', rules, '--use-version', 'java-25',
+     '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
+     '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1']
+}
 def reportLevel = providers.gradleProperty('pmdCalibrationLevel').orElse('20').map { level ->
     if (!(level in ['15', '20', '25'])) {
         throw new GradleException('pmdCalibrationLevel must be 15, 20, or 25')
     }
     level
 }
-def productionSources = files(provider {
-    subprojects.findAll { it.path != ':architecture-tests' }.collect { project ->
-        project.extensions.findByType(SourceSetContainer)?.findByName('main')?.allJava
-    }.findAll { it != null }
-})
-
-tasks.register('readabilityReport', JavaExec) {
-    group = 'verification'
-    description = 'Report cognitive complexity in production Java sources.'
-    classpath = pmdTool
-    mainClass = 'net.sourceforge.pmd.cli.PmdCli'
-    javaLauncher = project(':blaster-core').javaToolchains.launcherFor {
-        languageVersion = JavaLanguageVersion.of(25)
+def scopeDefinitions = [
+        production: 'gradle-main-java-v1',
+        tests: 'gradle-test-java-v1',
+        standalone: 'standalone-examples-v1',
+        starter: 'cli-starter-java-v1'
+]
+def scopeNames = scopeDefinitions.keySet().toList()
+def inventoryDirectory = layout.buildDirectory.dir('reports/readability/inputs')
+def collectReadabilityInputs = {
+    def sources = scopeNames.collectEntries { name -> [(name): []] }
+    def problems = []
+    def recordTarget = { String scope, String target, Collection<File> entries ->
+        if (entries.empty) {
+            problems.add("Empty Java target: ${target}")
+        }
+        sources[scope].addAll(entries)
     }
-    inputs.files(productionSources).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.file(ruleSet).withPathSensitivity(PathSensitivity.NONE)
-    inputs.property('reportLevel', reportLevel)
-    def report = layout.buildDirectory.file(reportLevel.map { "reports/readability/cognitive-${it}.xml" })
-    outputs.file(report)
+    def sourceDirectories = []
+    subprojects.each { module ->
+        def sets = module.extensions.findByType(SourceSetContainer)
+        if (sets != null) {
+            sets.each { sourceDirectories.addAll(it.java.srcDirs) }
+            if (module.path != ':architecture-tests') {
+                recordTarget('production', "${module.path} main", sets.main.allJava.files)
+            }
+            recordTarget('tests', "${module.path} test", sets.test.allJava.files)
+        }
+    }
+    readabilityStandaloneSources.each { tree ->
+        recordTarget('standalone', relativePath(tree.dir), tree.files)
+    }
+    readabilityStarterSources.files.each { source ->
+        recordTarget('starter', relativePath(source), source.isFile() ? [source] : [])
+    }
+
+    def assigned = [:]
+    sources.each { scope, entries ->
+        entries.each { source ->
+            def path = relativePath(source.canonicalFile)
+            def previous = assigned.putIfAbsent(path, scope)
+            if (previous != null) {
+                problems.add("Duplicate Java input: ${path} (${previous}, ${scope})")
+            }
+        }
+    }
+    def checkoutRoots = (subprojects.collect { it.file('src') } + sourceDirectories + file('examples')).toSet()
+    def checkoutSources = checkoutRoots.collectMany { root ->
+        fileTree(root) {
+            include '**/*.java'
+            exclude '**/build/**', '**/.gradle/**'
+        }.files
+    }.collect { relativePath(it.canonicalFile) }.toSet()
+    (checkoutSources - assigned.keySet()).each { path -> problems.add("Unregistered Java input: ${path}") }
+    if (!problems.empty) {
+        throw new GradleException(problems.sort().join('\n'))
+    }
+    sources.collectEntries { scope, entries ->
+        [(scope): entries.collect { relativePath(it.canonicalFile) }.sort()]
+    }
+}
+
+tasks.register('readabilityCurrentInputs') {
+    group = 'verification'
+    description = 'Print the current readability inputs without changing the saved scan inventory.'
+    doLast {
+        logger.quiet("Readability current inputs: ${JsonOutput.toJson(collectReadabilityInputs())}")
+    }
+}
+
+def inventory = tasks.register('readabilityInputs') {
+    group = 'verification'
+    description = 'Validate the Java inventory and write one sorted source list per readability scope.'
+    doLast {
+        def directory = inventoryDirectory.get().asFile
+        directory.mkdirs()
+        scopeNames.each { name -> new File(directory, "${name}.txt").delete() }
+        collectReadabilityInputs().each { scope, paths ->
+            new File(directory, "${scope}.txt").setText(paths.join('\n') + '\n', 'UTF-8')
+            logger.lifecycle("Readability inputs: ${scope} ${paths.size()}")
+        }
+    }
+}
+
+def registerReport = { String taskName, String scope ->
+    tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        description = "Report readability diagnostics in ${scope} Java sources."
+        dependsOn inventory
+        def extraRules = scope == 'production' ? pilotRuleSets : []
+        classpath = extraRules ? files(pmdTool, compileRules) : pmdTool
+        mainClass = 'net.sourceforge.pmd.cli.PmdCli'
+        javaLauncher = pmdLauncher
+        // Run for every requested diagnostic invocation, including runs with unchanged inputs.
+        def report = layout.buildDirectory.file(reportLevel.map { level ->
+            def suffix = scope == 'production' ? '' : "-${scope}"
+            "reports/readability/cognitive-${level}${suffix}.xml"
+        })
+        def metadata = report.map { file -> new File(file.asFile.path + '.json') }
+        def activeRules = ruleSet
+        def sourcesFingerprint = { File list ->
+            def digest = java.security.MessageDigest.getInstance('SHA-256')
+            list.eachLine('UTF-8') { path ->
+                digest.update(path.getBytes('UTF-8'))
+                digest.update((byte) 0)
+                digest.update(java.security.MessageDigest.getInstance('SHA-256').digest(file(path).bytes))
+            }
+            digest.digest().encodeHex().toString()
+        }
+        def inputFingerprint
+        doFirst {
+            def threshold = reportLevel.get()
+            def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
+            inputFingerprint = sourcesFingerprint(sourceList)
+            if (threshold != '20') {
+                activeRules = new File(temporaryDir, 'calibration.xml')
+                activeRules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
+                        "name=\"reportLevel\" value=\"${threshold}\""), 'UTF-8')
+            }
+            def output = report.get().asFile
+            output.parentFile.mkdirs()
+            delete(output, metadata.get())
+            logger.lifecycle("PMD ${pmdVersion} scanning ${scope} Java files at threshold ${threshold}")
+            args pmdArguments(sourceList, ([activeRules] + extraRules)*.path.join(','), output)
+        }
+        doLast {
+            def hash = { File input ->
+                java.security.MessageDigest.getInstance('SHA-256').digest(input.bytes).encodeHex().toString()
+            }
+            def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
+            if (inputFingerprint != sourcesFingerprint(sourceList)) {
+                throw new GradleException("Java inputs changed during ${scope} PMD scan")
+            }
+            def declarations = ([activeRules] + extraRules).collectMany { rules ->
+                new groovy.xml.XmlSlurper().parse(rules).rule.toList()
+            }
+            def rules = declarations.collectEntries { rule ->
+                def name = rule.@name.text() ?: rule.@ref.text().tokenize('/').last()
+                def properties = rule.properties.property.collectEntries { property ->
+                    def value = property.@value.text() ?: property.value.text()
+                    [(property.@name.text()): value]
+                }
+                [(name): [definition: rule.@ref.text() ?: rule.@class.text(), properties: properties]]
+            }
+            def data = [
+                    schemaVersion: 1,
+                    scope: scope,
+                    scopeDefinition: scopeDefinitions[scope],
+                    version: pmdVersion,
+                    rulesetSha256: hash(activeRules),
+                    sourceRulesetSha256: hash(ruleSet),
+                    pilotInputs: (extraRules ? extraRules + pilotSources.files.toList() : []).collectEntries { input ->
+                        [(relativePath(input)): hash(input)]
+                    },
+                    rules: rules,
+                    reportSha256: hash(report.get().asFile),
+                    sourcesSha256: hash(sourceList),
+                    sourceContentSha256: inputFingerprint
+            ]
+            metadata.get().setText(JsonOutput.toJson(data) + '\n', 'UTF-8')
+        }
+    }
+}
+
+def productionReport = registerReport('readabilityReport', 'production')
+def calibrationReports = (scopeNames - 'production').collect { scope ->
+    registerReport("readability${scope.capitalize()}Report", scope)
+}
+tasks.register('readabilityCalibration') {
+    group = 'verification'
+    description = 'Run separate local PMD reports for all Java scopes.'
+    dependsOn productionReport, calibrationReports
+}
+
+tasks.register('readabilityFixtureReport', JavaExec) {
+    group = 'verification'
+    description = 'Run the selected readability rules on local boundary fixtures.'
+    classpath = pilotRuleSets ? files(pmdTool, compileRules) : pmdTool
+    mainClass = 'net.sourceforge.pmd.cli.PmdCli'
+    javaLauncher = pmdLauncher
     doFirst {
-        def threshold = reportLevel.get()
-        def sources = productionSources.files.collect { relativePath(it) }.sort()
-        if (sources.isEmpty()) {
-            throw new GradleException('No production Java sources for PMD')
+        def sources = fileTree('gradle/quality/fixtures/readability') { include '**/*.java' }.files.toList()
+        def crlf = sources.find { it.name == 'CrLfFixture.java' }
+        if (crlf != null) {
+            def copy = new File(temporaryDir, crlf.name)
+            copy.setText(crlf.getText('UTF-8').replace('\r\n', '\n').replace('\n', '\r\n'), 'UTF-8')
+            sources.remove(crlf)
+            sources.add(copy)
+        }
+        if (sources.empty) {
+            throw new GradleException('No Java readability fixtures')
         }
         def sourceList = new File(temporaryDir, 'sources.txt')
-        sourceList.setText(sources.join('\n') + '\n', 'UTF-8')
-        def rules = ruleSet
-        if (threshold != '20') {
-            rules = new File(temporaryDir, 'calibration.xml')
-            rules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
-                    "name=\"reportLevel\" value=\"${threshold}\""), 'UTF-8')
-        }
-        def output = report.get().asFile
+        sourceList.setText(sources.collect { relativePath(it) }.sort().join('\n') + '\n', 'UTF-8')
+        def output = layout.buildDirectory.file('reports/readability/fixtures.xml').get().asFile
         output.parentFile.mkdirs()
-        logger.lifecycle("PMD ${pmdVersion} scanning ${sources.size()} production Java files at threshold ${threshold}")
-        // A single worker keeps parsing deterministic on the production baseline.
-        args 'check', '--file-list', sourceList, '--rulesets', rules, '--use-version', 'java-25',
-                '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
-                '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1'
+        delete(output)
+        args pmdArguments(sourceList, ([ruleSet] + pilotRuleSets)*.path.join(','), output)
     }
 }

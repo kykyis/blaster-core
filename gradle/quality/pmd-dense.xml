@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="Blaster dense statement pilot" xmlns="http://pmd.sourceforge.net/ruleset/2.0.0">
+    <description>Optional PMD pilot for dense Java statement blocks.</description>
+    <rule name="DenseStatementBlock" language="java" class="io.blaster.quality.pmd.DenseStatementBlock"
+          message="Block contains more than eight direct statements without a blank line.">
+        <description>Reports once per block when a continuous run exceeds eight direct statements.</description>
+        <priority>3</priority>
+    </rule>
+</ruleset>
