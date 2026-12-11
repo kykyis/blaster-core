@@ -48,7 +48,7 @@ Use English for all project content, including code comments, Javadoc, documenta
 
 ## Build and verification
 
-- Use JDK 25 through `JAVA_HOME` and the checked-in Gradle 9.6.1 wrapper. Run `./gradlew check` from the repository root or `.\gradlew.bat check` on Windows. The standard checks must run without Docker.
+- Use JDK 25 through `JAVA_HOME` and the checked-in Gradle Wrapper. Run `./gradlew check` from the repository root or `.\gradlew.bat check` on Windows. The standard checks must run without Docker.
 - Before committing, run the focused tests for the changed modules and `./gradlew spotlessCheck` for Java changes. Run `./gradlew check` when the full verification contract is in scope. Use `./gradlew :blaster-api:test :blaster-core:test` for focused API and Core checks.
 - Use controlled clocks and explicit timer delivery in deadline tests. Use latches or barriers with bounded waits to order concurrent events. Reproduce a reported bug through the affected entry point and keep the regression check when existing tests missed it.
 - Run the relevant checks before committing. For distribution acceptance, build from a clean checkout and run the unpacked launcher outside the source tree against a loopback fixture. Cover both ordinary completion and shutdown, and preserve logs that explain a failure.
