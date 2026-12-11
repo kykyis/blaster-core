@@ -54,7 +54,9 @@ the verification matrix with read-only permissions. For same-repository pull req
 Core job is intentionally skipped to avoid duplicating the push checks. Match the SHA in Job Summary to the revision under review.
 
 The [Dependency Review workflow](.github/workflows/dependency-review.yml) runs for pull requests
-targeting `main`, including fork pull requests, with a read-only token. Job Summary records the
+targeting `main`, including fork pull requests, with a read-only token. Pushes to `main` also run the
+same review after the dependency submission attempt, comparing the previous and new branch heads.
+Job Summary records the
 compared commits, dependency changes returned by GitHub, and known vulnerabilities of severity
 `low` or higher across all dependency scopes. Findings are diagnostic and merging does not depend
 on this check. The workflow bounds the size of Job Summary and uploads zero Actions artifacts.
