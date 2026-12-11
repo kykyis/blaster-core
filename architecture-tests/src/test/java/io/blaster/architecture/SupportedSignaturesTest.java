@@ -61,6 +61,46 @@ class SupportedSignaturesTest {
     }
 
     @Test
+    void reportSupportedSurface() throws IOException {
+        var production = ProductionBytecode.load();
+        var signatures = new TreeSet<String>();
+        for (var type : production.classes()) {
+            if (supported(type, production.owners().get(type.getName()))) {
+                signatures.addAll(inventory(type));
+            }
+        }
+        var path = java.nio.file.Path.of(System.getProperty("blaster.architecture.graphReport"))
+                .resolveSibling("supported-signatures.txt");
+        java.nio.file.Files.createDirectories(path.getParent());
+        java.nio.file.Files.write(path, signatures);
+    }
+
+    private static Set<String> inventory(JavaClass type) {
+        var signatures = new TreeSet<String>();
+        signatures.add("TYPE " + type.getName() + " " + type.getTypeParameters());
+        type.getSuperclass().ifPresent(parent -> signatures.add(type.getName() + " EXTENDS " + parent.getName()));
+        type.getInterfaces().forEach(parent -> signatures.add(type.getName() + " IMPLEMENTS " + parent.getName()));
+        for (var field : type.getFields()) {
+            if (visible(field.getModifiers())) {
+                signatures.add("FIELD " + field.getFullName() + " : " + field.getType().getName());
+            }
+        }
+        for (var method : type.getMethods()) {
+            if (visible(method.getModifiers())) {
+                signatures.add("METHOD " + method.getFullName() + " : " + method.getReturnType().getName()
+                        + " " + method.getParameterTypes().stream().map(JavaType::getName).toList());
+            }
+        }
+        for (var constructor : type.getConstructors()) {
+            if (visible(constructor.getModifiers())) {
+                signatures.add("CONSTRUCTOR " + constructor.getFullName() + " "
+                        + constructor.getParameterTypes().stream().map(JavaType::getName).toList());
+            }
+        }
+        return signatures;
+    }
+
+    @Test
     void rejectsLeaksThroughNestedGenericsAndRecordComponents() {
         var fixtures = new ClassFileImporter().importClasses(
                 SignatureFixtures.GenericLeak.class, SignatureFixtures.ComponentLeak.class, InternalType.class);
