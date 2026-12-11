@@ -57,7 +57,8 @@ The [Dependency Review workflow](.github/workflows/dependency-review.yml) runs f
 targeting `main`, including fork pull requests, with a read-only token. Pushes to `main` also run the
 same review after the dependency submission attempt, comparing the previous and new branch heads.
 This includes direct commits to `main` as well as merge and fast-forward updates; the review still
-runs if dependency submission fails, and reports incomplete dependency evidence explicitly.
+runs if dependency submission fails, and explicitly reports incomplete dependency evidence.
+A successful review job indicates that the diagnostic completed, not necessarily that dependency evidence is complete.
 Job Summary records the
 compared commits, dependency changes returned by GitHub, and known vulnerabilities of severity
 `low` or higher across all dependency scopes. Findings are diagnostic and merging does not depend
