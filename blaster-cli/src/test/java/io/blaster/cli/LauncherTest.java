@@ -157,7 +157,8 @@ class LauncherTest {
         var path = temp.resolve("private");
         var id = UUID.randomUUID().toString();
         assertEquals(2, invoke(launcher, "stop", "1-1-1-1-1", "--state-dir", path.toString()).code());
-        assertEquals(2, invoke(launcher, "stop", id, "--state-dir", path.toString()).code());
+        var unknownRun = invoke(launcher, "stop", id, "--state-dir", path.toString());
+        assertEquals(2, unknownRun.code(), () -> "Unknown run: " + unknownRun);
         assertFalse(Files.exists(path));
         Files.createFile(path);
         assertEquals(3, invoke(launcher, "stop", id, "--state-dir", path.toString()).code());
