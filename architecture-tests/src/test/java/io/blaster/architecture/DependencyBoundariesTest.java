@@ -35,10 +35,19 @@ class DependencyBoundariesTest {
 
     @Test
     void rejectsDirectAdapterImplementationReference() {
-        var failure = assertThrows(AssertionError.class,
-                () -> checkFixture(DependencyFixtures.AdapterReference.class, ":blaster-data-local",
-                        Map.of("io.blaster.http.netty.NettyHttpTransport", ":blaster-http-netty")));
-        assertTrue(failure.getMessage().contains("Adapter isolation"));
+        var owner = ":blaster-data-local";
+        var target = ":blaster-http-netty";
+        var bytecode = fixtureBytecode(DependencyFixtures.AdapterReference.class, owner,
+                Map.of("io.blaster.http.netty.NettyHttpTransport", target));
+        var allowed = new java.util.HashMap<>(PROJECT_DEPENDENCIES);
+        var targets = new java.util.HashSet<>(allowed.get(owner));
+        targets.add(target);
+        allowed.put(owner, Set.copyOf(targets));
+
+        assertAllowed(bytecode, allowed, Set.of());
+        var failure = assertThrows(AssertionError.class, () -> assertAllowed(bytecode, allowed, adapters()));
+        assertTrue(failure.getMessage().contains("Adapter isolation: " + owner + " -> " + target));
+        assertTrue(failure.getMessage().lines().skip(1).allMatch(line -> line.startsWith("Adapter isolation:")));
     }
 
     // HTTP API exposes Jackson by contract. Config validates JSON and the local
@@ -83,21 +92,29 @@ class DependencyBoundariesTest {
     }
 
     private static void checkFixture(Class<?> fixture, String owner, Map<String, String> targetOwners) {
+        assertAllowed(fixtureBytecode(fixture, owner, targetOwners));
+    }
+
+    private static ProductionBytecode fixtureBytecode(Class<?> fixture, String owner, Map<String, String> targetOwners) {
         var owners = new java.util.HashMap<>(targetOwners);
         owners.put(fixture.getName(), owner);
-        assertAllowed(new ProductionBytecode(new ClassFileImporter().importClasses(fixture), owners));
+        return new ProductionBytecode(new ClassFileImporter().importClasses(fixture), owners);
     }
 
     static void assertAllowed(ProductionBytecode bytecode) {
+        assertAllowed(bytecode, PROJECT_DEPENDENCIES, adapters());
+    }
+
+    private static void assertAllowed(ProductionBytecode bytecode, Map<String, Set<String>> projectDependencies,
+            Set<String> adapterOwners) {
         var violations = new ArrayList<String>();
-        var adapterOwners = adapters();
         for (var caller : bytecode.classes()) {
             String owner = bytecode.owners().get(caller.getName());
             for (var dependency : caller.getDirectDependenciesFromSelf()) {
                 var target = dependency.getTargetClass();
                 var targetOwner = bytecode.owners().get(target.getName());
                 if (targetOwner != null && !owner.equals(targetOwner)
-                        && !PROJECT_DEPENDENCIES.get(owner).contains(targetOwner)) {
+                        && !projectDependencies.get(owner).contains(targetOwner)) {
                     violations.add(owner + " -> " + target.getName() + " (" + targetOwner + "): "
                             + dependency.getDescription());
                 }

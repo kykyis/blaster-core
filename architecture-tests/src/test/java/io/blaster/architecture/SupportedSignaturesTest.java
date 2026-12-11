@@ -34,9 +34,16 @@ class SupportedSignaturesTest {
                     "io.blaster.http.request", "io.blaster.http.response", "io.blaster.http.transport"),
             ":blaster-core", Set.of("io.blaster.core.lifecycle", "io.blaster.core.run",
                     "io.blaster.core.run.plan", "io.blaster.core.run.result"),
-            ":blaster-bootstrap", Set.of("io.blaster.bootstrap"));
-    private static final Set<String> CLI_ENTRY_POINTS = Set.of(
-            "io.blaster.cli.Launcher", "io.blaster.cli.OrderApplication");
+            ":blaster-bootstrap", Set.of("io.blaster.bootstrap"),
+            ":blaster-config", Set.of("io.blaster.config"));
+    private static final Map<String, Set<String>> ENTRY_POINTS = Map.of(
+            ":blaster-cli", Set.of("io.blaster.cli.Launcher", "io.blaster.cli.OrderApplication"),
+            ":blaster-http-netty", Set.of("io.blaster.http.netty.NettyHttpTransport",
+                    "io.blaster.http.netty.NettyHttpSettings", "io.blaster.http.netty.TlsTrustStore"),
+            ":blaster-data-local", Set.of("io.blaster.data.local.CsvDataProvider",
+                    "io.blaster.data.local.JsonDataProvider", "io.blaster.data.local.GeneratorDataProvider",
+                    "io.blaster.data.local.InMemoryDataProvider"),
+            ":blaster-data-jdbc", Set.of("io.blaster.data.jdbc.JdbcDataProvider"));
 
     @Test
     void productionSignaturesExposeOnlyExternalTypes() throws IOException {
@@ -53,11 +60,14 @@ class SupportedSignaturesTest {
                                                                 && accessible(type)),
                                                 () -> "A3 has no accessible types for " + project + " package "
                                                         + packageName)));
-        for (String name : CLI_ENTRY_POINTS) {
-            assertTrue(production.classes().stream().anyMatch(type -> name.equals(type.getName()) && accessible(type)
-                    && ":blaster-cli".equals(production.owners().get(name))),
-                    () -> "A3 is missing CLI entry point " + name);
+        for (var entry : ENTRY_POINTS.entrySet()) {
+            for (String name : entry.getValue()) {
+                assertTrue(production.classes().stream().anyMatch(type -> name.equals(type.getName())
+                        && accessible(type) && entry.getKey().equals(production.owners().get(name))),
+                        () -> "A3 is missing entry point " + name);
+            }
         }
+        assertDocumentedEntryPoints(production);
         assertSignatures(production.classes().stream()
                 .filter(type -> supported(type, production.owners().get(type.getName())))
                 .toList());
@@ -195,7 +205,29 @@ class SupportedSignaturesTest {
 
     private static boolean supported(JavaClass type, String project) {
         return accessible(type) && (SUPPORTED_PACKAGES.getOrDefault(project, Set.of()).contains(type.getPackageName())
-                || (":blaster-cli".equals(project) && CLI_ENTRY_POINTS.contains(type.getName())));
+                || supportedEntryPoint(type, ENTRY_POINTS.getOrDefault(project, Set.of())));
+    }
+
+    private static boolean supportedEntryPoint(JavaClass type, Set<String> entryPoints) {
+        return entryPoints.contains(type.getName())
+                || type.getEnclosingClass().map(parent -> supportedEntryPoint(parent, entryPoints)).orElse(false);
+    }
+
+    private static void assertDocumentedEntryPoints(ProductionBytecode production) {
+        var documented = Map.of(
+                "io.blaster.config.ScenarioRegistry", ":blaster-config",
+                "io.blaster.config.ScenarioRegistry$Registration", ":blaster-config",
+                "io.blaster.http.netty.NettyHttpTransport", ":blaster-http-netty",
+                "io.blaster.http.netty.NettyHttpSettings", ":blaster-http-netty",
+                "io.blaster.data.local.CsvDataProvider", ":blaster-data-local",
+                "io.blaster.data.local.GeneratorDataProvider$Settings", ":blaster-data-local",
+                "io.blaster.data.jdbc.JdbcDataProvider$Settings", ":blaster-data-jdbc");
+        for (var entry : documented.entrySet()) {
+            assertTrue(production.classes().stream().anyMatch(type -> entry.getKey().equals(type.getName())
+                    && entry.getValue().equals(production.owners().get(type.getName()))
+                    && supported(type, entry.getValue())),
+                    () -> "A3 omits documented Java entry point " + entry.getKey());
+        }
     }
 
     private static boolean accessible(JavaClass type) {
