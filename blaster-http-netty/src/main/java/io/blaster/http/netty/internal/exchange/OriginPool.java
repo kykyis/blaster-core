@@ -137,35 +137,43 @@ public final class OriginPool {
         stopAdmission();
         var outcome = new CompletableFuture<Void>();
         try {
-            loop.execute(() -> {
-                idle.clear();
-                waiting.clear();
-                var closingChannels = new ArrayList<CompletableFuture<Void>>();
-                for (Channel channel : List.copyOf(channels)) {
-                    var closed = new CompletableFuture<Void>();
-                    closingChannels.add(closed);
-                    try {
-                        channel.close().addListener(future -> {
-                            if (future.isSuccess()) {
-                                closed.complete(null);
-                            } else {
-                                closed.completeExceptionally(future.cause());
-                            }
-                        });
-                    } catch (RuntimeException | Error cause) {
-                        closed.completeExceptionally(cause);
-                    }
-                }
-                CompletableFuture.allOf(closingChannels.toArray(CompletableFuture<?>[]::new))
-                        .whenComplete((done, error) -> {
-                            var failures = new CloseFailures();
-                            closingChannels.forEach(stage -> failures.run(stage::join));
-                            failures.complete(outcome);
-                        });
-            });
+            loop.execute(() -> closeChannels(outcome));
         } catch (RuntimeException cause) {
             outcome.completeExceptionally(cause);
         }
         return outcome;
+    }
+
+    private void closeChannels(CompletableFuture<Void> outcome) {
+        idle.clear();
+        waiting.clear();
+
+        var closingChannels = new ArrayList<CompletableFuture<Void>>();
+        for (Channel channel : List.copyOf(channels)) {
+            closingChannels.add(closeChannel(channel));
+        }
+
+        CompletableFuture.allOf(closingChannels.toArray(CompletableFuture<?>[]::new))
+                .whenComplete((done, error) -> {
+                    var failures = new CloseFailures();
+                    closingChannels.forEach(stage -> failures.run(stage::join));
+                    failures.complete(outcome);
+                });
+    }
+
+    private static CompletableFuture<Void> closeChannel(Channel channel) {
+        var closed = new CompletableFuture<Void>();
+        try {
+            channel.close().addListener(future -> {
+                if (future.isSuccess()) {
+                    closed.complete(null);
+                } else {
+                    closed.completeExceptionally(future.cause());
+                }
+            });
+        } catch (RuntimeException | Error cause) {
+            closed.completeExceptionally(cause);
+        }
+        return closed;
     }
 }
