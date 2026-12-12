@@ -79,10 +79,12 @@ public final class CsvDataProvider implements DataProvider<CsvDataProvider.Setti
         } catch (InvalidPathException invalid) {
             throw new FileSettingException("path");
         }
+
         var delimiter = (String) fields.getOrDefault("delimiter", ",");
         if (delimiter.length() != 1 || !validDelimiter(delimiter.charAt(0))) {
             throw new FileSettingException("delimiter");
         }
+
         long bytes = ((Number) fields.getOrDefault("maxInputBytes", 16 * 1024 * 1024)).longValue();
         int characters = ((Number) fields.getOrDefault("maxRowCharacters", 64 * 1024)).intValue();
         var label = input.sensitiveFields().contains("path") ? "CSV source from environment" : path.toString();

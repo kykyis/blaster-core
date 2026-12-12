@@ -141,6 +141,7 @@ public final class JsonDataProvider implements DataProvider<JsonDataProvider.Set
                 if (parser.currentToken() != JsonToken.PROPERTY_NAME) {
                     throw problem("Expected a JSON field");
                 }
+
                 var name = parser.currentName();
                 DataSchema.Column column;
                 try {
@@ -148,12 +149,14 @@ public final class JsonDataProvider implements DataProvider<JsonDataProvider.Set
                 } catch (IllegalArgumentException unknown) {
                     throw problem("Unknown JSON field");
                 }
+
                 field = column.name();
                 int index = columns.indexOf(column);
                 if (present[index]) {
                     throw problem("Duplicate JSON field");
                 }
                 present[index] = true;
+
                 var token = parser.nextToken();
                 values[index] = value(column, token);
                 checkLength(start);

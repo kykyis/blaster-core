@@ -36,9 +36,12 @@ final class DataPreflight {
 
     static List<Selection> resolve(RunPlan plan, DataPlan data, DataProviderCatalog catalog) {
         validateRequirementOwners(plan, data);
+
         var sources = indexSources(data, catalog);
+
         var pools = resolvePools(data, sources);
         var needed = new LinkedHashSet<String>();
+
         require(data.runRequirements(), "/run/pools", null, pools, needed);
         for (var scenario : plan.preparedScenarios()) {
             var path = scenarioPoolsPath(scenario.id());
@@ -69,10 +72,12 @@ final class DataPreflight {
         for (var pool : data.pools()) {
             var path = "/data/pools/" + escape(pool.name());
             unique(pools, pool.name(), path);
+
             var source = sources.get(pool.source());
             if (source == null) {
                 throw new DataValidationException(path + "/source", "Unknown data source: " + pool.source());
             }
+
             PoolOptions options;
             try {
                 options = pool.options();
@@ -89,6 +94,7 @@ final class DataPreflight {
             if (options.snapshot() && !source.finite()) {
                 throw new DataValidationException(path + "/strategy", "Policy requires a finite source");
             }
+
             pools.put(pool.name(), new Selection(pool, source,
                     new DataSeed(data.seed(), pool.name(), pool.scope().name()), options, new LinkedHashSet<>()));
         }
@@ -144,6 +150,7 @@ final class DataPreflight {
             if (selected == null) {
                 throw new DataValidationException(itemPath, "Missing required data pool");
             }
+
             var scope = selected.pool().scope();
             if (scenario == null && (scope == PoolSpec.Scope.SCENARIO || scope == PoolSpec.Scope.USER)) {
                 throw new DataValidationException(itemPath, "Run hooks cannot require this pool scope");
@@ -151,6 +158,7 @@ final class DataPreflight {
             if (scenario != null) {
                 selected.scenarios().add(scenario);
             }
+
             for (var column : requirement.schema().columns()) {
                 var field = itemPath + "/columns/" + escape(column.name());
                 DataSchema.Column declared;
@@ -163,6 +171,7 @@ final class DataPreflight {
                     throw new DataValidationException(field, "Required column is incompatible");
                 }
             }
+
             needed.add(name);
         }
     }

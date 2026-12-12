@@ -164,6 +164,7 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
                     if (end < 0 || end - i > 16) {
                         throw new IllegalArgumentException("Invalid template token");
                     }
+
                     var token = template.substring(i, end).split(":", -1);
                     if (token.length != 2 || !token[1].matches("[0-9]{1,5}")) {
                         throw new IllegalArgumentException("Invalid template token");
@@ -172,11 +173,13 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
                     if (count < 1) {
                         throw new IllegalArgumentException("Template token length must be positive");
                     }
+
                     var alphabet = switch (token[0]) {
                         case "digit" -> DIGIT;
                         case "alpha" -> ALPHA;
                         default -> throw new IllegalArgumentException("Unknown template token");
                     };
+
                     addLiteral(parts, literal);
                     parts.add(new Part(null, alphabet, count));
                     length += count;

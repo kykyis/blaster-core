@@ -88,13 +88,16 @@ public final class RunYaml {
 
     private ClosedConfig read() {
         Node root = document();
+
         validate(root, SCHEMA, "");
+
         var run = mapping(root, "");
         int cap = positive(run.get("maxActiveUsers"), "/maxActiveUsers");
         if (run.containsKey("profile") == run.containsKey("scenarios")
                 || run.containsKey("profile") && run.containsKey("groups")) {
             throw error(Kind.STRUCTURE, "/profile", "Expected exactly one of inline scenarios or an external profile");
         }
+
         var clients = new LinkedHashMap<String, ClosedConfig.Client>();
         if (run.containsKey("clients")) {
             mapping(run.get("clients"), "/clients").forEach((name, client) -> {
@@ -103,12 +106,14 @@ public final class RunYaml {
                 clients.put(name, client(fields, path));
             });
         }
+
         var data = run.containsKey("data") ? data(run.get("data")) : DataConfiguration.EMPTY;
         if (!run.containsKey("profile")) {
             var entries = entries(run, "scenario", cap);
             return new ClosedConfig(source, cap, entries, groups(run.get("groups"), entries, cap), positions, clients,
                     null, exclusions, data);
         }
+
         var reference = string(run.get("profile"), "/profile");
         try (var input = openProfile(reference)) {
             var origin = new RunYaml(input.source(), environment, registry, overrides);
@@ -130,6 +135,7 @@ public final class RunYaml {
         var common = run.get("model");
         var names = new java.util.HashSet<String>();
         var scenarios = ((SequenceNode) run.get("scenarios")).getValue();
+
         for (int i = 0; i < scenarios.size(); i++) {
             var path = "/scenarios/" + i;
             var scenario = mapping(scenarios.get(i), path);
@@ -137,12 +143,14 @@ public final class RunYaml {
             if (!names.add(name)) {
                 throw error(Kind.SEMANTIC, path + "/name", "Duplicate scenario name");
             }
+
             var registration = string(scenario.get(key), path + "/" + key);
             var reason = registry == null ? null : registry.disabledReason(registration, key.equals("path"));
             if (reason != null) {
                 exclusions.put(name, reason);
                 continue;
             }
+
             var modelPath = path + "/model";
             var modelNode = scenario.get("model");
             if (!grouped.contains(name)) {
@@ -154,9 +162,11 @@ public final class RunYaml {
             } else if (overrides.containsKey(name)) {
                 throw error(Kind.SEMANTIC, modelPath, "Java model overrides require an independent scenario");
             }
+
             if (modelNode != null) {
                 validate(modelNode, schemaDefinition("model"), modelPath);
             }
+
             BigDecimal tph = scenario.containsKey("tph") ? decimal(scenario.get("tph"), path + "/tph") : null;
             boolean percent = modelNode != null && mapping(modelNode, modelPath).containsKey("startPercent");
             if (percent && (tph == null || grouped.contains(name))) {
@@ -166,17 +176,21 @@ public final class RunYaml {
             if (!percent && tph != null) {
                 throw error(Kind.SEMANTIC, path + "/tph", "tph requires an open percentage model");
             }
+
             entries.add(new ClosedConfig.Entry(name, registration,
                     modelNode == null ? null : model(modelNode, modelPath, cap, tph), i));
         }
+
         for (var override : overrides.keySet()) {
             if (!names.contains(override)) {
                 throw error(Kind.SEMANTIC, "/scenarios", "Java override names an unknown scenario '" + override + "'");
             }
         }
+
         if (entries.isEmpty()) {
             throw error(Kind.SEMANTIC, "/scenarios", "No enabled scenarios: " + exclusions);
         }
+
         return entries;
     }
 
@@ -197,6 +211,7 @@ public final class RunYaml {
         if (lower == null || upper == null) {
             return upper == null ? lower : upper;
         }
+
         var previous = mapping(lower, path);
         var local = mapping(upper, path);
         var type = local.get("type");
@@ -204,6 +219,7 @@ public final class RunYaml {
                 && !string(type, path + "/type").equals(string(previous.get("type"), path + "/type"))) {
             return upper;
         }
+
         var combined = new ArrayList<NodeTuple>();
         for (var field : ((MappingNode) lower).getValue()) {
             var name = ((ScalarNode) field.getKeyNode()).getValue();
@@ -231,6 +247,7 @@ public final class RunYaml {
                     : settings.duration().toNanos() + "ns", origin);
             addSetting(fields, "startVus", Tag.INT, settings.startVus(), origin);
             addSetting(fields, "startUsersPerSecond", Tag.FLOAT, settings.startUsersPerSecond(), origin);
+
             if (settings.segments() != null) {
                 var target = segmentTarget(settings, inherited, path);
                 var parts = settings.segments().stream().map(part -> partNode(part, target, origin)).toList();
@@ -238,6 +255,7 @@ public final class RunYaml {
                 javaNodes.put(segments, origin);
                 fields.add(new NodeTuple(scalar(Tag.STR, "segments"), segments));
             }
+
             var node = new MappingNode(Tag.MAP, fields, DumperOptions.FlowStyle.BLOCK);
             javaNodes.put(node, origin);
             return node;
@@ -341,6 +359,7 @@ public final class RunYaml {
             sources.add(dataSource(entry.getKey(), entry.getValue()));
         }
         var pools = new ArrayList<PoolSpec>();
+
         mapping(sections.get("pools"), "/data/pools").forEach((name, input) -> {
             var path = "/data/pools/" + escape(name);
             var fields = mapping(input, path);
@@ -351,6 +370,7 @@ public final class RunYaml {
             var strategy = fields.containsKey("strategy")
                     ? enumValue(PoolSpec.Strategy.class, fields.get("strategy"), path + "/strategy")
                     : PoolSpec.Strategy.SEQUENTIAL;
+
             if (strategy != PoolSpec.Strategy.SEQUENTIAL && strategy != PoolSpec.Strategy.UNIQUE) {
                 throw error(Kind.SEMANTIC, path + "/strategy", "Unsupported data pool strategy in YAML");
             }
@@ -365,6 +385,7 @@ public final class RunYaml {
                     }
                 }
             }
+
             var key = fields.containsKey("uniqueKey") ? string(fields.get("uniqueKey"), path + "/uniqueKey") : null;
             int maxRows = fields.containsKey("maxRows")
                     ? positive(fields.get("maxRows"), path + "/maxRows")
@@ -372,6 +393,7 @@ public final class RunYaml {
             long maxBytes = fields.containsKey("maxBytes")
                     ? positiveLong(fields.get("maxBytes"), path + "/maxBytes")
                     : PoolOptions.DEFAULT_MAX_BYTES;
+
             pools.add(new PoolSpec(name, sourceName, scope, strategy, PoolSpec.Exhaustion.FAIL,
                     maxRows, maxBytes, null, key));
         });
@@ -385,6 +407,7 @@ public final class RunYaml {
         if (!provider.equals("csv")) {
             throw error(Kind.SEMANTIC, path + "/provider", "Unsupported data provider in YAML");
         }
+
         var settingsPath = path + "/settings";
         var settings = mapping(fields.get("settings"), settingsPath);
         var values = new LinkedHashMap<String, Object>();
@@ -412,6 +435,7 @@ public final class RunYaml {
                 values.put(key, positive(value, field));
             }
         }
+
         var schema = dataSchema((SequenceNode) fields.get("columns"), path + "/columns");
         return new DataConfiguration.Source(name, provider, schema,
                 new FileSettings(source.toAbsolutePath().normalize().getParent(), values, sensitive));
@@ -460,6 +484,7 @@ public final class RunYaml {
         if (!reference.matches()) {
             return new ClosedConfig.Client(protocol, value);
         }
+
         var variable = reference.group(1);
         var resolved = environment.apply(variable);
         if (resolved == null) {
@@ -485,6 +510,7 @@ public final class RunYaml {
                 if (!names.add(name)) {
                     throw error(Kind.SEMANTIC, path + "/name", "Duplicate group name");
                 }
+
                 var memberPath = path + "/members";
                 var members = mapping(group.get("members"), memberPath);
                 for (var key : members.keySet()) {
@@ -498,6 +524,7 @@ public final class RunYaml {
                                 "Member must name an unassigned scenario without its own model");
                     }
                 }
+
                 var weights = new LinkedHashMap<String, Integer>();
                 for (var entry : entries) {
                     var key = entry.name();
@@ -511,6 +538,7 @@ public final class RunYaml {
                 if (weights.values().stream().noneMatch(weight -> weight > 0)) {
                     throw error(Kind.SEMANTIC, memberPath, "At least one weight must be positive");
                 }
+
                 groups.add(new ClosedConfig.Group(name, model(group.get("model"), path + "/model", cap, null), weights,
                         i));
             }
@@ -552,16 +580,19 @@ public final class RunYaml {
                 var rate = decimal(model.get("usersPerSecond"), path + "/usersPerSecond");
                 return new OpenProfile(rate, duration(model.get("duration"), path + "/duration"));
             }
+
             boolean percent = model.containsKey("startPercent");
             if (percent && tph == null) {
                 throw error(Kind.SEMANTIC, path + "/startPercent", "Percentage rates require an external scenario tph");
             }
+
             var startField = percent ? "startPercent" : "startUsersPerSecond";
             var targetField = percent ? "toPercent" : "toUsersPerSecond";
             var factor = percent ? tph.movePointLeft(2) : BigDecimal.ONE;
             var start = decimal(model.get(startField), path + "/" + startField).multiply(factor);
             var unit = percent ? Duration.ofHours(1) : Duration.ofSeconds(1);
             var profile = new OpenProfile(start, unit, parts(model, path, targetField, 0, factor));
+
             if (!model.containsKey("repeat")) {
                 return profile;
             }
@@ -647,14 +678,17 @@ public final class RunYaml {
             if (bytes.length > MAX_BYTES) {
                 throw error(Kind.STRUCTURE, "", "Document exceeds 1048576 bytes");
             }
+
             var content = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
             if (json) {
                 JSON.readTree(content);
             }
+
             var yaml = new Yaml(settings);
             if (!json) {
                 rejectAnchorsAndAliases(yaml, content);
             }
+
             var documents = yaml.composeAll(new StringReader(content)).iterator();
             if (!documents.hasNext()) {
                 throw error(Kind.STRUCTURE, "", "Expected one document");
@@ -663,6 +697,7 @@ public final class RunYaml {
             if (documents.hasNext()) {
                 throw error(Kind.STRUCTURE, "", "Expected one document");
             }
+
             mark("", root);
             return root;
         } catch (JacksonException invalid) {
@@ -766,6 +801,7 @@ public final class RunYaml {
     private Map<String, Node> validateMapping(Node node, Map<?, ?> schema, String path) {
         var fields = mapping(node, path);
         Map<?, ?> properties = schema.get("properties") instanceof Map<?, ?> known ? known : Map.of();
+
         fields.forEach((key, child) -> {
             var childPath = path + "/" + escape(key);
             if (properties.get(key) instanceof Map<?, ?> property) {
