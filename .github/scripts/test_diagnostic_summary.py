@@ -147,6 +147,32 @@ class 示例 {
         self.assertIn('incomplete identity comparison', lines)
         self.assertNotIn('resolved', lines)
 
+    def test_partial_diagnostic_failure_keeps_completed_scopes(self):
+        self.write(BASELINE, json.dumps({'schemaVersion': 2, 'sha': 'historical', 'scopes': {}}))
+        self.write(QUALITY / 'forbidden-resource.txt', 'java.lang.Thread#start()\n')
+        reports = Path('build/reports/forbidden-apis')
+        header = 'Forbidden APIs 3.11\nClass patterns: Core\n'
+        self.write(reports / 'forbiddenClockScan.txt', header + 'Exit: none\nStatus: ERROR\n')
+        self.write(reports / 'forbiddenExecutorScan.txt', header + 'Exit: 0\nStatus: INCOMPLETE\n'
+                   + ''.join(f'Delegation outside scope: A -> B{i}\n' for i in range(8)))
+        self.write(reports / 'forbiddenResourceScan.txt', header + 'Exit: 1\nStatus: FINDINGS\n'
+                   'Ownership review: A (A.java:2) calls java.lang.Thread#start()\n'
+                   'Reading API signatures: forbidden-resource.txt\n'
+                   'ERROR: Forbidden method invocation: java.lang.Thread#start()\n'
+                   'ERROR:   in A (A.java:2)\n'
+                   'Scanned 1 class file(s) for forbidden API invocations (in 0.1s), 1 error(s).\n')
+        with patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'failure'}):
+            rendered = '\n'.join(summary.summarize())
+        self.assertIn('diagnostic step failed', rendered)
+        self.assertIn('clock** · error', rendered)
+        self.assertIn('executor** · incomplete · 8 coverage issues', rendered)
+        self.assertEqual(rendered.count('Delegation outside scope: A -&gt;'), summary.HINT_LIMIT)
+        self.assertNotIn('0 findings', rendered)
+        self.assertIn('resource** · 1 findings · baseline missing', rendered)
+        self.assertIn('Ownership review · 1', rendered)
+        with patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'skipped'}):
+            self.assertNotIn('resource', '\n'.join(summary.summarize()))
+
     def test_parsers_validate_text_and_xml_totals(self):
         self.write(QUALITY / 'forbidden-clock.txt', 'java.lang.System#currentTimeMillis()\n')
         text_report = Path('clock.txt')

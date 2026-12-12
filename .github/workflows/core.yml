@@ -67,7 +67,7 @@ jobs:
         if: runner.os == 'Linux' && !cancelled() && steps.verify.outcome == 'success'
         id: diagnostics
         continue-on-error: true
-        run: bash .github/scripts/gradle-with-central-retry.sh --no-daemon readabilityReport spotBugsReport forbiddenApisReport
+        run: bash .github/scripts/gradle-with-central-retry.sh --no-daemon --continue -PreadabilityPilot=all readabilityReport spotBugsReport forbiddenApisReport
 
       - name: Report diagnostic findings
         if: always() && runner.os == 'Linux'
