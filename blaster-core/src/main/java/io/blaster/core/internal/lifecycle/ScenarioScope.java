@@ -60,6 +60,6 @@ public final class ScenarioScope {
 
     public void close(ScopeResult result, CleanupFailures failures, Consumer<Error> onFatal) {
         lifecycle.close(result, failures, onFatal);
-        ResourceScopeAccess.close(poolResources, failures, onFatal);
+        poolResources.closeWith(failures.resourceObserver(onFatal));
     }
 }

@@ -6,7 +6,6 @@ import java.util.List;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
-import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 
 import org.junit.jupiter.api.Test;
 
@@ -32,8 +31,8 @@ class ResourceScopeTest {
         });
         var primary = new Failure("BROKEN", BODY, null);
 
-        ResourceScopeAccess.close(scope, cleanup, error -> fail(error));
-        ResourceScopeAccess.close(scope, cleanup, error -> fail(error));
+        scope.closeWith(cleanup.resourceObserver(error -> fail(error)));
+        scope.closeWith(cleanup.resourceObserver(error -> fail(error)));
         assertEquals(List.of(2, 1), order);
         assertSame(primary, cleanup.primary(primary));
         assertEquals(List.of(second, first), cleanup.all().stream().map(Failure::cause).toList());
@@ -73,11 +72,45 @@ class ResourceScopeTest {
 
         var owner = scope.transferToRun();
         var cleanup = new CleanupFailures();
-        ResourceScopeAccess.close(owner, cleanup, error -> {
+        owner.closeWith(cleanup.resourceObserver(error -> {
             throw reporting;
-        });
-        ResourceScopeAccess.close(owner, cleanup, error -> fail(error));
+        }));
+        owner.closeWith(cleanup.resourceObserver(error -> fail(error)));
         assertEquals(List.of(2, 1), order);
         assertEquals(List.of(failure, reporting), cleanup.all().stream().map(Failure::cause).toList());
+    }
+
+    @Test
+    void reportsEachCloseBeforeTheNextAndContinuesAfterObserverFailure() {
+        var scope = new ResourceScope();
+        var events = new ArrayList<String>();
+        var resourceFailure = new IOException();
+        var observerFailure = new IllegalStateException();
+        var last = scope.register(() -> events.add("last"));
+        var first = scope.register(() -> {
+            events.add("first");
+            throw resourceFailure;
+        });
+
+        assertThrows(NullPointerException.class, () -> scope.closeWith(null));
+        var owner = scope.transferToRun();
+        assertThrows(IllegalStateException.class, () -> scope.closeWith((resource, failure) -> fail()));
+        var thrown = assertThrows(IllegalStateException.class, () -> owner.closeWith((resource, failure) -> {
+            assertFalse(Thread.holdsLock(scope));
+            if (resource == first) {
+                assertSame(resourceFailure, failure);
+                events.add("failed");
+                throw observerFailure;
+            }
+
+            assertSame(last, resource);
+            assertNull(failure);
+            events.add("closed");
+        }));
+
+        assertSame(observerFailure, thrown);
+        assertEquals(0, thrown.getSuppressed().length);
+        assertEquals(List.of("first", "failed", "last", "closed"), events);
+        owner.closeWith((resource, failure) -> fail());
     }
 }

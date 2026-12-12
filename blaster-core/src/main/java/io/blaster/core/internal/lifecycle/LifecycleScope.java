@@ -42,6 +42,6 @@ public final class LifecycleScope<C, R> {
             }
         }
 
-        ResourceScopeAccess.close(resources, failures, onFatal);
+        resources.closeWith(failures.resourceObserver(onFatal));
     }
 }

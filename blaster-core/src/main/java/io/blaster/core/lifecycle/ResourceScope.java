@@ -1,24 +1,19 @@
 package io.blaster.core.lifecycle;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.Objects;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 import io.blaster.api.data.NamedDataPools;
 import io.blaster.api.state.ScopedState;
-import io.blaster.core.internal.lifecycle.CleanupFailures;
-import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 
 /**
  * Owns resources registered during one lifecycle. Registration is serialized with
  * handoff and close. A scope passed to a runner accepts registrations until handoff.
  */
 public final class ResourceScope implements AutoCloseable {
-    static {
-        ResourceScopeAccess.install(ResourceScope::closeWithDiagnostics, Ownership::closeWithDiagnostics);
-    }
-
     private enum State {
         OPEN, TRANSFERRED, CLOSED
     }
@@ -70,40 +65,88 @@ public final class ResourceScope implements AutoCloseable {
         closeAndThrow(false);
     }
 
-    private void closeAndThrow(boolean owner) throws Exception {
-        var failures = new CleanupFailures();
+    /**
+     * Closes each resource in reverse registration order and reports its result
+     * synchronously outside the scope lock. The second argument is null on success.
+     * The observer owns resource failures and interrupt handling. If it throws,
+     * remaining resources still close before the first observer error is rethrown.
+     */
+    public void closeWith(BiConsumer<AutoCloseable, Throwable> observer) {
+        closeWith(false, observer);
+    }
+
+    private void closeWith(boolean owner, BiConsumer<AutoCloseable, Throwable> observer) {
+        Objects.requireNonNull(observer, "observer");
         var closing = detach(owner);
-        failures.captureInterrupt();
+        Throwable first = null;
+
+        while (!closing.isEmpty()) {
+            var resource = closing.pop();
+            Throwable failure = closeResource(resource);
+
+            try {
+                observer.accept(resource, failure);
+            } catch (RuntimeException | Error reporting) {
+                if (first == null) {
+                    first = reporting;
+                } else if (first != reporting) {
+                    first.addSuppressed(reporting);
+                }
+            }
+        }
+
+        if (first instanceof Error error) {
+            throw error;
+        }
+        if (first instanceof RuntimeException exception) {
+            throw exception;
+        }
+    }
+
+    private static Throwable closeResource(AutoCloseable resource) {
         try {
-            close(closing, failures, error -> {
-            });
+            resource.close();
+            return null;
+        } catch (Throwable failure) {
+            return failure;
+        }
+    }
+
+    private void closeAndThrow(boolean owner) throws Exception {
+        var closing = detach(owner);
+        var failures = new ArrayList<Throwable>();
+        boolean interrupted = Thread.interrupted();
+
+        try {
+            while (!closing.isEmpty()) {
+                var failure = closeResource(closing.pop());
+                if (failure != null) {
+                    failures.add(failure);
+                    interrupted |= failure instanceof InterruptedException;
+                }
+                interrupted |= Thread.interrupted();
+            }
         } finally {
-            if (failures.interrupted()) {
+            if (interrupted) {
                 Thread.currentThread().interrupt();
             }
         }
 
-        var issues = failures.all();
-        if (!issues.isEmpty()) {
-            Throwable first = issues.getFirst().cause();
-
-            for (var item : issues.subList(1, issues.size())) {
-                if (item.cause() != first) {
-                    first.addSuppressed(item.cause());
-                }
-            }
-
-            if (first instanceof Error error) {
-                throw error;
-            }
-            throw (Exception) first;
+        if (failures.isEmpty()) {
+            return;
         }
-    }
 
-    private void closeWithDiagnostics(CleanupFailures failures, Consumer<Error> onFatal) {
-        Objects.requireNonNull(failures, "failures");
-        Objects.requireNonNull(onFatal, "onFatal");
-        close(detach(false), failures, onFatal);
+        var first = failures.getFirst();
+        for (var failure : failures.subList(1, failures.size())) {
+            if (failure != first) {
+                first.addSuppressed(failure);
+            }
+        }
+
+        if (first instanceof Error error) {
+            throw error;
+        }
+        throw (Exception) first;
     }
 
     /** The run's exclusive right to close a transferred scope. */
@@ -116,10 +159,9 @@ public final class ResourceScope implements AutoCloseable {
             closeAndThrow(true);
         }
 
-        private void closeWithDiagnostics(CleanupFailures failures, Consumer<Error> onFatal) {
-            Objects.requireNonNull(failures, "failures");
-            Objects.requireNonNull(onFatal, "onFatal");
-            ResourceScope.close(detach(true), failures, onFatal);
+        /** Applies the same reporting contract as {@link ResourceScope#closeWith} after handoff. */
+        public void closeWith(BiConsumer<AutoCloseable, Throwable> observer) {
+            ResourceScope.this.closeWith(true, observer);
         }
     }
 
@@ -135,11 +177,5 @@ public final class ResourceScope implements AutoCloseable {
         var closing = resources;
         resources = null;
         return closing;
-    }
-
-    private static void close(Deque<AutoCloseable> closing, CleanupFailures failures, Consumer<Error> onFatal) {
-        while (!closing.isEmpty()) {
-            failures.closeResource(closing.pop(), onFatal);
-        }
     }
 }

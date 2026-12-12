@@ -11,7 +11,6 @@ import io.blaster.core.internal.data.ExclusivePool;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
-import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 import io.blaster.core.internal.scheduling.ScheduleWindow;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.lifecycle.Lifecycle;
@@ -141,7 +140,7 @@ public final class VuWork {
                 java.util.function.Consumer<Error> onFatal = error -> run.abort(new Failure(
                         ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), control);
                 if (scope == null) {
-                    ResourceScopeAccess.close(resources, cleanup, onFatal);
+                    resources.closeWith(cleanup.resourceObserver(onFatal));
                 } else {
                     scope.close(result, cleanup, onFatal);
                     user.vars().local().clear();

@@ -17,7 +17,6 @@ import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
-import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.UserDrive;
@@ -129,8 +128,8 @@ public final class Runner {
             return handle;
         } catch (RuntimeException | Error failure) {
             var cleanup = new CleanupFailures();
-            ResourceScopeAccess.close(ownership, cleanup, error -> {
-            });
+            ownership.closeWith(cleanup.resourceObserver(error -> {
+            }));
             for (var item : cleanup.all()) {
                 if (item.cause() != failure) {
                     failure.addSuppressed(item.cause());
@@ -269,8 +268,8 @@ public final class Runner {
                 if (scope != null) {
                     scope.close(control.runScopeResult(), cleanup, onFatal);
                 }
-                ResourceScopeAccess.close(poolResources, cleanup, onFatal);
-                ResourceScopeAccess.close(ownership, cleanup, onFatal);
+                poolResources.closeWith(cleanup.resourceObserver(onFatal));
+                ownership.closeWith(cleanup.resourceObserver(onFatal));
             }
         }
         return control.finish();
