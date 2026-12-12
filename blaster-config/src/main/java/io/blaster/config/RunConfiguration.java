@@ -41,7 +41,9 @@ public final class RunConfiguration {
         var plan = registry.resolvePlan(config);
         var clients = new ArrayList<ClientSpec<?, ?>>();
 
-        config.clients().forEach((name, client) -> {
+        for (var entry : config.clients().entrySet()) {
+            var name = entry.getKey();
+            var client = entry.getValue();
             var path = "/clients/" + RunYaml.escape(name);
             if (!client.protocol().equals("http")) {
                 throw config.error(ConfigException.Kind.SEMANTIC, path + "/protocol", "Unsupported protocol");
@@ -56,7 +58,7 @@ public final class RunConfiguration {
             }
 
             clients.add(new ClientSpec<>(name, client.protocol(), HttpClient.class, settings));
-        });
+        }
 
         try {
             var pools = PoolOverride.apply(config, List.copyOf(poolOverrides));
