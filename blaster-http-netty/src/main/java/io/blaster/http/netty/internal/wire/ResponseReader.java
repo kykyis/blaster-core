@@ -98,12 +98,14 @@ public final class ResponseReader extends SimpleChannelInboundHandler<HttpObject
         try {
             status = code;
             bodyless = code == 204 || code == 304;
+
             var encodings = response.headers().getAll(HttpHeaderNames.TRANSFER_ENCODING);
             if (!encodings.isEmpty() && (encodings.size() != 1
                     || !encodings.getFirst().trim().equalsIgnoreCase("chunked"))) {
                 fail(context, new ReadFailure(INVALID_HTTP_RESPONSE, null));
                 return;
             }
+
             declared = bodyless || !encodings.isEmpty() ? -1 : HttpUtil.getContentLength(response, -1);
             if (declared > bodyLimit) {
                 fail(context, new ReadFailure(RESPONSE_TOO_LARGE, null, new BodyLimit(bodyLimit, declared, null)));
@@ -111,6 +113,7 @@ public final class ResponseReader extends SimpleChannelInboundHandler<HttpObject
             }
             closeDelimited = !bodyless && encodings.isEmpty() && declared == -1;
             keepAlive = !closeDelimited && HttpUtil.isKeepAlive(response);
+
             var grouped = new TreeMap<String, List<String>>(String.CASE_INSENSITIVE_ORDER);
             for (var header : response.headers()) {
                 grouped.computeIfAbsent(header.getKey(), key -> new ArrayList<>()).add(header.getValue());

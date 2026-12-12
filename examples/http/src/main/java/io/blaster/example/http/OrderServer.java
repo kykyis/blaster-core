@@ -79,11 +79,13 @@ final class OrderServer implements AutoCloseable {
         try (exchange) {
             var request = new Request(exchange.getRequestMethod(), exchange.getRequestURI().getRawPath());
             exchange.getRequestBody().transferTo(OutputStream.nullOutputStream());
+
             if (journalEnabled) {
                 synchronized (requests) {
                     requests.add(request);
                 }
             }
+
             if (!request.method().equals("POST")) {
                 exchange.sendResponseHeaders(405, -1);
             } else if (request.path().equals("/orders")) {
@@ -99,6 +101,7 @@ final class OrderServer implements AutoCloseable {
 
     private void create(HttpExchange exchange) throws IOException {
         createReceived.countDown();
+
         if (mode == Mode.TIMEOUT_RECOVERY) {
             try {
                 releaseCreate.await();
@@ -107,6 +110,7 @@ final class OrderServer implements AutoCloseable {
                 return;
             }
         }
+
         if (!closed.get()) {
             String json = mode == Mode.MISSING_FIELD ? "{}" : "{\"orderId\":\"" + DEMO_ORDER + "\"}";
             byte[] body = json.getBytes(StandardCharsets.UTF_8);

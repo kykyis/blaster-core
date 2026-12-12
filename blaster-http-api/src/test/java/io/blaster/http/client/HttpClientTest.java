@@ -49,6 +49,7 @@ class HttpClientTest {
                 TransportFailure.Phase.READ, Failure.Phase.READ);
         assertEquals(Set.of(TransportFailure.Phase.values()), phases.keySet());
         var user = new UserContext(UUID.randomUUID(), "http", 1);
+
         for (var entry : phases.entrySet()) {
             var cause = new IllegalStateException("Example transport failure");
             var failure = new TransportFailure(TransportFailure.Reason.TIMEOUT, entry.getKey(), cause);

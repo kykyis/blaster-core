@@ -25,6 +25,7 @@ public final class HttpRecovery {
         return (failure, draft) -> {
             var response = new Draft<>(draft);
             handler.handle(new HttpFailure(failure), response);
+
             try {
                 if (response.raw != null) {
                     draft.recover(read.apply(response.raw));
@@ -44,6 +45,7 @@ public final class HttpRecovery {
         return (failure, draft) -> {
             var response = new Draft<>(draft);
             handler.handle(new HttpFailure(failure), response);
+
             try {
                 if (response.raw != null) {
                     response.raw.validateJson();

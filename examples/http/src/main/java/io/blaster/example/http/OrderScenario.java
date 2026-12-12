@@ -59,6 +59,7 @@ public final class OrderScenario {
                             draft.setValue(OrderServer.FALLBACK_ORDER);
                         }
                     });
+
             return chain(create).thenWithResult(id -> {
                 onConfirm.accept(id);
                 return http.post(OrderServer.confirmationPath(id)).named("confirmOrder").send()

@@ -49,6 +49,7 @@ public final class ActionInvocation {
         if (interruption != null) {
             Thread.currentThread().interrupt();
         }
+
         Failure failure = cancellation.check(phase, interruption);
         return failure == null || check == null ? failure : failure.withCheck(check);
     }

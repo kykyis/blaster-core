@@ -34,7 +34,9 @@ class DataPoolExample {
                 Map.of(scenario.id(), List.of(new PoolRequirement("orders", schema))));
         var handle = new Bootstrap().start(plan, List.of(), data);
         var outcome = handle.outcome().toCompletableFuture().get(10, TimeUnit.SECONDS);
+
         handle.cleanup().toCompletableFuture().get(10, TimeUnit.SECONDS);
+
         if (outcome.status() != RunOutcome.Status.COMPLETED || outcome.iterationCounts().succeeded() != 2) {
             throw new IllegalStateException("CSV example did not complete two iterations", outcome.failure() == null
                     ? null

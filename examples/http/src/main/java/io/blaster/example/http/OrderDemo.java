@@ -41,6 +41,7 @@ public final class OrderDemo {
                 var requests = server.requests();
                 out.print(ConsoleReport.format(outcome));
                 requests.forEach(request -> out.println(request.method() + " " + request.path()));
+
                 if (matches(mode, outcome, requests)) {
                     return 0;
                 }

@@ -31,10 +31,12 @@ public final class SharedStateApplication {
     private static ScenarioRegistry registry(PrintStream out) {
         var producer = new ScenarioPlan("produce", context -> action("enqueueOrder", user -> {
             Thread.sleep(POLL_INTERVAL);
+
             var local = user.vars().local();
             if (local.get("exhausted", Boolean.class).present()) {
                 return null;
             }
+
             var queue = user.vars().instance().queue("orders", ROW, 2);
             var item = local.get("pending", DataRow.class).value();
             if (item == null) {
@@ -48,6 +50,7 @@ public final class SharedStateApplication {
                 }
                 item = result.orThrow();
             }
+
             if (queue.offer(item) == SharedState.Offer.ACCEPTED) {
                 local.remove("pending");
                 out.println("PRODUCED " + item.getLong("id"));
@@ -60,6 +63,7 @@ public final class SharedStateApplication {
 
         var consumer = new ScenarioPlan("consume", context -> action("processOrder", user -> {
             Thread.sleep(POLL_INTERVAL);
+
             var item = user.vars().instance().queue("orders", ROW, 2).poll();
             if (item.present()) {
                 out.println("CONSUMED " + item.value().getLong("id"));

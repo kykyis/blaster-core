@@ -47,6 +47,7 @@ class HttpFallbackTest {
     @Test
     void rejectsMalformedAndIncompatibleSubstitutions() throws Exception {
         var request = withResponse(raw("{")).get("http://localhost").send();
+
         for (var recovered : List.of(
                 request.asJson((failure, draft) -> draft.setResponse(raw("{"))),
                 request.asJson((failure, draft) -> draft.setResponse(raw("text").asText())))) {

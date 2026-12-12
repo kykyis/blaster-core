@@ -36,6 +36,7 @@ class HttpUriTest {
     void rejectsInvalidTargetsAndBaseUrlsDuringBuilding() {
         var client = new HttpClient((request, context) -> fail("Request must not be sent"))
                 .withBaseUrl(URI.create("http://localhost/api"));
+
         for (String bad : new String[]{"//other/path", "http://user@localhost", "http://localhost:0",
                 "http://localhost:65536", "http://localhost:", "http:///path", "ftp://localhost", "/path#fragment"}) {
             assertThrows(IllegalArgumentException.class, () -> client.get(bad), bad);
