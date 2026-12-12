@@ -92,6 +92,7 @@ def productionRoots = productionProjects.collectEntries { path ->
     def producer = evaluationDependsOn(path)
     [(path): producer.sourceSets.main.output.classesDirs]
 }
+ext.productionClassRoots = productionRoots
 
 // Compile fixtures against the same adapter and library versions as production.
 dependencies {
@@ -101,17 +102,43 @@ dependencies {
     }
 }
 
-tasks.withType(Test).configureEach {
-    dependsOn productionRoots.values()
-    inputs.files(productionRoots.values()).withPathSensitivity(PathSensitivity.RELATIVE)
-    inputs.property('productionProjects', productionProjects)
-    inputs.file(contractFile)
-    systemProperty 'blaster.architecture.graphReport', layout.buildDirectory.file('reports/architecture/core-graph.txt').get().asFile.absolutePath
-    systemProperty 'blaster.architecture.contract', contractFile.absolutePath
-    systemProperty 'blaster.architecture.projects', productionProjects.join(',')
-    doFirst {
+def addProductionBytecodeInputs = { task ->
+    task.dependsOn productionRoots.values()
+    task.inputs.files(productionRoots.values()).withPathSensitivity(PathSensitivity.RELATIVE)
+    task.inputs.property('productionProjects', productionProjects)
+    task.inputs.file(contractFile)
+    task.systemProperty 'blaster.architecture.contract', contractFile.absolutePath
+    task.systemProperty 'blaster.architecture.projects', productionProjects.join(',')
+    task.doFirst {
         productionRoots.each { path, roots ->
-            systemProperty "blaster.architecture.roots${path}", roots.asPath
+            task.systemProperty "blaster.architecture.roots${path}", roots.asPath
+        }
+    }
+}
+
+tasks.withType(Test).configureEach { test ->
+    addProductionBytecodeInputs(test)
+    systemProperty 'blaster.architecture.graphReport', layout.buildDirectory.file('reports/architecture/core-graph.txt').get().asFile.absolutePath
+}
+
+tasks.register('runtimeCoverageInventory', JavaExec) { inventory ->
+    addProductionBytecodeInputs(inventory)
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.blaster.architecture.RuntimeCoverageInventory'
+    def report = layout.buildDirectory.file('reports/architecture/runtime-coverage.tsv')
+    args ':blaster-core', report.get().asFile
+    outputs.file(report)
+    ignoreExitValue = true
+    doFirst {
+        def output = report.get().asFile
+        output.parentFile.mkdirs()
+        output.setText('ERROR\tProduction bytecode inventory did not complete\n', 'UTF-8')
+    }
+    doLast {
+        def exit = executionResult.get().exitValue
+        if (exit != 0) {
+            def output = report.get().asFile
+            output.setText("ERROR\tProduction bytecode inventory exited with ${exit}\n", 'UTF-8')
         }
     }
 }

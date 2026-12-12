@@ -50,7 +50,7 @@ class RuntimeApiProbe {
                     return target.equals("java.util.concurrent") || target.startsWith("io.netty.");
                 })
                 .map(JavaMethodCall::getDescription).sorted().toList();
-        System.out.println("Direct forbidden Core calls: " + runtime.size());
+        System.out.println("Core calls matching the three ArchUnit pilot signatures: " + runtime.size());
         runtime.forEach(System.out::println);
         System.out.println("Direct potential Netty waits: " + waits.size());
         waits.forEach(System.out::println);

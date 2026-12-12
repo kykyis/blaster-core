@@ -34,6 +34,8 @@ On Windows, use the same tasks with `gradlew.bat`.
 
 See the [Java code style guide](docs/CODE_STYLE.md) for formatting and review conventions.
 
+Run `./gradlew forbiddenApisReport` to inspect [Core runtime API diagnostics](docs/runtime-api-diagnostics.md).
+
 The [Core verification workflow](.github/workflows/core.yml) runs the full `check` on Linux x64 and
 `./gradlew platformCheck assemble :blaster-cli:installDist` on macOS ARM64. On Windows x64, it runs the
 same platform tasks with `gradlew.bat`. The platform profile includes the product tests and the acceptance

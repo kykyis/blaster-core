@@ -1,3 +1,13 @@
+import javax.inject.Inject
+
+abstract class ForbiddenScanTask extends DefaultTask {
+    @Inject
+    abstract ExecOperations getExecOperations()
+
+    @Inject
+    abstract FileSystemOperations getFileSystemOperations()
+}
+
 def forbiddenTool = configurations.create('forbiddenApisTool') {
     canBeConsumed = false
     canBeResolved = true
@@ -10,72 +20,329 @@ def core = evaluationDependsOn(':blaster-core')
 def architecture = evaluationDependsOn(':architecture-tests')
 def timingSignatures = file('gradle/quality/forbidden-clock.txt')
 def asyncSignatures = file('gradle/quality/forbidden-executor.txt')
-def runtimePackages = ['runtime', 'scheduling', 'time'].collect { "io/blaster/core/internal/${it}/**/*.class" }
-
-def registerScan = { String taskName, root, libraries, List<String> includes, List<File> signatures,
-                     List<String> expectedMethods ->
-    def report = layout.buildDirectory.file("reports/forbidden-apis/${taskName}.txt")
-    tasks.register(taskName, JavaExec) {
-        description = "Scan compiled classes with Forbidden APIs and write ${taskName}.txt."
-        classpath = forbiddenTool
-        mainClass = 'de.thetaphi.forbiddenapis.cli.CliMain'
-        javaLauncher = core.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-        inputs.dir(root).withPathSensitivity(PathSensitivity.RELATIVE)
-        inputs.files(libraries).withNormalizer(ClasspathNormalizer)
-        inputs.files(signatures).withPathSensitivity(PathSensitivity.RELATIVE)
-        inputs.property('includes', includes)
-        inputs.property('expectedMethods', expectedMethods ?: [])
-        outputs.file(report)
-        ignoreExitValue = true
-        def capture = new ByteArrayOutputStream()
-        standardOutput = capture
-        errorOutput = capture
-        doFirst {
-            capture.reset()
-            args '--dir', root.get().asFile, '--classpath', libraries.asPath, '--includes', includes.join(',')
-            signatures.each { args '--signaturesfile', it }
+def resourceSignatures = file('gradle/quality/forbidden-resource.txt')
+def launcher = core.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+def roles = [
+    elapsedRuntime: ['io.blaster.core.internal.runtime.*', 'io.blaster.core.internal.scheduling.*',
+                     'io.blaster.core.internal.time.*'],
+    poolRuntime: ['io.blaster.core.internal.data.*'],
+    coordinator: ['io.blaster.core.run.Runner'],
+    actionExecution: ['io.blaster.core.internal.execution.*'],
+    resourceCreation: ['*']
+]
+def selectorsFor = { List<String> roleNames -> roleNames.collectMany { roles[it] } }
+def classPatterns = { List<String> selectors ->
+    selectors.collectMany { selector ->
+        if (selector == '*') {
+            return ['**/*.class']
         }
-        doLast {
-            def log = capture.toString('UTF-8')
-            def exitCode = executionResult.get().exitValue
+        def path = selector.replace('.', '/')
+        if (path.endsWith('/*')) {
+            return [path.substring(0, path.length() - 1) + '**/*.class']
+        }
+        [path + '.class', path + '$*.class']
+    }
+}
+def hasRole = { String type, List<String> selectors ->
+    selectors.any { selector ->
+        if (selector == '*') {
+            return true
+        }
+        if (selector.endsWith('.*')) {
+            return type.startsWith(selector.substring(0, selector.length() - 1))
+        }
+        type == selector || type.startsWith(selector + '$')
+    }
+}
+
+def resourceOwnership = [
+    'io.blaster.core.internal.data.PrefetchPool': 'java.lang.Thread$Builder#unstarted(java.lang.Runnable)',
+    'io.blaster.core.internal.time.ScheduledDeadlineTimer': 'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)'
+]
+def describeResourceFindings = { List invocations ->
+    def counts = invocations.countBy { signature, owner, location -> [owner, signature] }
+    invocations.collect { signature, owner, location ->
+        def category = signature == resourceOwnership[owner] && counts[[owner, signature]] == 1
+                ? 'Documented owner' : 'Ownership review'
+        "${category}: ${owner} (${location}) calls ${signature}"
+    }.sort()
+}
+
+def stagedClasses = { File root ->
+    fileTree(root).matching { include '**/*.class' }.files.collect {
+        root.toPath().relativize(it.toPath()).toString().replace(File.separator, '.')
+                .replaceFirst(/\.class$/, '')
+    }.toSorted() as Set
+}
+
+def readCoverage = { File inventory, List<String> selectors, Set actual ->
+    def expected = new TreeSet()
+    def edges = []
+    inventory.eachLine('UTF-8') { line ->
+        def columns = line.split('\t', -1)
+        switch (columns[0]) {
+            case 'CLASS':
+                if (hasRole(columns[1], selectors)) {
+                    expected.add(columns[1])
+                }
+                break
+            case 'CALL':
+                edges.add([columns[1], columns[2]])
+                break
+            default:
+                throw new GradleException("Bytecode inventory failed: ${line}")
+        }
+    }
+
+    def reasons = []
+    if (expected.empty) {
+        reasons.add('Expected area has no classes')
+    }
+    (expected - actual).each { reasons.add("Missing class: ${it}") }
+    (actual - expected).each { reasons.add("Unexpected class: ${it}") }
+    edges.findAll { origin, target -> expected.contains(origin) && !expected.contains(target) }.each { origin, target ->
+        reasons.add("Delegation outside scope: ${origin} -> ${target}")
+    }
+    [expected: expected, actual: actual, reasons: reasons]
+}
+
+def readScan = { String log, Integer exit, Set actual, List reasons ->
+    def findings = (log =~ /Forbidden method invocation: ([^\r\n]+)\R[^\r\n]*?\bin (\S+) \(([^\r\n]+)\)/)
+            .collect { match, signature, owner, location -> [signature, owner, location] }
+    if (exit == null) {
+        return [status: 'INCOMPLETE', findings: findings]
+    }
+
+    def totals = log =~ /Scanned (\d+) class file\(s\).*?, (\d+) error\(s\)\./
+    if (!(exit in [0, 1]) || !totals.find() || totals.group(2).toInteger() != findings.size() ||
+            (exit == 1) != !findings.empty || findings.any { !actual.contains(it[1]) }) {
+        return [status: 'ERROR', findings: findings]
+    }
+    if (totals.group(1).toInteger() != actual.size()) {
+        reasons.add("Scanner processed ${totals.group(1)} of ${actual.size()} staged classes")
+    }
+    def status = reasons.empty ? (findings.empty ? 'CLEAN' : 'FINDINGS') : 'INCOMPLETE'
+    [status: status, findings: findings]
+}
+
+def registerScan = { String taskName, roots, libraries, List<String> selectors, List<File> signatures,
+                     List<String> expectedMethods, Map options = [:] ->
+    def coverageFile = options.inventory
+    def includes = options.includes ?: classPatterns(selectors)
+    def report = layout.buildDirectory.file("reports/forbidden-apis/${taskName}.txt")
+    tasks.register(taskName, ForbiddenScanTask) {
+        description = "Scan compiled classes with Forbidden APIs and write ${taskName}.txt."
+        inputs.files(roots).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.files(libraries, forbiddenTool).withNormalizer(ClasspathNormalizer)
+        inputs.files(signatures).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property('launcher', launcher.map { it.metadata.javaRuntimeVersion })
+        inputs.property('includes', includes)
+        inputs.property('roles', options.roles ?: [])
+        inputs.property('selectors', selectors)
+        inputs.property('expectedMethods', expectedMethods ?: [])
+        inputs.property('expectedStatus', options.status ?: '')
+        inputs.property('requiredEvidence', options.evidence ?: [])
+        if (coverageFile != null) {
+            dependsOn options.inventoryTask
+            inputs.files(coverageFile).withPathSensitivity(PathSensitivity.NONE)
+        }
+        if (taskName == 'forbiddenResourceScan') {
+            inputs.property('resourceOwnership', resourceOwnership)
+        }
+        outputs.file(report)
+        doLast { ForbiddenScanTask scanTask ->
+            def stage = new File(temporaryDir, 'classes')
             def output = report.get().asFile
             output.parentFile.mkdirs()
-            output.setText("Forbidden APIs 3.11\nClass patterns: ${includes.join(', ')}\nExit: ${exitCode}\n${log}", 'UTF-8')
-            logger.lifecycle(log.stripTrailing())
-            def findings = log.readLines().findAll { it.contains('Forbidden method invocation:') }
-            if (exitCode != 0 && (exitCode != 1 || findings.isEmpty())) {
-                throw new GradleException("Forbidden APIs failed (exit ${exitCode}). See ${output}")
+
+            def log = ''
+            Integer exit = null
+            def scan = [status: 'ERROR', findings: []]
+            def coverage = [expected: [], actual: [], reasons: []]
+            try {
+                scanTask.fileSystemOperations.sync { spec ->
+                    spec.from roots
+                    spec.into stage
+                    spec.include includes
+                    spec.exclude '**/module-info.class'
+                    spec.duplicatesStrategy = DuplicatesStrategy.FAIL
+                }
+                def actual = stagedClasses(stage)
+                coverage.actual = actual
+                if (coverageFile != null) {
+                    coverage = readCoverage(coverageFile.get().asFile, selectors, actual)
+                } else if (actual.empty) {
+                    coverage.reasons.add('Scan input has no classes')
+                }
+
+                if (!actual.empty) {
+                    def capture = new ByteArrayOutputStream()
+                    exit = scanTask.execOperations.javaexec { spec ->
+                        spec.executable launcher.get().executablePath.asFile.absolutePath
+                        spec.classpath forbiddenTool
+                        spec.mainClass = 'de.thetaphi.forbiddenapis.cli.CliMain'
+                        spec.args '--dir', stage, '--classpath', libraries.asPath
+                        signatures.each { spec.args '--signaturesfile', it }
+                        spec.standardOutput = capture
+                        spec.errorOutput = capture
+                        spec.ignoreExitValue = true
+                    }.exitValue
+                    log = capture.toString('UTF-8').replace('\r\n', '\n')
+                }
+                scan = readScan(log, exit, actual, coverage.reasons)
+            } catch (Exception failure) {
+                coverage.reasons.add(failure.message ?: failure.class.simpleName)
             }
-            if (expectedMethods != null && (findings.size() != expectedMethods.size()
-                    || expectedMethods.any { method -> !findings.any { it.contains(method) } })) {
-                throw new GradleException("Unexpected Forbidden APIs fixture results. See ${output}")
+
+            def lines = ['Forbidden APIs 3.11', "Class patterns: ${includes.join(', ')}",
+                         "Exit: ${exit == null ? 'none' : exit}", "Status: ${scan.status}"]
+            if (coverageFile != null) {
+                lines.add("Roles: ${(options.roles ?: selectors).join(', ')}")
+                lines.add("Expected classes: ${coverage.expected.size()}")
+                lines.add("Actual input classes: ${coverage.actual.size()}")
+                lines.add('Coverage exceptions: 0')
+                lines.addAll(coverage.expected.collect { "Expected: ${it}" })
+                lines.addAll(coverage.actual.collect { "Actual: ${it}" })
+            }
+            lines.addAll(coverage.reasons)
+            if (taskName == 'forbiddenResourceScan') {
+                lines.addAll(describeResourceFindings(scan.findings))
+            }
+            if (scan.status in ['ERROR', 'INCOMPLETE']) {
+                log = log.readLines().findAll { !it.contains(' class file(s) for forbidden API invocations') }.join('\n')
+            }
+            def body = lines.join('\n') + '\n' + log.stripTrailing() + '\n'
+            output.setText(body, 'UTF-8')
+            logger.lifecycle("${taskName}: ${scan.status} (see ${output})")
+
+            def signaturesFound = scan.findings.collect { it[0] }
+            if ((options.status != null && options.status != scan.status) ||
+                    (options.status == null && scan.status == 'ERROR') ||
+                    (options.evidence ?: []).any { !body.contains(it) } ||
+                    (expectedMethods != null && signaturesFound.countBy { it } != expectedMethods.countBy { it })) {
+                throw new GradleException("Unexpected Forbidden APIs result. See ${output}")
             }
         }
     }
 }
 
-def classes = core.tasks.named('compileJava', JavaCompile).flatMap { it.destinationDirectory }
-def libraries = core.sourceSets.main.compileClasspath
-def clockScan = registerScan('forbiddenClockScan', classes, libraries, runtimePackages, [timingSignatures], null)
-def asyncScan = registerScan('forbiddenExecutorScan', classes, libraries,
-        runtimePackages + ['io/blaster/core/internal/data/**/*.class',
-                           'io/blaster/core/run/Runner.class', 'io/blaster/core/run/Runner$*.class'],
-        [asyncSignatures], null)
+def classes = architecture.ext.productionClassRoots[':blaster-core']
+def libraries = files(classes, core.sourceSets.main.compileClasspath)
+def productionInventory = architecture.layout.buildDirectory.file('reports/architecture/runtime-coverage.tsv')
+def productionScan = { name, roleNames, signatures ->
+    registerScan(name, classes, libraries, selectorsFor(roleNames), [signatures], null,
+            [inventory: productionInventory, inventoryTask: ':architecture-tests:runtimeCoverageInventory', roles: roleNames])
+}
+def clockScan = productionScan('forbiddenClockScan',
+        ['elapsedRuntime', 'poolRuntime', 'coordinator', 'actionExecution'], timingSignatures)
+def asyncScan = productionScan('forbiddenExecutorScan', ['elapsedRuntime', 'poolRuntime', 'coordinator'], asyncSignatures)
+def resourceScan = productionScan('forbiddenResourceScan', ['resourceCreation'], resourceSignatures)
 
 tasks.register('forbiddenApisReport') {
     group = 'verification'
-    description = 'Report scoped Core wall-clock calls and async calls without an explicit executor.'
-    dependsOn clockScan, asyncScan
+    description = 'Report scoped Core wall-clock, async execution and resource ownership calls.'
+    dependsOn clockScan, asyncScan, resourceScan
 }
 
 def fixtures = architecture.tasks.named('compileTestJava', JavaCompile).flatMap { it.destinationDirectory }
+def stageMethods = [
+    'thenApplyAsync(java.util.function.Function)',
+    'thenAcceptAsync(java.util.function.Consumer)',
+    'thenRunAsync(java.lang.Runnable)',
+    'thenComposeAsync(java.util.function.Function)',
+    'handleAsync(java.util.function.BiFunction)',
+    'whenCompleteAsync(java.util.function.BiConsumer)',
+    'exceptionallyAsync(java.util.function.Function)',
+    'exceptionallyComposeAsync(java.util.function.Function)',
+    'thenCombineAsync(java.util.concurrent.CompletionStage,java.util.function.BiFunction)',
+    'thenAcceptBothAsync(java.util.concurrent.CompletionStage,java.util.function.BiConsumer)',
+    'runAfterBothAsync(java.util.concurrent.CompletionStage,java.lang.Runnable)',
+    'applyToEitherAsync(java.util.concurrent.CompletionStage,java.util.function.Function)',
+    'acceptEitherAsync(java.util.concurrent.CompletionStage,java.util.function.Consumer)',
+    'runAfterEitherAsync(java.util.concurrent.CompletionStage,java.lang.Runnable)'
+]
+def stageFindings = ['CompletableFuture', 'CompletionStage'].collectMany { owner ->
+    stageMethods.collect { method -> "java.util.concurrent.${owner}#${method}".toString() }
+}
 def fixtureScan = registerScan('forbiddenApisFixtureScan', fixtures, files(fixtures),
-        ['io/blaster/architecture/fixtures/runtime/*.class'], [timingSignatures, asyncSignatures],
-        ['java.lang.System#currentTimeMillis()', 'java.util.concurrent.CompletableFuture#runAsync(java.lang.Runnable)',
-         'java.util.concurrent.CompletableFuture#supplyAsync(java.util.function.Supplier)'])
+        ['io.blaster.architecture.fixtures.runtime.RuntimeCalls',
+         'io.blaster.architecture.fixtures.runtime.AsyncCalls',
+         'io.blaster.architecture.fixtures.runtime.TimingCalls'], [timingSignatures, asyncSignatures],
+        stageFindings + ['java.lang.System#currentTimeMillis()',
+         'java.time.Instant#now()', 'java.time.Clock#system(java.time.ZoneId)', 'java.time.InstantSource#system()',
+         'java.time.ZonedDateTime#now(java.time.ZoneId)',
+         'java.util.concurrent.CompletableFuture#runAsync(java.lang.Runnable)',
+         'java.util.concurrent.CompletableFuture#supplyAsync(java.util.function.Supplier)',
+         'java.util.concurrent.CompletableFuture#thenApplyAsync(java.util.function.Function)',
+         'java.util.concurrent.CompletableFuture#thenApplyAsync(java.util.function.Function)',
+         'java.util.concurrent.CompletableFuture#completeAsync(java.util.function.Supplier)',
+         'java.util.concurrent.CompletableFuture#delayedExecutor(long,java.util.concurrent.TimeUnit)',
+         'java.util.concurrent.ForkJoinPool#commonPool()',
+         'java.util.Collection#parallelStream()', 'java.util.Collection#parallelStream()',
+         'java.util.stream.BaseStream#parallel()', 'java.util.stream.IntStream#parallel()',
+         'java.util.stream.LongStream#parallel()', 'java.util.stream.DoubleStream#parallel()'])
+def resourceFixtureScan = registerScan('forbiddenResourceFixtureScan', fixtures, files(fixtures),
+        ['io.blaster.architecture.fixtures.runtime.ResourceCalls'], [resourceSignatures],
+        ['java.lang.Thread#<init>(**)', 'java.lang.Thread#<init>(**)',
+         'java.lang.Thread#startVirtualThread(java.lang.Runnable)', 'java.lang.Thread#startVirtualThread(java.lang.Runnable)',
+         'java.lang.Thread$Builder#start(java.lang.Runnable)', 'java.lang.Thread$Builder#unstarted(java.lang.Runnable)',
+         'java.util.concurrent.Executors#newFixedThreadPool(**)',
+         'java.util.concurrent.Executors#newSingleThreadExecutor(**)',
+         'java.util.concurrent.Executors#newCachedThreadPool(**)',
+         'java.util.concurrent.Executors#newWorkStealingPool(**)',
+         'java.util.concurrent.Executors#newThreadPerTaskExecutor(**)',
+         'java.util.concurrent.Executors#newVirtualThreadPerTaskExecutor()',
+         'java.util.concurrent.Executors#newSingleThreadScheduledExecutor(**)',
+         'java.util.concurrent.Executors#newScheduledThreadPool(**)',
+         'java.util.concurrent.ForkJoinPool#<init>(**)',
+         'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)',
+         'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.ThreadFactory)',
+         'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.RejectedExecutionHandler)',
+         'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.ThreadFactory,java.util.concurrent.RejectedExecutionHandler)',
+         'java.util.concurrent.ThreadPoolExecutor#<init>(**)'])
+
+def fixtureInventory = layout.buildDirectory.file('reports/forbidden-apis/fixture-inventory.tsv')
+def fixtureInventoryTask = tasks.register('forbiddenFixtureInventory', JavaExec) {
+    classpath = architecture.sourceSets.test.runtimeClasspath
+    mainClass = 'io.blaster.architecture.RuntimeCoverageInventory'
+    javaLauncher = launcher
+    inputs.dir(fixtures).withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(fixtureInventory)
+    doFirst {
+        args '--fixtures', fixtures.get().asFile, ':fixtures', fixtureInventory.get().asFile
+    }
+}
+def coverageProbe = { name, selectors, signatures, expected, options ->
+    registerScan(name, files(fixtures), files(fixtures), selectors, signatures, expected,
+            options + [inventory: fixtureInventory, inventoryTask: fixtureInventoryTask])
+}
+def fixturePackage = 'io.blaster.architecture.fixtures.coverage'
+def before = ["${fixturePackage}.before.runtime.*".toString()]
+def after = ["${fixturePackage}.after.runtime.*".toString(), "${fixturePackage}.after.scheduling.*".toString()]
+def runAsync = 'java.util.concurrent.CompletableFuture#runAsync(java.lang.Runnable)'
+def supplyAsync = 'java.util.concurrent.CompletableFuture#supplyAsync(java.util.function.Supplier)'
+def coverageProbes = [
+    coverageProbe('forbiddenCoverageBefore', before, [asyncSignatures], [runAsync],
+            [status: 'FINDINGS', evidence: ["in ${fixturePackage}.before.runtime.Before ("]]),
+    coverageProbe('forbiddenCoverageAfter', after, [asyncSignatures], [runAsync, runAsync, supplyAsync],
+            [status: 'FINDINGS', evidence: ["in ${fixturePackage}.after.scheduling.SchedulingHelper (",
+                    "in ${fixturePackage}.after.runtime.After (", "in ${fixturePackage}.after.runtime.After\$Nested ("]]),
+    coverageProbe('forbiddenCoverageBoundary', ["${fixturePackage}.boundary.runtime.*".toString()],
+            [timingSignatures], [], [status: 'INCOMPLETE', evidence: [
+                "Delegation outside scope: ${fixturePackage}.boundary.runtime.Boundary -> io.blaster.architecture.fixtures.OutsideRuntime"]]),
+    coverageProbe('forbiddenCoverageMissing', after, [asyncSignatures], [runAsync, supplyAsync],
+            [status: 'INCOMPLETE', includes: classPatterns(after.take(1)),
+             evidence: ["Missing class: ${fixturePackage}.after.scheduling.SchedulingHelper"]]),
+    coverageProbe('forbiddenCoverageEmpty', ["${fixturePackage}.empty.*".toString()], [asyncSignatures], [],
+            [status: 'INCOMPLETE', evidence: ['Expected area has no classes']]),
+    coverageProbe('forbiddenCoverageClean', ['io.blaster.architecture.fixtures.runtime.AsyncCalls$DerivedFuture'],
+            [asyncSignatures], [], [status: 'CLEAN']),
+    coverageProbe('forbiddenCoverageScannerError', before, [file('gradle/quality/fixtures/forbidden-invalid.txt')], [],
+            [status: 'ERROR', evidence: ['methodMissingFromJdk25()']])
+]
 tasks.register('forbiddenApisProbe') {
     group = 'verification'
     description = 'Compare Forbidden APIs and ArchUnit against direct and indirect runtime call fixtures.'
-    dependsOn fixtureScan
+    dependsOn fixtureScan, resourceFixtureScan, coverageProbes
     dependsOn ':architecture-tests:runtimeApiProbe'
 }
