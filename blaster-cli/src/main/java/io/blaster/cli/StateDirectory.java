@@ -13,6 +13,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -72,14 +73,7 @@ final class StateDirectory {
                 }
 
                 if (created && WINDOWS) {
-                    var view = Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS);
-                    if (!view.getOwner().equals(owner)) {
-                        view.setOwner(owner);
-                    }
-                    if (!ownerOnly(view.getAcl(), owner)) {
-                        verifyWindowsCommand("Cannot make the state directory private",
-                                windowsTool("icacls.exe").toString(), path.toString(), "/inheritance:r", "/L", "/Q");
-                    }
+                    secureWindowsDirectory(path, owner);
                 }
             }
 
@@ -117,7 +111,27 @@ final class StateDirectory {
         }
     }
 
-    private static boolean ownerOnly(List<AclEntry> acl, java.nio.file.attribute.UserPrincipal owner) {
+    private static void secureWindowsDirectory(Path path, UserPrincipal owner) throws IOException {
+        var view = windowsAcl(path);
+        if (!view.getOwner().equals(owner)) {
+            view.setOwner(owner);
+        }
+
+        if (!ownerOnly(view.getAcl(), owner)) {
+            verifyWindowsCommand("Cannot make the state directory private",
+                    windowsTool("icacls.exe").toString(), path.toString(), "/inheritance:r", "/L", "/Q");
+        }
+    }
+
+    static AclFileAttributeView windowsAcl(Path path) throws IOException {
+        var view = Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS);
+        if (view == null) {
+            throw new IOException("Cannot verify state directory ACL");
+        }
+        return view;
+    }
+
+    private static boolean ownerOnly(List<AclEntry> acl, UserPrincipal owner) {
         return acl.stream().noneMatch(entry -> entry.type() == AclEntryType.ALLOW
                 && !entry.principal().equals(owner) && !entry.permissions().isEmpty());
     }
