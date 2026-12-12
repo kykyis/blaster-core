@@ -7,6 +7,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import io.blaster.api.context.UserContext;
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
@@ -236,36 +237,11 @@ public final class UserDrive {
 
     private VuAdmission.Status launch(ScenarioPlan scenario, IterationPolicy policy, BooleanSupplier eligible,
             boolean lastFixed, long dueAt, boolean queued) {
-        var settings = plan.settings();
-        var launch = control.slots().launch(scenario.id(), eligible, (user, reservedAt) -> {
-            var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
-            control.register(user.vuId(), user.scenarioId(), state);
-            var actions = new ActionExecutor(clock, state.lock(), state::currentCancellation,
-                    result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary),
-                    control.actionObserver(scenario.id()));
-            var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
-                    policy, clock, origin, control, state, dueAt);
-            var vu = new VirtualUser<>(user, work::run, () -> notifications.offer(user.vuId()));
-            state.arm(vu.thread(), timer);
-            if (lastFixed) {
-                control.completeUserAdmission();
-            }
-            return vu;
-        }, startedAt -> {
-            if (!plan.schedules().isEmpty()) {
-                control.scheduledStarted(scenario.id(), dueAt, startedAt);
-            } else if (dueAt >= 0) {
-                control.openStarted(scenario.id(), dueAt, startedAt, queued);
-            } else if (settings.scheduledClosed()) {
-                control.scheduledStarted(scenario.id(), -1, startedAt);
-            }
-        }, () -> {
-            if (!plan.schedules().isEmpty()) {
-                control.scheduledStartFailed(scenario.id());
-            } else if (dueAt >= 0) {
-                control.openStartFailed(queued);
-            }
-        });
+        var launch = control.slots().launch(scenario.id(), eligible,
+                (user, reservedAt) -> prepareUser(scenario, policy, lastFixed, dueAt, user, reservedAt),
+                startedAt -> recordStart(scenario.id(), dueAt, queued, startedAt),
+                () -> recordStartFailure(scenario.id(), dueAt, queued));
+
         if (launch.status() == VuAdmission.Status.STARTED) {
             active.put(launch.id(), launch.user());
         } else {
@@ -284,6 +260,43 @@ public final class UserDrive {
             }
         }
         return launch.status();
+    }
+
+    private VirtualUser<VuResult> prepareUser(ScenarioPlan scenario, IterationPolicy policy, boolean lastFixed,
+            long dueAt, UserContext user, long reservedAt) {
+        var state = new VuControl(control, clock, reservedAt, plan.settings().vuTimeout());
+        control.register(user.vuId(), user.scenarioId(), state);
+
+        var actions = new ActionExecutor(clock, state.lock(), state::currentCancellation,
+                result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary),
+                control.actionObserver(scenario.id()));
+        var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
+                policy, clock, origin, control, state, dueAt);
+        var vu = new VirtualUser<>(user, work::run, () -> notifications.offer(user.vuId()));
+
+        state.arm(vu.thread(), timer);
+        if (lastFixed) {
+            control.completeUserAdmission();
+        }
+        return vu;
+    }
+
+    private void recordStart(String scenario, long dueAt, boolean queued, long startedAt) {
+        if (!plan.schedules().isEmpty()) {
+            control.scheduledStarted(scenario, dueAt, startedAt);
+        } else if (dueAt >= 0) {
+            control.openStarted(scenario, dueAt, startedAt, queued);
+        } else if (plan.settings().scheduledClosed()) {
+            control.scheduledStarted(scenario, -1, startedAt);
+        }
+    }
+
+    private void recordStartFailure(String scenario, long dueAt, boolean queued) {
+        if (!plan.schedules().isEmpty()) {
+            control.scheduledStartFailed(scenario);
+        } else if (dueAt >= 0) {
+            control.openStartFailed(queued);
+        }
     }
 
     private VuResult awaitNotification() {
