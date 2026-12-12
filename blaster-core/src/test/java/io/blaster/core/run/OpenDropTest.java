@@ -33,6 +33,7 @@ class OpenDropTest {
                 RunFixtures.await(release);
                 return true;
             }));
+
             var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> new DeadlineTimer() {
                 public Ticket schedule(long deadline, Runnable callback) {
                     var ticket = clock.schedule(deadline, callback);
@@ -44,19 +45,23 @@ class OpenDropTest {
                     clock.close();
                 }
             });
+
             var handle = runner.start(RunPlan.open(scenario, 1,
                     new OpenProfile(BigDecimal.valueOf(4), Duration.ofSeconds(1)))
                     .withStartDelayThreshold(Duration.ofMillis(4)));
             try {
                 assertEquals(1_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
                 assertEquals(125_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
+
                 clock.advance(630_000_000);
                 assertTrue(clock.runNextReady());
                 RunFixtures.await(started);
                 assertEquals(875_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
+
                 clock.advance(245_000_000);
                 assertTrue(clock.runNextReady());
                 assertEquals(1_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
+
                 clock.advance(125_000_000);
                 while (clock.runNextReady()) {
                     // Drain the scheduled deadlines at the end of the window.
@@ -64,6 +69,7 @@ class OpenDropTest {
             } finally {
                 release.countDown();
             }
+
             var result = RunFixtures.result(handle).scheduling().orElseThrow();
             assertEquals(4, result.dueSlots());
             assertEquals(1, result.started());

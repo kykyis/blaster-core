@@ -55,6 +55,7 @@ public final class OrderProfile {
         try (var server = new OrderServer(mode, false)) {
             var client = OrderScenario.client(server.baseUrl(), REQUEST_TIMEOUT);
             var warmup = run(client, warmupDuration, "Warmup");
+
             try (var recording = new Recording(Configuration.getConfiguration(CONFIGURATION))) {
                 recording.setName("Blaster order scenario");
                 EVENTS.forEach(recording::enable);
@@ -81,6 +82,7 @@ public final class OrderProfile {
         var settings = new RunSettings(OrderScenario.NAME, USERS, USERS, policy);
         var plan = new RunPlan(List.of(OrderScenario.plan(id -> {
         })), settings);
+
         var handle = new Bootstrap().start(plan, List.of(client));
         var outcomeStage = handle.outcome().toCompletableFuture();
         var cleanup = handle.cleanup().toCompletableFuture();
@@ -93,10 +95,12 @@ public final class OrderProfile {
             }
             cleanup.get(15, TimeUnit.SECONDS);
         }
+
         if (outcome.status() != RunOutcome.Status.COMPLETED || outcome.window() != RunOutcome.Window.COMPLETE
                 || outcome.users().size() != USERS) {
             throw new IllegalStateException(phase + " did not complete: " + outcome.status());
         }
+
         var iterations = outcome.iterationCounts();
         var counts = outcome.httpMetrics();
         long succeeded = iterations.succeeded();
@@ -108,6 +112,7 @@ public final class OrderProfile {
             throw new IllegalStateException(phase + " failed the order scenario acceptance check:\n"
                     + ConsoleReport.format(outcome));
         }
+
         return outcome;
     }
 
@@ -125,28 +130,33 @@ public final class OrderProfile {
             parameters.setProperty("command", "./gradlew :examples:http:profile");
             parameters.setProperty("git.commit", commit);
             parameters.setProperty("netty.version", nettyVersion);
+
             for (var key : List.of("java.vendor", "java.version", "java.runtime.version", "java.vm.name",
                     "java.vm.version", "os.name", "os.version", "os.arch")) {
                 parameters.setProperty(key, System.getProperty(key));
             }
             parameters.setProperty("jvm.availableProcessors",
                     Integer.toString(Runtime.getRuntime().availableProcessors()));
+
             var arguments = ManagementFactory.getRuntimeMXBean().getInputArguments();
             parameters.setProperty("jvm.arguments.count", Integer.toString(arguments.size()));
             for (int i = 0; i < arguments.size(); i++) {
                 parameters.setProperty("jvm.argument." + i, arguments.get(i));
             }
+
             parameters.setProperty("run.id", measured.runId().toString());
             parameters.setProperty("warmup.run.id", warmup.runId().toString());
             parameters.setProperty("run.mode", "success");
             parameters.setProperty("run.users", Integer.toString(USERS));
             parameters.setProperty("run.maxActiveUsers", Integer.toString(USERS));
             parameters.setProperty("run.maxIterations", Long.toString(Long.MAX_VALUE));
+
             parameters.setProperty("run.vuTimeout", "none");
             parameters.setProperty("warmup.admissionWindow", warmupDuration.toString());
             parameters.setProperty("run.admissionWindow", measurementDuration.toString());
             parameters.setProperty("run.measuredWindow",
                     measured.httpMetrics().windowDuration().orElseThrow().toString());
+
             parameters.setProperty("server.topology", "loopback, same JVM");
             parameters.setProperty("server.platformThreads", Integer.toString(OrderServer.WORKERS));
             parameters.setProperty("server.requestJournal", "false");
@@ -155,10 +165,12 @@ public final class OrderProfile {
             parameters.setProperty("http.maxConnectionsPerOrigin", Integer.toString(client.maxConnectionsPerOrigin()));
             parameters.setProperty("http.maxPendingAcquiresPerOrigin",
                     Integer.toString(client.maxPendingAcquiresPerOrigin()));
+
             parameters.setProperty("http.requestTimeout", client.requestTimeout().toString());
             parameters.setProperty("http.connectTimeout", client.connectTimeout().toString());
             parameters.setProperty("jfr.configuration", CONFIGURATION);
             parameters.setProperty("jfr.explicitEvents", String.join(",", EVENTS));
+
             recordingSettings.forEach((key, value) -> parameters.setProperty("jfr.setting." + key, value));
             return parameters;
         }

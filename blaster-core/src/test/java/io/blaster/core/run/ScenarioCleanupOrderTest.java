@@ -48,6 +48,7 @@ class ScenarioCleanupOrderTest {
                 new Lifecycle<>(scope -> {
                 }, (scope, result) -> runTeardown.set(result)),
                 null, null, null, null, scheduled.schedules());
+
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(plan);
         try {
@@ -55,6 +56,7 @@ class ScenarioCleanupOrderTest {
             clock.advance(100);
             releaseShort.countDown();
             RunFixtures.await(firstFailureRecorded);
+
             clock.advance(900);
             while (clock.runNextReady()) {
                 // Close the longer scenario's admission window.

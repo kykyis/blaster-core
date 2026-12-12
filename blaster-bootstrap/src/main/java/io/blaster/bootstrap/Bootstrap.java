@@ -211,6 +211,7 @@ public final class Bootstrap {
         public String client() {
             return client;
         }
+
         public Field field() {
             return field;
         }

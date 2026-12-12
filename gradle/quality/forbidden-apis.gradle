@@ -28,6 +28,8 @@ def roles = [
     poolRuntime: ['io.blaster.core.internal.data.*'],
     coordinator: ['io.blaster.core.run.Runner'],
     actionExecution: ['io.blaster.core.internal.execution.*'],
+    profileTiming: ['io.blaster.core.run.plan.*', 'io.blaster.core.internal.measurement.*'],
+    outcomePublication: ['io.blaster.core.run.RunHandle'],
     resourceCreation: ['*']
 ]
 def selectorsFor = { List<String> roleNames -> roleNames.collectMany { roles[it] } }
@@ -55,14 +57,25 @@ def hasRole = { String type, List<String> selectors ->
     }
 }
 
+def startHelper = 'java.lang.Thread#startVirtualThread(java.lang.Runnable)'
 def resourceOwnership = [
-    'io.blaster.core.internal.data.PrefetchPool': 'java.lang.Thread$Builder#unstarted(java.lang.Runnable)',
-    'io.blaster.core.internal.time.ScheduledDeadlineTimer': 'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)'
+    'io.blaster.core.internal.data.PoolCancellation$Cursor': [(startHelper): 1],
+    'io.blaster.core.internal.data.PrefetchPool': [
+        'java.lang.Thread$Builder#unstarted(java.lang.Runnable)': 1,
+        (startHelper): 1
+    ],
+    'io.blaster.core.internal.runtime.RunControl': [(startHelper): 2],
+    'io.blaster.core.internal.runtime.VuControl': [(startHelper): 1],
+    'io.blaster.core.internal.time.ScheduledDeadlineTimer': [
+        'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)': 1
+    ],
+    'io.blaster.core.run.RunHandle': [(startHelper): 1],
+    'io.blaster.core.run.Runner': [(startHelper): 1]
 ]
 def describeResourceFindings = { List invocations ->
     def counts = invocations.countBy { signature, owner, location -> [owner, signature] }
     invocations.collect { signature, owner, location ->
-        def category = signature == resourceOwnership[owner] && counts[[owner, signature]] == 1
+        def category = counts[[owner, signature]] == resourceOwnership[owner]?.get(signature)
                 ? 'Documented owner' : 'Ownership review'
         "${category}: ${owner} (${location}) calls ${signature}"
     }.sort()
@@ -234,8 +247,9 @@ def productionScan = { name, roleNames, signatures ->
             [inventory: productionInventory, inventoryTask: ':architecture-tests:runtimeCoverageInventory', roles: roleNames])
 }
 def clockScan = productionScan('forbiddenClockScan',
-        ['elapsedRuntime', 'poolRuntime', 'coordinator', 'actionExecution'], timingSignatures)
-def asyncScan = productionScan('forbiddenExecutorScan', ['elapsedRuntime', 'poolRuntime', 'coordinator'], asyncSignatures)
+        ['elapsedRuntime', 'poolRuntime', 'coordinator', 'actionExecution', 'profileTiming'], timingSignatures)
+def asyncScan = productionScan('forbiddenExecutorScan',
+        ['elapsedRuntime', 'poolRuntime', 'coordinator', 'outcomePublication'], asyncSignatures)
 def resourceScan = productionScan('forbiddenResourceScan', ['resourceCreation'], resourceSignatures)
 
 tasks.register('forbiddenApisReport') {

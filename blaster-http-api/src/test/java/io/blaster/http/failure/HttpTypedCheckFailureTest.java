@@ -21,6 +21,7 @@ class HttpTypedCheckFailureTest {
     void retainsTheSameRawSnapshotForEitherCheckPlacementThroughTheHandler() throws Exception {
         var raw = raw("{\"id\":7}");
         var request = withResponse(raw).get("http://localhost").send();
+
         for (boolean typed : new boolean[]{false, true}) {
             var received = new AtomicReference<HttpFailure>();
             HttpFailureHandler<io.blaster.http.response.Response<tools.jackson.databind.JsonNode>> handler = (failure,

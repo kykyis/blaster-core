@@ -2,10 +2,10 @@ package io.blaster.core.internal.lifecycle;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import io.blaster.api.failure.Failure;
-import io.blaster.core.internal.execution.ActionExecutor;
 
 public final class CleanupFailures {
     private final Consumer<Failure> onFailure;
@@ -24,7 +24,10 @@ public final class CleanupFailures {
 
     void add(Failure.Phase phase, Throwable cause) {
         interrupted |= cause instanceof InterruptedException;
-        var failure = new Failure(ActionExecutor.exceptionReason(cause), phase, cause);
+        var name = cause.getClass().getSimpleName();
+        var reason = name.isEmpty() ? cause.getClass().getName() : name;
+
+        var failure = new Failure(reason, phase, cause);
         onFailure.accept(failure);
         failures.add(failure);
     }
@@ -33,12 +36,26 @@ public final class CleanupFailures {
         interrupted |= Thread.interrupted();
     }
 
+    public BiConsumer<AutoCloseable, Throwable> resourceObserver(Consumer<Error> onFatal) {
+        return (resource, failure) -> recordClose(failure, onFatal);
+    }
+
     public void closeResource(AutoCloseable resource, Consumer<Error> onFatal) {
         try {
             resource.close();
         } catch (Throwable failure) {
-            add(Failure.Phase.RESOURCE_CLOSE, failure);
-            reportFatal(Failure.Phase.RESOURCE_CLOSE, failure, onFatal);
+            recordClose(failure, onFatal);
+            return;
+        }
+        captureInterrupt();
+    }
+
+    private void recordClose(Throwable failure, Consumer<Error> onFatal) {
+        try {
+            if (failure != null) {
+                add(Failure.Phase.RESOURCE_CLOSE, failure);
+                reportFatal(Failure.Phase.RESOURCE_CLOSE, failure, onFatal);
+            }
         } finally {
             captureInterrupt();
         }

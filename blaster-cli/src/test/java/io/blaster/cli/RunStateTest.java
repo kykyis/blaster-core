@@ -1,10 +1,12 @@
 package io.blaster.cli;
 
 import java.io.IOException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -17,6 +19,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class RunStateTest {
     @TempDir
     Path temp;
+
+    @Test
+    void rejectsUnavailableWindowsAclBeforeReadingTheOwner() throws IOException {
+        var archive = temp.resolve("state.zip");
+        try (var zip = FileSystems.newFileSystem(archive, Map.of("create", "true"))) {
+            var directory = Files.createDirectory(zip.getPath("/state"));
+
+            var failure = assertThrows(IOException.class, () -> StateDirectory.windowsAcl(directory));
+            assertEquals("Cannot verify state directory ACL", failure.getMessage());
+        }
+    }
 
     @Test
     void holdsTheOwnerLockAndWatchesOnlyTheMatchingMarker() throws Exception {

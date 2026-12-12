@@ -21,6 +21,7 @@ import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.internal.data.PoolCancellation;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
+import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
 import io.blaster.core.internal.state.RunSharedState;
@@ -125,12 +126,14 @@ public final class RunControl {
         if (vuSampleLimit <= 0) {
             throw new IllegalArgumentException("Expected a positive virtual user sample limit");
         }
+
         this.vuSampleLimit = vuSampleLimit;
         this.runId = runId;
         this.maxUsers = maxUsers;
         this.history = history;
         this.clients = clients;
         slots = new VuAdmission(this, runId, maxUsers, clock);
+
         this.clock = clock;
         this.timer = timer;
         this.graceNanos = graceNanos;
@@ -152,6 +155,7 @@ public final class RunControl {
         if (stopped || finished || window != RunOutcome.Window.PARTIAL) {
             return new RevisionDecision(Status.NOT_RUNNING, 0);
         }
+
         var scenario = scenarioMetrics.get(command.scenarioId());
         if (scenario == null) {
             return new RevisionDecision(Status.UNKNOWN_SCENARIO, 0);
@@ -159,10 +163,12 @@ public final class RunControl {
         if (scenario.closed == null) {
             return new RevisionDecision(Status.UNSUPPORTED_PROFILE, 0);
         }
+
         long now = NanoClock.elapsed(windowStart, clock.now());
         if (scenarioFailures.get(command.scenarioId()) != null || now >= scenario.schedule.duration().toNanos()) {
             return new RevisionDecision(Status.NOT_RUNNING, 0);
         }
+
         var decision = scenario.closed.accept(command, maxUsers, now);
         if (decision.status() == Status.ACCEPTED) {
             wakeDriver.run();
@@ -174,6 +180,7 @@ public final class RunControl {
         if (scenarioFailures.get(id) != null) {
             return 0;
         }
+
         var row = scenarioMetrics.get(id);
         if (!stopped) {
             row.closed.advance(NanoClock.elapsed(windowStart, clock.now()));
@@ -226,6 +233,7 @@ public final class RunControl {
         if (row != null) {
             row.started();
         }
+
         if (queued) {
             open.removeArrival();
         }
@@ -277,6 +285,7 @@ public final class RunControl {
         if (snapshot != null) {
             return;
         }
+
         var row = scenarioMetrics.get(id);
         if (row != null) {
             row.iterationsStarted++;
@@ -299,6 +308,7 @@ public final class RunControl {
             open.finishWindow(elapsed);
             return Optional.of(open.snapshot(elapsed, stopped));
         }
+
         var rows = scenarioMetrics.values().stream().map(row -> row.arrivals).filter(java.util.Objects::nonNull)
                 .toList();
         return rows.isEmpty() ? Optional.empty() : Optional.of(OpenMeasurements.aggregate(rows, elapsed, stopped));
@@ -307,6 +317,7 @@ public final class RunControl {
     private Map<String, ScenarioMetrics> scenarioMetrics(long boundary) {
         var results = new LinkedHashMap<String, ScenarioMetrics>();
         long elapsed = admissionElapsed(boundary);
+
         scenarioMetrics.forEach((id, row) -> results.put(id,
                 row.snapshot(elapsed, NanoClock.elapsed(windowStart, boundary), stopped)));
         return results;
@@ -399,6 +410,7 @@ public final class RunControl {
                 retained++;
             }
         }
+
         for (var entry : users.reversed().entrySet()) {
             if (retained <= target) {
                 break;
@@ -444,6 +456,7 @@ public final class RunControl {
         if (stopped) {
             return false;
         }
+
         windowStart = clock.now();
         profileEnd = profileDuration == null ? null : windowStart + profileDuration.toNanos();
         window = RunOutcome.Window.PARTIAL;
@@ -458,6 +471,7 @@ public final class RunControl {
     public synchronized void discard(long id) {
         working.remove(id);
         scenarioByUser.remove(id);
+
         var user = users.remove(id);
         if (user != null) {
             user.discard();
@@ -475,6 +489,7 @@ public final class RunControl {
                 admissionEnd = NanoClock.elapsed(profileEnd, now) >= 0 ? profileEnd : now;
             }
         }
+
         closeWindowIfDrained(now);
     }
 
@@ -482,6 +497,7 @@ public final class RunControl {
         if (working.remove(id)) {
             long now = clock.now();
             lastWorkEnd = now;
+
             var row = scenarioMetrics.get(scenarioByUser.get(id));
             if (row != null) {
                 row.lastWorkEnd = NanoClock.elapsed(windowStart, now);
@@ -505,6 +521,17 @@ public final class RunControl {
         windowEnd = end;
         window = RunOutcome.Window.COMPLETE;
         stage = RunOutcome.PendingStage.CLEANUP;
+    }
+
+    /** Prepare dependencies outside the state lock, retaining partial setup for cleanup. */
+    public void openScenario(ScenarioScope scope) throws Exception {
+        var id = scope.plan().id();
+        var resources = scope.poolResources();
+        var prepared = poolBindings().prepareScenario(id, pools(), resources);
+
+        if (!stopped()) {
+            scope.prepare(prepared, sharedState().prepareScenario(id, resources));
+        }
     }
 
     public synchronized void prepareScenario(String scenario) {
@@ -535,6 +562,7 @@ public final class RunControl {
         if (!ran) {
             return new ScopeResult(failure);
         }
+
         if (row != null && stopped) {
             long stopOffset = NanoClock.elapsed(windowStart, stoppedAt);
             if (failure != null && !failure.equals(fatal) || stopOffset >= row.schedule.duration().toNanos()
@@ -587,6 +615,7 @@ public final class RunControl {
             }
             sampledVuCleanup.add(failure);
         }
+
         cleanupFailures.add(failure);
     }
 
@@ -600,6 +629,7 @@ public final class RunControl {
     public synchronized void confirmExit(long id, VirtualUser<VuResult> user, VuResult result) {
         freezeIfDue();
         slots.release(id, user);
+
         var userState = users.remove(id);
         workEnded(id);
         var scenario = scenarioByUser.remove(id);
@@ -610,6 +640,7 @@ public final class RunControl {
                 row.retired--;
             }
         }
+
         if (result != null) {
             if (row != null && result.status() == VuResult.Status.CANCELLED) {
                 row.cancelledUsers++;
@@ -639,6 +670,7 @@ public final class RunControl {
         freezeIfDue();
         if (snapshot == null) {
             actionCounts.record(action.outcome().failure() == null, action.cancelled());
+
             if (actions.size() < history.actionSamples()) {
                 actions.add(history.retainPayloads() ? action : summarize.apply(action));
             }
@@ -649,6 +681,7 @@ public final class RunControl {
         freezeIfDue();
         if (snapshot == null) {
             iterationCounts.record(iteration);
+
             var row = scenarioMetrics.get(id);
             if (row != null) {
                 row.iterations.record(iteration);
@@ -668,6 +701,7 @@ public final class RunControl {
         if (window == RunOutcome.Window.PARTIAL) {
             closeWindow(clock.now());
         }
+
         stage = RunOutcome.PendingStage.CLEANUP;
     }
 
@@ -677,6 +711,7 @@ public final class RunControl {
             if (fatal != null || finished) {
                 return;
             }
+
             freezeIfDue();
             fatal = failure;
             if (!stopped) {
@@ -727,6 +762,7 @@ public final class RunControl {
     private void setStopBoundaries(long grace) {
         stopped = true;
         slots.close();
+
         stoppedAt = clock.now();
         forceAt = stoppedAt + grace;
         resultAt = forceAt + interruptWaitNanos;
@@ -792,6 +828,7 @@ public final class RunControl {
             if (finished || !forceDue()) {
                 return;
             }
+
             signals = reserveSignals(null);
         }
         deliver(signals);

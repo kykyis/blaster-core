@@ -51,6 +51,7 @@ class OpenScheduleTest {
                         cleaning.countDown();
                         RunFixtures.await(cleanupRelease);
                     }));
+
             var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> new DeadlineTimer() {
                 public Ticket schedule(long deadline, Runnable callback) {
                     var ticket = clock.schedule(deadline, callback);
@@ -62,11 +63,13 @@ class OpenScheduleTest {
                     clock.close();
                 }
             });
+
             var handle = runner
                     .start(RunPlan.open(scenario, 1, new OpenProfile(BigDecimal.ONE, Duration.ofSeconds(1))));
             try {
                 assertEquals(ms(1000), scheduled.poll(5, TimeUnit.SECONDS));
                 assertEquals(ms(500), scheduled.poll(5, TimeUnit.SECONDS));
+
                 clock.advance(ms(500));
                 assertTrue(clock.runNextReady());
                 RunFixtures.await(entered);
@@ -74,10 +77,12 @@ class OpenScheduleTest {
                 clock.advance(ms(finishAt - 500));
                 release.countDown();
                 RunFixtures.await(cleaning);
+
                 clock.advance(ms(deliverEndAt - finishAt));
                 while (clock.runNextReady()) {
                     // Deliver the end boundary and wake the driver.
                 }
+
                 clock.advance(ms(1000));
             } finally {
                 release.countDown();

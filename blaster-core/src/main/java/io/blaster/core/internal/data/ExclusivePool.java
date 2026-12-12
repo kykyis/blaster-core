@@ -66,6 +66,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         this.cancelling = cancelling;
         this.clock = clock;
         this.timer = timer;
+
         this.rows = rows;
         active = new Handle[rows.size()];
         generations = new long[rows.size()];
@@ -142,12 +143,14 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         if (rows.isEmpty()) {
             return unavailable(Reason.EMPTY);
         }
+
         long now = clock.now();
         expireLeases(now);
         var waitPolicy = options.waitPolicy();
         if (waitPolicy == null) {
             return free.isEmpty() ? unavailable(Reason.EXHAUSTED) : reserve(owner, null);
         }
+
         long waitNanos = waitPolicy.timeout().toNanos();
         var remaining = budget.get();
         if (remaining.isPresent() && remaining.get().compareTo(waitPolicy.timeout()) < 0) {
@@ -158,6 +161,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         if (expired(deadline, now)) {
             return unavailable(Reason.WAIT_TIMEOUT);
         }
+
         removeExpiredWaiters(now);
         if (!free.isEmpty() && waiters.isEmpty()) {
             return reserve(owner, deadline);
@@ -176,6 +180,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
             var waiter = new Waiter(deadline);
             var ticket = timer.schedule(deadline, this::wakeWaiters);
             waiters.addLast(waiter);
+
             try {
                 while (true) {
                     checkInterrupted();
@@ -186,6 +191,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
                     if (expired(deadline, now)) {
                         return unavailable(Reason.WAIT_TIMEOUT);
                     }
+
                     expireLeases(now);
                     removeExpiredWaiters(now);
                     if (waiters.peekFirst() == waiter && !free.isEmpty()) {
@@ -226,15 +232,18 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         if (owner.closed) {
             return unavailable(Reason.CLOSED);
         }
+
         long now = clock.now();
         if (waitDeadline != null && expired(waitDeadline, now)) {
             return unavailable(Reason.WAIT_TIMEOUT);
         }
+
         long deadline = duration == null ? 0 : now + duration.toNanos();
         var handle = new Handle(owner, rows.get(position), position, generation, deadline);
         free.removeFirst();
         generations[position] = generation;
         active[position] = handle;
+
         try {
             checkInterrupted();
             if (owner.closed) {
@@ -322,6 +331,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
     public synchronized void close() {
         closed = true;
         rows = List.of();
+
         for (int i = 0; i < active.length; i++) {
             var handle = active[i];
             if (handle != null) {
@@ -329,6 +339,7 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
                 active[i] = null;
             }
         }
+
         free.clear();
         leases.clear();
         scheduleLeaseWake();
@@ -354,18 +365,22 @@ public final class ExclusivePool implements DataPool, AutoCloseable {
         public DataRow row() {
             return row;
         }
+
         @Override
         public int position() {
             return position;
         }
+
         @Override
         public long generation() {
             return generation;
         }
+
         @Override
         public boolean active() {
             return ExclusivePool.this.active(this);
         }
+
         @Override
         public void close() {
             release(this);

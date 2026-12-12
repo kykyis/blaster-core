@@ -8,6 +8,7 @@ public record ActionResult<T>(String name, ActionOutcome<T> outcome, long durati
     public ActionResult<T> inScenario(String scenarioId) {
         return new ActionResult<>(name, outcome, durationNanos, cancelled, scenarioId);
     }
+
     public ActionResult<T> summary() {
         var failure = outcome.failure();
         ActionOutcome<T> reduced = failure == null

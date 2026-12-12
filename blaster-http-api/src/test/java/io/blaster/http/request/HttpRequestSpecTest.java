@@ -34,6 +34,7 @@ class HttpRequestSpecTest {
     @Test
     void rejectsCallerOverridesForManagedHeaders() {
         var builder = HttpRequestSpec.post(URI.create("http://localhost"));
+
         for (String name : List.of("Host", "CONTENT-LENGTH", "Transfer-Encoding", "expect")) {
             assertThrows(IllegalArgumentException.class, () -> builder.header(name, "any"));
         }

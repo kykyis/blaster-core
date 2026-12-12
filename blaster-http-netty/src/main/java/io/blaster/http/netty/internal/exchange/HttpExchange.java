@@ -78,10 +78,12 @@ public final class HttpExchange {
         this.responseLimit = settings.maxResponseBodyBytes();
         this.connectTimeoutNanos = settings.connectTimeout().toNanos();
         this.tlsTimeoutNanos = settings.tlsHandshakeTimeout().toNanos();
+
         var exchangeTimeout = settings.exchangeTimeout();
         var remaining = context.remainingBudget().orElse(exchangeTimeout);
         var budget = remaining.compareTo(exchangeTimeout) < 0 ? remaining : exchangeTimeout;
         this.deadline = now() + budget.toNanos();
+
         this.handle = new ExchangeHandle(result, () -> onLoop(() -> fail(CANCELLED, null)));
         handle.result().whenComplete((outcome, error) -> onTerminal.accept(this));
     }
@@ -192,19 +194,23 @@ public final class HttpExchange {
             write(false);
             return;
         }
+
         phase = TransportFailure.Phase.TLS;
         if (!mayProceed()) {
             return;
         }
+
         var ssl = channel.pipeline().get(SslHandler.class);
         if (ssl == null) {
             fail(TLS_HANDSHAKE_FAILED, new IllegalStateException("Missing TLS pipeline handler"));
             return;
         }
+
         long started = now();
         long budget = Math.min(tlsTimeoutNanos, Math.max(1, deadline - started));
         long handshakeDeadline = started + budget;
         tlsTimer = loop.schedule(() -> fail(TLS_HANDSHAKE_TIMEOUT, null), budget, TimeUnit.NANOSECONDS);
+
         ssl.handshakeFuture().addListener(handshake -> onLoop(() -> {
             if (finished) {
                 return;
@@ -233,9 +239,11 @@ public final class HttpExchange {
             }
             return;
         }
+
         if (!mayProceed()) {
             return;
         }
+
         phase = TransportFailure.Phase.WRITE;
         FullHttpRequest outgoing;
         try {
@@ -244,10 +252,12 @@ public final class HttpExchange {
             fail(WRITE_FAILED, cause);
             return;
         }
+
         if (!mayProceed()) {
             outgoing.release();
             return;
         }
+
         requestKeepAlive = HttpUtil.isKeepAlive(outgoing);
         var activeReader = new ResponseReader(responseLimit);
         reader = activeReader;
@@ -257,12 +267,14 @@ public final class HttpExchange {
         } else {
             pipeline.addBefore(IdleGuard.NAME, "active-http-reader", reader);
         }
+
         var rejected = pool.admitWrite(deadline, context.nanoTime(), context.attempts());
         if (rejected != null) {
             outgoing.release();
             fail(rejected, null);
             return;
         }
+
         attempted = true;
         var write = channel.writeAndFlush(outgoing);
         write.addListener(written -> onLoop(() -> {
@@ -296,6 +308,7 @@ public final class HttpExchange {
         if (now() - deadline >= 0) {
             outcome = new ExchangeResult.Failed(new TransportFailure(TIMEOUT, phase, null));
         }
+
         finished = true;
         if (deadlineTimer != null) {
             deadlineTimer.cancel(false);
@@ -309,6 +322,7 @@ public final class HttpExchange {
         if (resolving != null) {
             resolving.cancel(false);
         }
+
         boolean reusable = borrowedChannel && !attempted || outcome instanceof ExchangeResult.Success
                 && requestKeepAlive && reader != null && reader.keepAlive();
         if (channel != null && reader != null && channel.pipeline().context(reader) != null) {
@@ -318,6 +332,7 @@ public final class HttpExchange {
         channel = null;
         reader = null;
         resolving = null;
+
         publish(outcome);
     }
 

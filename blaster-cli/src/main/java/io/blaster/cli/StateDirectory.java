@@ -13,6 +13,7 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
@@ -37,12 +38,14 @@ final class StateDirectory {
         if (path.getParent() == null) {
             throw new IOException("Use a private state subdirectory");
         }
+
         try {
             var parent = path.getParent().toRealPath();
             path = parent.resolve(path.getFileName());
             if (!create && Files.notExists(path, NOFOLLOW_LINKS)) {
                 return path;
             }
+
             var store = Files.getFileStore(parent);
             var fsType = store.type().toLowerCase(Locale.ROOT);
             if (!(WINDOWS ? WINDOWS_LOCAL : POSIX_LOCAL).contains(fsType)) {
@@ -51,12 +54,14 @@ final class StateDirectory {
             if (WINDOWS) {
                 requireLocalDrive(parent);
             }
+
             var owner = path.getFileSystem().getUserPrincipalLookupService()
                     .lookupPrincipalByName(System.getProperty("user.name"));
             var permissions = PosixFilePermissions.fromString("rwx------");
             var acl = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(owner)
                     .setPermissions(EnumSet.allOf(AclEntryPermission.class))
                     .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT).build();
+
             if (create) {
                 boolean created = false;
                 try {
@@ -66,21 +71,17 @@ final class StateDirectory {
                 } catch (FileAlreadyExistsException existing) {
                     // Existing state directories must already have private permissions.
                 }
+
                 if (created && WINDOWS) {
-                    var view = Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS);
-                    if (!view.getOwner().equals(owner)) {
-                        view.setOwner(owner);
-                    }
-                    if (!ownerOnly(view.getAcl(), owner)) {
-                        verifyWindowsCommand("Cannot make the state directory private",
-                                windowsTool("icacls.exe").toString(), path.toString(), "/inheritance:r", "/L", "/Q");
-                    }
+                    secureWindowsDirectory(path, owner);
                 }
             }
+
             var initial = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
             if (!initial.isDirectory() || !Files.getFileStore(path).equals(store)) {
                 throw new IOException("State path must be a directory on the same local filesystem as its parent");
             }
+
             var view = WINDOWS
                     ? Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS)
                     : Files.getFileAttributeView(path, PosixFileAttributeView.class, NOFOLLOW_LINKS);
@@ -93,6 +94,7 @@ final class StateDirectory {
             if (!privateAccess) {
                 throw new IOException("State directory must be private to the current user");
             }
+
             if (MACOS) {
                 if (!MacStateAcl.ownerOnly(path)) {
                     throw new IOException("State directory ACL must grant access only to the current user");
@@ -102,13 +104,34 @@ final class StateDirectory {
                     throw new IOException("State directory changed during ACL verification");
                 }
             }
+
             return path;
         } catch (UnsupportedOperationException | SecurityException unsupported) {
             throw new IOException("Cannot verify state directory ownership and access", unsupported);
         }
     }
 
-    private static boolean ownerOnly(List<AclEntry> acl, java.nio.file.attribute.UserPrincipal owner) {
+    private static void secureWindowsDirectory(Path path, UserPrincipal owner) throws IOException {
+        var view = windowsAcl(path);
+        if (!view.getOwner().equals(owner)) {
+            view.setOwner(owner);
+        }
+
+        if (!ownerOnly(view.getAcl(), owner)) {
+            verifyWindowsCommand("Cannot make the state directory private",
+                    windowsTool("icacls.exe").toString(), path.toString(), "/inheritance:r", "/L", "/Q");
+        }
+    }
+
+    static AclFileAttributeView windowsAcl(Path path) throws IOException {
+        var view = Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS);
+        if (view == null) {
+            throw new IOException("Cannot verify state directory ACL");
+        }
+        return view;
+    }
+
+    private static boolean ownerOnly(List<AclEntry> acl, UserPrincipal owner) {
         return acl.stream().noneMatch(entry -> entry.type() == AclEntryType.ALLOW
                 && !entry.principal().equals(owner) && !entry.permissions().isEmpty());
     }
@@ -118,6 +141,7 @@ final class StateDirectory {
             public String name() {
                 return "acl:acl";
             }
+
             public List<AclEntry> value() {
                 return List.of(acl);
             }

@@ -38,6 +38,7 @@ final class ClosedTarget {
         if (command.targetUsers() < 0 || command.targetUsers() > cap) {
             return decision(Status.INVALID_TARGET);
         }
+
         long offset;
         try {
             offset = command.effectiveFrom().toNanos();
@@ -47,6 +48,7 @@ final class ClosedTarget {
         if (offset <= now || offset >= horizon) {
             return decision(Status.INVALID_OFFSET);
         }
+
         pending = command;
         activatesAt = offset;
         revision++;

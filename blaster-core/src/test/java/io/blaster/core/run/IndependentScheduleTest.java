@@ -40,6 +40,7 @@ class IndependentScheduleTest {
                     new Lifecycle<>(scope -> fail("Unselected setup must not run"), (scope, result) -> {
                     }),
                     Lifecycle.none());
+
             var plan = RunPlan.scheduled(List.of(unused, second, first), List.of(
                     ScenarioSchedule.open("first", new OpenProfile(BigDecimal.TWO, Duration.ofSeconds(1))),
                     ScenarioSchedule.open("second", new OpenProfile(BigDecimal.TWO, Duration.ofSeconds(2)))), 1);
@@ -54,9 +55,11 @@ class IndependentScheduleTest {
                     clock.close();
                 }
             });
+
             var handle = runner.start(plan);
             assertEquals(2_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
             assertEquals(250_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
+
             clock.advance(250_000_000L);
             assertTrue(clock.runNextReady());
             assertEquals("first", calls.poll(5, TimeUnit.SECONDS));
@@ -67,6 +70,7 @@ class IndependentScheduleTest {
             assertTrue(clock.runNextReady());
             assertEquals("second", calls.poll(5, TimeUnit.SECONDS));
             assertEquals(1_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
+
             releaseSecond.countDown();
             assertEquals(1_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
             clock.advance(250_000_000L);
@@ -74,6 +78,7 @@ class IndependentScheduleTest {
                 // Close the shorter profile.
             }
             assertEquals("first", closed.poll(5, TimeUnit.SECONDS));
+
             Long deadline;
             do {
                 deadline = scheduled.poll(5, TimeUnit.SECONDS);
@@ -85,6 +90,7 @@ class IndependentScheduleTest {
                 // A user-exit notification may replace the timer for the next arrival.
             }
             assertEquals("second", calls.poll(5, TimeUnit.SECONDS));
+
             clock.advance(750_000_000L);
             while (clock.runNextReady()) {
                 // Complete the shared work window.

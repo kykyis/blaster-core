@@ -14,6 +14,7 @@ public record DataRow(DataSchema schema, List<?> values) {
         if (values.size() != columns.size()) {
             throw new IllegalArgumentException("Row width differs from its schema");
         }
+
         var copy = new ArrayList<Object>(values.size());
         for (int i = 0; i < columns.size(); i++) {
             var column = columns.get(i);

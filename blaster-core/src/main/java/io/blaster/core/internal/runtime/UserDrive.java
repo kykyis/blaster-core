@@ -7,6 +7,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
+import io.blaster.api.context.UserContext;
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
@@ -81,6 +82,7 @@ public final class UserDrive {
             }
 
             control.completeUserAdmission();
+
             while (!active.isEmpty()) {
                 if (scheduled != null && !control.stopped()) {
                     scheduled.finishIdleScenarios();
@@ -99,11 +101,13 @@ public final class UserDrive {
         long end = profile.duration().toNanos();
         var scenario = plan.settings().scenarioId();
         timer.schedule(origin + end, control::completeUserAdmission);
+
         while (!control.stopped() && failure == null && !control.scenarioFailed(scenario)) {
             long now = elapsed();
             if (now >= end) {
                 return;
             }
+
             int target = control.closedTarget(scenario, now);
             int retained = control.retireTo(target);
             boolean resample = false;
@@ -120,9 +124,11 @@ public final class UserDrive {
                 }
                 retained++;
             }
+
             if (resample) {
                 continue;
             }
+
             var completed = awaitAt(control.nextClosedChange(scenario, now));
             if (completed != null && completed.status() == VuResult.Status.CANCELLED) {
                 return;
@@ -135,6 +141,7 @@ public final class UserDrive {
         long end = profile.duration().toNanos();
         var wait = plan.arrivalWait();
         timer.schedule(origin + end, control::completeUserAdmission);
+
         while (!control.stopped() && elapsed() < end) {
             drainArrivals(end);
             long now = elapsed();
@@ -142,6 +149,7 @@ public final class UserDrive {
             if (now >= end) {
                 break;
             }
+
             if (cursor >= dueCount) {
                 long wakeAt = cursor < profile.total() ? profile.offsetOf(cursor) : end;
                 var pending = control.nextOpenArrival();
@@ -205,6 +213,7 @@ public final class UserDrive {
         if (elapsed() >= offset) {
             return null;
         }
+
         var wakeup = timer.schedule(origin + offset, () -> notifications.offer(WAKE));
         try {
             return awaitNotification();
@@ -228,40 +237,16 @@ public final class UserDrive {
 
     private VuAdmission.Status launch(ScenarioPlan scenario, IterationPolicy policy, BooleanSupplier eligible,
             boolean lastFixed, long dueAt, boolean queued) {
-        var settings = plan.settings();
-        var launch = control.slots().launch(scenario.id(), eligible, (user, reservedAt) -> {
-            var state = new VuControl(control, clock, reservedAt, settings.vuTimeout());
-            control.register(user.vuId(), user.scenarioId(), state);
-            var actions = new ActionExecutor(clock, state.lock(), state::currentCancellation,
-                    result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary),
-                    control.actionObserver(scenario.id()));
-            var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
-                    policy, clock, origin, control, state, dueAt);
-            var vu = new VirtualUser<>(user, work::run, () -> notifications.offer(user.vuId()));
-            state.arm(vu.thread(), timer);
-            if (lastFixed) {
-                control.completeUserAdmission();
-            }
-            return vu;
-        }, startedAt -> {
-            if (!plan.schedules().isEmpty()) {
-                control.scheduledStarted(scenario.id(), dueAt, startedAt);
-            } else if (dueAt >= 0) {
-                control.openStarted(scenario.id(), dueAt, startedAt, queued);
-            } else if (settings.scheduledClosed()) {
-                control.scheduledStarted(scenario.id(), -1, startedAt);
-            }
-        }, () -> {
-            if (!plan.schedules().isEmpty()) {
-                control.scheduledStartFailed(scenario.id());
-            } else if (dueAt >= 0) {
-                control.openStartFailed(queued);
-            }
-        });
+        var launch = control.slots().launch(scenario.id(), eligible,
+                (user, reservedAt) -> prepareUser(scenario, policy, lastFixed, dueAt, user, reservedAt),
+                startedAt -> recordStart(scenario.id(), dueAt, queued, startedAt),
+                () -> recordStartFailure(scenario.id(), dueAt, queued));
+
         if (launch.status() == VuAdmission.Status.STARTED) {
             active.put(launch.id(), launch.user());
         } else {
             control.discard(launch.id());
+
             if (launch.status() == VuAdmission.Status.START_FAILED
                     && (plan.openProfile() == null || launch.cause() instanceof Error)) {
                 var cause = new Failure(launch.status().name(), START_VU, launch.cause());
@@ -277,6 +262,43 @@ public final class UserDrive {
         return launch.status();
     }
 
+    private VirtualUser<VuResult> prepareUser(ScenarioPlan scenario, IterationPolicy policy, boolean lastFixed,
+            long dueAt, UserContext user, long reservedAt) {
+        var state = new VuControl(control, clock, reservedAt, plan.settings().vuTimeout());
+        control.register(user.vuId(), user.scenarioId(), state);
+
+        var actions = new ActionExecutor(clock, state.lock(), state::currentCancellation,
+                result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary),
+                control.actionObserver(scenario.id()));
+        var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
+                policy, clock, origin, control, state, dueAt);
+        var vu = new VirtualUser<>(user, work::run, () -> notifications.offer(user.vuId()));
+
+        state.arm(vu.thread(), timer);
+        if (lastFixed) {
+            control.completeUserAdmission();
+        }
+        return vu;
+    }
+
+    private void recordStart(String scenario, long dueAt, boolean queued, long startedAt) {
+        if (!plan.schedules().isEmpty()) {
+            control.scheduledStarted(scenario, dueAt, startedAt);
+        } else if (dueAt >= 0) {
+            control.openStarted(scenario, dueAt, startedAt, queued);
+        } else if (plan.settings().scheduledClosed()) {
+            control.scheduledStarted(scenario, -1, startedAt);
+        }
+    }
+
+    private void recordStartFailure(String scenario, long dueAt, boolean queued) {
+        if (!plan.schedules().isEmpty()) {
+            control.scheduledStartFailed(scenario);
+        } else if (dueAt >= 0) {
+            control.openStartFailed(queued);
+        }
+    }
+
     private VuResult awaitNotification() {
         long id;
         try {
@@ -288,6 +310,7 @@ public final class UserDrive {
         if (id == WAKE) {
             return null;
         }
+
         var user = active.get(id);
         try {
             user.join();
@@ -296,7 +319,9 @@ public final class UserDrive {
             notifications.offer(id);
             return null;
         }
+
         active.remove(id);
+
         VuResult outcome;
         try {
             outcome = user.outcome().toCompletableFuture().join();
@@ -306,6 +331,7 @@ public final class UserDrive {
                     new Failure(ActionExecutor.exceptionReason(cause), BODY, cause),
                     List.of(), List.of(), null);
         }
+
         control.confirmExit(id, user, outcome);
         return outcome;
     }

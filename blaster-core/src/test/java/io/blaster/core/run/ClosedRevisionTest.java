@@ -36,6 +36,7 @@ class ClosedRevisionTest {
                 RunFixtures.await(release);
                 return true;
             }));
+
             var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), ignored -> new DeadlineTimer() {
                 public Ticket schedule(long deadline, Runnable callback) {
                     var ticket = clock.schedule(deadline, callback);
@@ -48,6 +49,7 @@ class ClosedRevisionTest {
                 }
             });
             var profile = new ClosedProfile(0, 0, Duration.ofSeconds(1));
+
             var handle = runner
                     .start(RunPlan.scheduled(List.of(scenario), List.of(ScenarioSchedule.closed("work", profile)), 1));
             try {
@@ -60,6 +62,7 @@ class ClosedRevisionTest {
                         handle.reviseClosed(new ClosedRevision("work", 0, Duration.ofSeconds(1), 1)).status());
                 var start = new CountDownLatch(1);
                 var command = new ClosedRevision("work", 0, activation, 1);
+
                 var first = CompletableFuture.supplyAsync(() -> {
                     RunFixtures.await(start);
                     return handle.reviseClosed(command);
@@ -74,12 +77,14 @@ class ClosedRevisionTest {
                 assertTrue(decisions.contains(Status.ACCEPTED));
                 assertTrue(decisions.contains(Status.STALE_REVISION));
                 assertEquals(500_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
+
                 clock.advance(499_999_999);
                 assertFalse(clock.runNextReady());
                 assertEquals(0, calls.get());
                 clock.advance(1);
                 assertTrue(clock.runNextReady());
                 RunFixtures.await(entered);
+
                 handle.stop();
                 assertEquals(Status.NOT_RUNNING,
                         handle.reviseClosed(new ClosedRevision("work", 1, Duration.ofMillis(900), 0)).status());
@@ -87,6 +92,7 @@ class ClosedRevisionTest {
                 release.countDown();
             }
             var applied = RunFixtures.result(handle).scenarioMetrics().get("work").revision().orElseThrow();
+
             assertEquals(1, applied.revision());
             assertEquals(Duration.ofMillis(500), applied.appliedOffset());
             assertEquals(Duration.ofMillis(500), applied.requestedOffset());

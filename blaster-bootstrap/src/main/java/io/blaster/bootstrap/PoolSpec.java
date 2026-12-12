@@ -12,9 +12,11 @@ public record PoolSpec(String name, String source, Scope scope, Strategy strateg
     public enum Scope {
         USER, SCENARIO, WORKER, TEST
     }
+
     public enum Strategy {
         SEQUENTIAL, RANDOM, SHUFFLE, CYCLIC, UNIQUE, EXCLUSIVE
     }
+
     public enum Exhaustion {
         FAIL, REUSE, WAIT
     }

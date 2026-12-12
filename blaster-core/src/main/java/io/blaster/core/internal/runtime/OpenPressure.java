@@ -41,6 +41,7 @@ final class OpenPressure {
     void late(long firstSlot, long endSlot, long observedAt) {
         long low = Math.max(firstSecond(observedAt), profile.offsetOf(firstSlot) / SECOND);
         long high = profile.offsetOf(endSlot - 1) / SECOND;
+
         for (long second = low; second <= high; second++) {
             long first = Math.max(firstSlot, profile.dueBy(second * SECOND - 1));
             long end = Math.min(endSlot, profile.dueBy(lastNanos(second, horizon - 1)));

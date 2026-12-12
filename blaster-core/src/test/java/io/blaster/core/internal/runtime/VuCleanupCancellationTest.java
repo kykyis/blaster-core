@@ -56,12 +56,14 @@ class VuCleanupCancellationTest {
             interruptedAtExit.set(Thread.currentThread().isInterrupted());
             return result;
         });
+
         try (var timer = new ManualDeadlineTimer()) {
             state.arm(vu.thread(), timer);
             vu.start();
             RunFixtures.await(started);
             var delayedSignal = state.reserveSignal("RUN_STOP");
             assertNotNull(delayedSignal);
+
             try {
                 release.countDown();
                 assertFalse(vu.join(Duration.ofMillis(20)));
@@ -69,6 +71,7 @@ class VuCleanupCancellationTest {
             } finally {
                 delayedSignal.deliver();
             }
+
             var result = vu.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
             assertEquals("RUN_STOP", result.failure().reason());
             assertEquals(List.of(TEARDOWN), result.cleanupFailures().stream().map(failure -> failure.phase()).toList());

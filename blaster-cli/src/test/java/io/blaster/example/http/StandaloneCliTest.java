@@ -27,6 +27,7 @@ class StandaloneCliTest {
         try (var jar = new JarFile(installation.resolve("lib/blaster-http-netty.jar").toFile())) {
             assertNotNull(jar.getJarEntry("META-INF/services/io.blaster.spi.ProtocolProvider"));
         }
+
         assertTrue(Files.isRegularFile(installation.resolve("bin/blaster")));
         assertTrue(Files.isRegularFile(installation.resolve("bin/blaster.bat")));
 
@@ -45,15 +46,18 @@ class StandaloneCliTest {
             assertTrue(server.requests().contains(new OrderServer.Request("POST", "/orders/demo-order/confirm")));
 
             var closedYaml = Files.readString(yaml);
+
             var openYaml = closedYaml.replace("type: closed, vus: 1", "type: open, usersPerSecond: 4.0");
             Files.writeString(yaml, openYaml);
             assertEquals(0, launch(installation, outside, "validate", yaml).exit());
+
             int beforeOpen = server.requests().size();
             var open = launch(installation, outside, "run", yaml);
             assertEquals(0, open.exit(), open.output());
             assertTrue(open.output().contains("Run status=COMPLETED"), open.output());
             assertTrue(open.output().contains("OPEN planned=3 due=3"), open.output());
             assertTrue(open.output().contains("scheduled_to_iteration_end samples="), open.output());
+
             int actualRequests = server.requests().size() - beforeOpen;
             assertTrue(actualRequests > 0, open.output());
             assertTrue(open.output().lines().anyMatch(line -> line.startsWith("TOTAL ")

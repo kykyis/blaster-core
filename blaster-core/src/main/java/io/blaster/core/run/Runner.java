@@ -17,7 +17,6 @@ import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
-import io.blaster.core.internal.lifecycle.ResourceScopeAccess;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.UserDrive;
@@ -85,20 +84,26 @@ public final class Runner {
         Objects.requireNonNull(onHandoff, "onHandoff");
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
+
         var bindings = new NamedClients(clients);
         var testPools = List.copyOf(pools);
+
         var ownership = externalResources.transferToRun();
+
         DeadlineTimer openedTimer = null;
         RunHandle published = null;
+
         try {
             var runId = UUID.randomUUID();
             var timer = timers.apply(clock);
             openedTimer = timer;
+
             var settings = plan.settings();
             var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
                     settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(),
                     bindings,
                     plan.profileDuration() != null ? 32 : Integer.MAX_VALUE);
+
             if (plan.openProfile() != null) {
                 control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
             }
@@ -112,22 +117,25 @@ public final class Runner {
             } else {
                 control.configureSchedules(plan.schedules());
             }
+
             var handle = new RunHandle(runId, control::stop, control::reviseClosed);
             published = handle;
             control.attach(handle::publish);
             onHandoff.accept(handle);
+
             coordinators.newThread(() -> runCoordinator(runId, plan, ownership, handle, control, timer, testPools))
                     .start();
             return handle;
         } catch (RuntimeException | Error failure) {
             var cleanup = new CleanupFailures();
-            ResourceScopeAccess.close(ownership, cleanup, error -> {
-            });
+            ownership.closeWith(cleanup.resourceObserver(error -> {
+            }));
             for (var item : cleanup.all()) {
                 if (item.cause() != failure) {
                     failure.addSuppressed(item.cause());
                 }
             }
+
             if (openedTimer != null) {
                 try {
                     openedTimer.close();
@@ -176,10 +184,12 @@ public final class Runner {
     private List<Failure> coordinate(UUID runId, RunPlan plan, ResourceScope.Ownership ownership,
             RunControl control, DeadlineTimer timer, List<TestPool> testPools) {
         var poolResources = new ResourceScope();
-        var poolBindings = new PoolBindings(testPools, control, clock, timer);
+        var poolBindings = new PoolBindings(testPools, control.poolCancellation(), control::stopped, control::forceDue,
+                clock, timer);
         control.poolBindings(poolBindings);
         var sharedState = new RunSharedState(runId, poolResources);
         control.sharedState(sharedState);
+
         LifecycleScope<ScopeContext, ScopeResult> scope = null;
         var scopes = new LinkedHashMap<String, ScenarioScope>();
         var earlyCleanup = new LinkedHashMap<String, CompletableFuture<Void>>();
@@ -187,6 +197,7 @@ public final class Runner {
         Failure failure = null;
         boolean windowOpened = false;
         String preparingScenario = null;
+
         try {
             try {
                 if (control.beginPreparation()) {
@@ -199,6 +210,7 @@ public final class Runner {
                         scope.prepare();
                     }
                 }
+
                 for (var scenario : plan.preparedScenarios()) {
                     if (!control.beginPreparation()) {
                         break;
@@ -207,12 +219,13 @@ public final class Runner {
                     control.prepareScenario(preparingScenario);
                     var scenarioScope = new ScenarioScope(runId, scenario, control.clients(), control.pools());
                     scopes.put(preparingScenario, scenarioScope);
-                    scenarioScope.prepare(poolBindings, sharedState, control);
+                    control.openScenario(scenarioScope);
                     preparingScenario = null;
                 }
             } finally {
                 control.endPreparation();
             }
+
             windowOpened = control.openWindow(plan.profileDuration());
             if (windowOpened) {
                 failure = new UserDrive(clock, plan, control, timer, id -> {
@@ -233,12 +246,14 @@ public final class Runner {
             }
         } finally {
             Thread.interrupted();
+
             try {
                 control.beginCleanup(failure);
             } finally {
                 java.util.function.Consumer<Error> onFatal = error -> control.abort(
                         new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error),
                         null);
+
                 for (var entry : scopes.reversed().entrySet()) {
                     var id = entry.getKey();
                     var early = earlyCleanup.get(id);
@@ -250,11 +265,12 @@ public final class Runner {
                         closeScenario(entry.getValue(), control.scenarioResult(id, ran), control);
                     }
                 }
+
                 if (scope != null) {
                     scope.close(control.runScopeResult(), cleanup, onFatal);
                 }
-                ResourceScopeAccess.close(poolResources, cleanup, onFatal);
-                ResourceScopeAccess.close(ownership, cleanup, onFatal);
+                poolResources.closeWith(cleanup.resourceObserver(onFatal));
+                ownership.closeWith(cleanup.resourceObserver(onFatal));
             }
         }
         return control.finish();

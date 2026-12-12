@@ -26,15 +26,19 @@ public final class ConfigException extends IllegalArgumentException {
     public Kind kind() {
         return kind;
     }
+
     public Path source() {
         return source;
     }
+
     public String pointer() {
         return pointer;
     }
+
     public int line() {
         return line;
     }
+
     public int column() {
         return column;
     }

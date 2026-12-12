@@ -67,18 +67,23 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
     public String name() {
         return entries.getFirst().name();
     }
+
     public String scenario() {
         return entries.getFirst().scenario();
     }
+
     public int users() {
         return entries.getFirst().model().users();
     }
+
     public Duration duration() {
         return entries.getFirst().model().duration();
     }
+
     public ClosedProfile closedProfile() {
         return entries.getFirst().model().closed();
     }
+
     public OpenProfile openProfile() {
         return entries.getFirst().model().open();
     }

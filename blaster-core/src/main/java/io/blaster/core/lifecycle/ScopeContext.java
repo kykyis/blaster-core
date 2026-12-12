@@ -11,6 +11,7 @@ public record ScopeContext(UUID runId, String scenarioId, ResourceScope resource
     public ScopeContext(UUID runId, String scenarioId, ResourceScope resources) {
         this(runId, scenarioId, resources, NamedClients.empty());
     }
+
     public ScopeContext {
         Objects.requireNonNull(runId, "runId");
         Objects.requireNonNull(resources, "resources");

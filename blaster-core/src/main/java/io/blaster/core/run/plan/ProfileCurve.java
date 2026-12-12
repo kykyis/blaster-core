@@ -14,11 +14,13 @@ record ProfileCurve(List<Segment> segments, long length, BigDecimal area) {
         if (Objects.requireNonNull(start, "start").signum() < 0) {
             throw new IllegalArgumentException("Initial profile target must be non-negative");
         }
+
         var segments = new ArrayList<Segment>();
         long offset = 0;
         var level = start;
         var area = BigDecimal.ZERO;
         boolean stepped = false;
+
         for (var part : parts) {
             if (part instanceof ProfilePart.Step step) {
                 if (stepped) {
@@ -28,6 +30,7 @@ record ProfileCurve(List<Segment> segments, long length, BigDecimal area) {
                 level = step.target();
                 continue;
             }
+
             Duration duration;
             BigDecimal target;
             switch (part) {
@@ -41,6 +44,7 @@ record ProfileCurve(List<Segment> segments, long length, BigDecimal area) {
                 }
                 case ProfilePart.Step step -> throw new AssertionError(step);
             }
+
             long length = duration.toNanos();
             long end;
             try {
@@ -48,12 +52,14 @@ record ProfileCurve(List<Segment> segments, long length, BigDecimal area) {
             } catch (ArithmeticException overflow) {
                 throw new IllegalArgumentException("Profile duration exceeds the supported range", overflow);
             }
+
             segments.add(new Segment(offset, end, level, target, area));
             area = area.add(level.add(target).multiply(BigDecimal.valueOf(length)));
             level = target;
             offset = end;
             stepped = false;
         }
+
         if (segments.isEmpty() || stepped) {
             throw new IllegalArgumentException("A profile must contain a timed segment and cannot end in a step");
         }

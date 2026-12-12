@@ -37,13 +37,18 @@ public final class RunConfiguration {
             Function<String, String> environment, Map<String, ModelSettings> overrides,
             List<PoolOverride> poolOverrides) {
         var config = RunYaml.read(file, environment, registry, overrides);
+
         var plan = registry.resolvePlan(config);
         var clients = new ArrayList<ClientSpec<?, ?>>();
-        config.clients().forEach((name, client) -> {
+
+        for (var entry : config.clients().entrySet()) {
+            var name = entry.getKey();
+            var client = entry.getValue();
             var path = "/clients/" + RunYaml.escape(name);
             if (!client.protocol().equals("http")) {
                 throw config.error(ConfigException.Kind.SEMANTIC, path + "/protocol", "Unsupported protocol");
             }
+
             HttpClientSettings settings;
             try {
                 settings = new HttpClientSettings(URI.create(client.baseUrl()));
@@ -51,8 +56,10 @@ public final class RunConfiguration {
                 throw config.error(ConfigException.Kind.SEMANTIC, path + "/baseUrl",
                         "Invalid HTTP base URL" + environmentSource(client));
             }
+
             clients.add(new ClientSpec<>(name, client.protocol(), HttpClient.class, settings));
-        });
+        }
+
         try {
             var pools = PoolOverride.apply(config, List.copyOf(poolOverrides));
             var sources = config.data().sources()
@@ -72,6 +79,7 @@ public final class RunConfiguration {
             if (client.environmentVariable() != null && invalid.field() == Bootstrap.Field.SETTINGS) {
                 path += "/baseUrl";
             }
+
             var cause = invalid.getCause();
             boolean rejected = cause instanceof IllegalArgumentException;
             var kind = rejected ? ConfigException.Kind.SEMANTIC : ConfigException.Kind.PREFLIGHT;

@@ -93,17 +93,21 @@ final class ScheduledDrive {
                         () -> users.elapsed() < end
                                 && retained < run.closedAdmissionTarget(schedule.scenarioId(), users.elapsed()));
             }
+
             long due = arrivals.dueBy(now);
             if (due <= cursor) {
                 return VuAdmission.Status.ADMISSION_CLOSED;
             }
+
             boolean current = schedule.currentArrival(due - 1, now);
             long next = current ? due - 1 : due;
             run.scheduledLate(schedule.scenarioId(), cursor, next);
             cursor = next;
+
             if (!current) {
                 return VuAdmission.Status.ADMISSION_CLOSED;
             }
+
             long dueAt = arrivals.offsetOf(cursor);
             var status = users.launchScheduled(schedule, dueAt, () -> {
                 long at = users.elapsed();

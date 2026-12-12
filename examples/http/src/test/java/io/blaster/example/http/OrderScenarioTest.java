@@ -37,6 +37,7 @@ class OrderScenarioTest {
             assertEquals(2, metrics.total().attempts());
             assertEquals(2, metrics.total().completed());
             assertEquals(2, metrics.total().successes());
+
             for (var name : List.of("createOrder", "confirmOrder")) {
                 var row = metrics.actions().get(name);
                 assertEquals(1, row.started());

@@ -140,15 +140,18 @@ final class OpenMeasurements {
         var pressure = new TreeMap<Long, PressureBucket>();
         var launchLatency = new LatencyAccumulator();
         var iterationLatency = new LatencyAccumulator();
+
         for (var source : sources) {
             source.finishWindow(elapsed);
             var row = source.snapshot(elapsed, stopped);
+
             planned += row.plannedSlots();
             due += row.dueSlots();
             started += row.started();
             startFailed += row.startFailed();
             cancelled += row.cancelled();
             pending += row.pending();
+
             iterationsStarted += row.iterationsStarted();
             successes += row.iterations().succeeded();
             errors += row.iterations().failed();
@@ -156,13 +159,16 @@ final class OpenMeasurements {
             withoutTimestamp += row.scheduledToIterationEnd().withoutTimestamp();
             unfinished += row.scheduledToIterationEnd().unfinished();
             noIteration += row.scheduledToIterationEnd().noIteration();
+
             row.droppedByReason().forEach((reason, count) -> drops.merge(reason, count, Long::sum));
             for (var bucket : row.recentPressure()) {
                 pressure.merge(bucket.second(), bucket, OpenMeasurements::addBuckets);
             }
+
             launchLatency.add(source.startDelay);
             iterationLatency.add(source.scheduledToEnd);
         }
+
         var timings = new IterationTiming(iterationLatency.snapshot(), withoutTimestamp, cancelledIterations,
                 unfinished, noIteration);
         return new SchedulingSnapshot(planned, due, started, drops, startFailed, cancelled, pending,

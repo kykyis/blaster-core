@@ -21,6 +21,7 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
         excludedScenarios = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(excludedScenarios));
         Objects.requireNonNull(settings, "settings");
         Objects.requireNonNull(lifecycle, "lifecycle");
+
         if (closedProfile != null && (!settings.scheduledClosed()
                 || closedProfile.peakUsers() > settings.maxActiveUsers()
                 || !closedProfile.duration().equals(settings.iterations().window()))) {
@@ -37,6 +38,7 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
         if (startDelayThreshold != null && (openProfile == null || NanoClock.toNanos(startDelayThreshold) == 0)) {
             throw new IllegalArgumentException("Start delay threshold must be positive and requires an open profile");
         }
+
         var ids = new HashSet<String>();
         for (var scenario : scenarios) {
             if (!ids.add(scenario.id())) {
@@ -46,6 +48,7 @@ public record RunPlan(List<ScenarioPlan> scenarios, RunSettings settings,
         if (!ids.contains(settings.scenarioId())) {
             throw new IllegalArgumentException("Unknown scenario ID: " + settings.scenarioId());
         }
+
         var selected = new HashSet<String>();
         long totalArrivals = 0;
         for (var entry : schedules) {

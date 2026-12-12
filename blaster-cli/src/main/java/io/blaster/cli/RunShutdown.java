@@ -73,12 +73,16 @@ final class RunShutdown {
         try {
             requestStop();
             var handle = await(handoff, deadline);
+
             phase = "waiting for the run outcome";
             await(handle.outcome().toCompletableFuture(), deadline);
+
             phase = "waiting for the run report";
             await(reportDone, deadline);
+
             phase = "waiting for resource cleanup";
             await(handle.cleanup().toCompletableFuture(), deadline);
+
             if (stateClosed != null) {
                 phase = "waiting for the run state to close";
                 await(stateClosed, deadline);
