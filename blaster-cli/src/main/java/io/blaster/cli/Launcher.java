@@ -19,6 +19,7 @@ import io.blaster.config.ConfigException;
 import io.blaster.config.PoolOverride;
 import io.blaster.config.RunConfiguration;
 import io.blaster.config.ScenarioRegistry;
+import io.blaster.core.run.RunHandle;
 
 /** Application entry point backed by the same preparation path as Java runs. */
 public final class Launcher {
@@ -141,6 +142,21 @@ public final class Launcher {
         }
     }
 
+    private static void publishRun(RunHandle run, RunState state, RunShutdown shutdown, PrintStream out) {
+        if (state != null) {
+            try {
+                state.register(run.runId(), shutdown::requestStop);
+            } catch (IOException failure) {
+                throw new StateFailure(failure);
+            }
+
+            out.println("Run ID: " + run.runId());
+            out.flush();
+        }
+
+        shutdown.publish(run);
+    }
+
     private int run(Bootstrap.PreparedRun prepared, Path stateDir, PrintStream out, PrintStream err) {
         var shutdown = new RunShutdown(out, err);
         var stateClosed = stateDir == null ? null : new CompletableFuture<Void>();
@@ -148,20 +164,11 @@ public final class Launcher {
         var runtime = Runtime.getRuntime();
         runtime.addShutdownHook(hook);
         try (var state = openRunState(stateDir)) {
-            var handle = prepared.start(run -> {
-                if (state != null) {
-                    try {
-                        state.register(run.runId(), shutdown::requestStop);
-                    } catch (IOException failure) {
-                        throw new StateFailure(failure);
-                    }
-                    out.println("Run ID: " + run.runId());
-                    out.flush();
-                }
-                shutdown.publish(run);
-            });
+            var handle = prepared.start(run -> publishRun(run, state, shutdown, out));
+
             var outcome = handle.outcome().toCompletableFuture().join();
             shutdown.report(outcome);
+
             var cleanup = handle.cleanup().toCompletableFuture();
             if (outcome.pendingStage() == null || cleanup.isDone()) {
                 cleanup.join();
