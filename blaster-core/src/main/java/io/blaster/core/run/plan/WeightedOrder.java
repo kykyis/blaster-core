@@ -25,6 +25,7 @@ final class WeightedOrder {
         if (divisor == 0) {
             throw new IllegalArgumentException("At least one weight must be positive");
         }
+
         long size = 0;
         for (int member = 0; member < normalized.length; member++) {
             normalized[member] /= divisor;
@@ -33,11 +34,13 @@ final class WeightedOrder {
         if (size > MAX_PERIOD) {
             throw new IllegalArgumentException("The normalized weight period exceeds " + MAX_PERIOD);
         }
+
         period = (int) size;
         var offsets = new ArrayList<List<Integer>>(members.size());
         for (int weight : normalized) {
             offsets.add(new ArrayList<>(weight));
         }
+
         var current = new int[normalized.length];
         for (int index = 0; index < period; index++) {
             int best = -1;
@@ -53,6 +56,7 @@ final class WeightedOrder {
             current[best] -= period;
             offsets.get(best).add(index);
         }
+
         positions = offsets.stream().map(indices -> indices.stream().mapToInt(Integer::intValue).toArray())
                 .toArray(int[][]::new);
     }

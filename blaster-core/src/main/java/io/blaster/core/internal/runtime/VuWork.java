@@ -71,6 +71,7 @@ public final class VuWork {
         this.policy = policy;
         this.clock = clock;
         this.window = policy.window() == null ? null : new ScheduleWindow(windowStart, policy.window());
+
         this.executor = executor;
         this.scenario = scenario;
         this.identity = identity;
@@ -86,21 +87,25 @@ public final class VuWork {
         var resources = new ResourceScope();
         LifecycleScope<UserContext, VuResult> scope = null;
         var phase = SETUP;
+
         try {
             if (run.admit(() -> control.currentCancellation() == null)) {
                 var bindings = run.poolBindings();
                 var pools = bindings == null
                         ? run.pools()
                         : bindings.prepareUser(identity.scenarioId(), identity.vuId(), resources);
+
                 var shared = run.sharedState();
                 var state = shared == null
                         ? ScopedState.EMPTY
                         : shared.prepareUser(identity.scenarioId(), identity.vuId(), resources);
+
                 user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
                         control::remainingBudget, run.clients(), pools,
                         resources.register(new ExclusivePool.Owner())::acquire, state);
                 scope = new LifecycleScope<>(user, hooks, resources);
                 scope.prepare();
+
                 phase = Failure.Phase.BODY;
                 result = executeIterations(iterations, counts);
             } else {
@@ -130,6 +135,7 @@ public final class VuWork {
                 result = new VuResult(VuResult.Status.CANCELLED, cancelled, result.iterations(), List.of(), null,
                         counts.snapshot());
             }
+
             boolean interrupted = Thread.interrupted();
             try {
                 java.util.function.Consumer<Error> onFatal = error -> run.abort(new Failure(
@@ -146,6 +152,7 @@ public final class VuWork {
                 }
             }
         }
+
         var cleanupFailures = cleanup.all();
         var status = result.status() == VuResult.Status.COMPLETED && !cleanupFailures.isEmpty()
                 ? VuResult.Status.FAILED
@@ -156,6 +163,7 @@ public final class VuWork {
 
     private VuResult executeIterations(List<IterationResult> iterations, ResultCounter counts) {
         var history = run.history();
+
         while (run.admit(() -> {
             boolean admitted = !control.retiring() && control.currentCancellation() == null
                     && counts.total() < policy.maxIterations() && (window == null || window.contains(clock.now()));
@@ -170,6 +178,7 @@ public final class VuWork {
             if (iterations.size() < history.iterationSamplesPerUser()) {
                 iterations.add(history.retainPayloads() ? iteration : iteration.summary());
             }
+
             if (iteration.status() == IterationResult.Status.CANCELLED) {
                 return new VuResult(VuResult.Status.CANCELLED, iteration.failure(), iterations, List.of(), null,
                         counts.snapshot());

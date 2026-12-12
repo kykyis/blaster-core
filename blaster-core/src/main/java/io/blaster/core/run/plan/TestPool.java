@@ -37,6 +37,7 @@ public record TestPool(String name, DataSchema schema, CursorFactory cursor, Poo
             public DataCursor open() throws Exception {
                 return factory.open(seed);
             }
+
             @Override
             public DataCursor open(DataSeed owner) throws Exception {
                 return factory.open(owner);

@@ -14,6 +14,7 @@ public final class ConsoleReport {
         var window = metrics.windowDuration()
                 .map(duration -> String.format(Locale.ROOT, "%.3f s", duration.toNanos() / 1_000_000_000.0))
                 .orElse("n/a");
+
         var report = new StringBuilder();
         report.append(
                 String.format(Locale.ROOT, "Run status=%s completeness=%s window=%s pending_vus=%d cleanup_deferred=%s",
@@ -23,10 +24,12 @@ public final class ConsoleReport {
             report.append(" pending_stage=").append(outcome.pendingStage());
         }
         report.append('\n');
+
         outcome.scheduling().ifPresent(scheduling -> appendScheduling(report, scheduling));
         appendRow(report, "TOTAL", metrics.total(), metrics);
         new TreeMap<>(metrics.actions())
                 .forEach((name, row) -> appendRow(report, "ACTION " + quote(name), row, metrics));
+
         outcome.scenarioMetrics().forEach((id, scenario) -> appendScenario(report, id, scenario, outcome));
         return report.toString();
     }
@@ -70,6 +73,7 @@ public final class ConsoleReport {
                     .forEach((reason, count) -> report.append(' ').append(reason).append('=').append(count));
             report.append('\n');
         }
+
         appendSchedulingLatency(report, "start_delay", scheduling.startDelay());
         var timing = scheduling.scheduledToIterationEnd();
         report.append(String.format(Locale.ROOT,
@@ -77,6 +81,7 @@ public final class ConsoleReport {
                 timing.observed(), timing.withoutTimestamp(), timing.cancelled(), timing.unfinished(),
                 timing.noIteration()));
         appendSchedulingLatency(report, "scheduled_to_iteration_end", timing.latency());
+
         long blocked = 0;
         long late = 0;
         long delayed = 0;
@@ -85,6 +90,7 @@ public final class ConsoleReport {
             late += bucket.schedulerLate();
             delayed += bucket.delayedStarts();
         }
+
         report.append(String.format(Locale.ROOT,
                 "  recent_pressure buckets=%d capacity_blocked=%d scheduler_late=%d delayed_starts=%d%n",
                 scheduling.recentPressure().size(), blocked, late, delayed));

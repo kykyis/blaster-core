@@ -84,6 +84,7 @@ public final class ActionExecutor {
                 outcome = ActionOutcome.failed(invocation.withFailureDetail(outcome.failure()));
             }
         }
+
         long duration = NanoClock.elapsed(start, clock.now());
         Failure original = outcome.failure();
         synchronized (lock) {
@@ -131,6 +132,7 @@ public final class ActionExecutor {
                         diagnostic);
                 throw error;
             }
+
             checked = new Checked<>(outcome, CHECK, diagnostic);
         }
         return checked;
@@ -197,6 +199,7 @@ public final class ActionExecutor {
         var chosen = cancellation == null ? outcome : ActionOutcome.<T>failed(cancellation);
         var failure = chosen.failure();
         var status = cancellation != null ? Status.CANCELLED : failure == null ? Status.SUCCESS : Status.ERROR;
+
         measurement.finish(status, failure == null ? null : failure.reason(), duration);
         results.accept(new ActionResult<>(name, chosen, duration, cancellation != null, null));
         return chosen;

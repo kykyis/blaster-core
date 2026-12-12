@@ -82,14 +82,17 @@ public final class ResourceScope implements AutoCloseable {
                 Thread.currentThread().interrupt();
             }
         }
+
         var issues = failures.all();
         if (!issues.isEmpty()) {
             Throwable first = issues.getFirst().cause();
+
             for (var item : issues.subList(1, issues.size())) {
                 if (item.cause() != first) {
                     first.addSuppressed(item.cause());
                 }
             }
+
             if (first instanceof Error error) {
                 throw error;
             }
@@ -127,6 +130,7 @@ public final class ResourceScope implements AutoCloseable {
         if (state == State.TRANSFERRED && !owner) {
             throw new IllegalStateException("The run owns this resource scope");
         }
+
         state = State.CLOSED;
         var closing = resources;
         resources = null;

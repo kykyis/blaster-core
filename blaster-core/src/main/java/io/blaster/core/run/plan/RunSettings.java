@@ -17,12 +17,15 @@ public record RunSettings(String scenarioId, int users, int maxActiveUsers, Iter
         if (scheduledClosed && (iterations.window() == null || iterations.window().isZero())) {
             throw new IllegalArgumentException("Expected a positive closed scheduling window");
         }
+
         if (vuTimeout != null && NanoClock.toNanos(vuTimeout) == 0) {
             throw new IllegalArgumentException("Virtual user timeout must be positive");
         }
+
         NanoClock.toNanos(stopGracePeriod);
         NanoClock.toNanos(stopInterruptWait);
         NanoClock.toNanos(stopGracePeriod.plus(stopInterruptWait));
+
         if (users < 1 || users > maxActiveUsers) {
             throw new IllegalArgumentException("Expected 1 <= users <= maxActiveUsers");
         }

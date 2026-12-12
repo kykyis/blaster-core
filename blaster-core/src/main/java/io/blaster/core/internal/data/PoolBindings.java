@@ -42,6 +42,7 @@ public final class PoolBindings {
     public NamedDataPools prepareScenario(String scenario, ResourceScope resources) throws Exception {
         var pools = prepare(run.pools(), resources,
                 pool -> inScenario(pool, StateScope.SCENARIO, scenario), scenario, false);
+
         scenarios.put(scenario, pools);
         resources.register(() -> scenarios.remove(scenario));
         return pools;
@@ -56,6 +57,7 @@ public final class PoolBindings {
     private NamedDataPools prepare(NamedDataPools parents, ResourceScope resources, Predicate<TestPool> selected,
             String owner, boolean userSetup) throws Exception {
         var bindings = new LinkedHashMap<String, DataPool>();
+
         for (var pool : declarations) {
             if (!selected.test(pool)) {
                 continue;
@@ -69,8 +71,10 @@ public final class PoolBindings {
             if (bindings.containsKey(pool.name())) {
                 throw new IllegalArgumentException("Duplicate resolved pool: " + pool.name());
             }
+
             var seed = owner == null ? pool.seed() : new DataSeed(pool.seed().root(), pool.name(), owner);
             var cursor = run.poolCancellation().track(pool.cursor().open(seed));
+
             if (!userSetup && run.stopped()) {
                 resources.register(cursor);
                 break;
@@ -90,6 +94,7 @@ public final class PoolBindings {
                     yield resources.register(new SequentialPool(pool.name(), pool.schema(), cursor));
                 }
             };
+
             bindings.put(pool.name(), instance);
         }
         return parents.with(bindings);

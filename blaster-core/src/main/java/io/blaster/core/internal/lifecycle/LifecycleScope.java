@@ -30,6 +30,7 @@ public final class LifecycleScope<C, R> {
             return;
         }
         closed = true;
+
         if (prepared) {
             try {
                 lifecycle.teardown().run(context, result);
@@ -40,6 +41,7 @@ public final class LifecycleScope<C, R> {
                 failures.captureInterrupt();
             }
         }
+
         ResourceScopeAccess.close(resources, failures, onFatal);
     }
 }

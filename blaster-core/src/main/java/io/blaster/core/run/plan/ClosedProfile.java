@@ -97,11 +97,13 @@ public final class ClosedProfile {
         if (elapsedNanos >= horizon - 1) {
             return horizon;
         }
+
         int target = targetAt(elapsedNanos);
         long low = elapsedNanos + 1;
         long position = elapsedNanos % curve.length();
         long remaining = curve.segmentAt(position).end() - position;
         long high = elapsedNanos + Math.min(remaining, horizon - elapsedNanos);
+
         while (low < high) {
             long mid = low + (high - low) / 2;
             if (targetAt(mid) == target) {

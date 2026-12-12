@@ -45,10 +45,12 @@ public final class IndexedPool implements DataPool, AutoCloseable {
         strategy = pool.options().strategy();
         reuse = pool.options().reuse();
         this.rows = rows;
+
         var key = pool.options().uniqueKey();
         if (key != null) {
             validateKeys(rows, key);
         }
+
         random = seed.generator(strategy.name(), pool.options().seed());
         shuffled = strategy == Strategy.SHUFFLE
                 ? shuffle(rows.size(), random)

@@ -81,6 +81,7 @@ public final class UserDrive {
             }
 
             control.completeUserAdmission();
+
             while (!active.isEmpty()) {
                 if (scheduled != null && !control.stopped()) {
                     scheduled.finishIdleScenarios();
@@ -99,11 +100,13 @@ public final class UserDrive {
         long end = profile.duration().toNanos();
         var scenario = plan.settings().scenarioId();
         timer.schedule(origin + end, control::completeUserAdmission);
+
         while (!control.stopped() && failure == null && !control.scenarioFailed(scenario)) {
             long now = elapsed();
             if (now >= end) {
                 return;
             }
+
             int target = control.closedTarget(scenario, now);
             int retained = control.retireTo(target);
             boolean resample = false;
@@ -120,9 +123,11 @@ public final class UserDrive {
                 }
                 retained++;
             }
+
             if (resample) {
                 continue;
             }
+
             var completed = awaitAt(control.nextClosedChange(scenario, now));
             if (completed != null && completed.status() == VuResult.Status.CANCELLED) {
                 return;
@@ -135,6 +140,7 @@ public final class UserDrive {
         long end = profile.duration().toNanos();
         var wait = plan.arrivalWait();
         timer.schedule(origin + end, control::completeUserAdmission);
+
         while (!control.stopped() && elapsed() < end) {
             drainArrivals(end);
             long now = elapsed();
@@ -142,6 +148,7 @@ public final class UserDrive {
             if (now >= end) {
                 break;
             }
+
             if (cursor >= dueCount) {
                 long wakeAt = cursor < profile.total() ? profile.offsetOf(cursor) : end;
                 var pending = control.nextOpenArrival();
@@ -205,6 +212,7 @@ public final class UserDrive {
         if (elapsed() >= offset) {
             return null;
         }
+
         var wakeup = timer.schedule(origin + offset, () -> notifications.offer(WAKE));
         try {
             return awaitNotification();
@@ -262,6 +270,7 @@ public final class UserDrive {
             active.put(launch.id(), launch.user());
         } else {
             control.discard(launch.id());
+
             if (launch.status() == VuAdmission.Status.START_FAILED
                     && (plan.openProfile() == null || launch.cause() instanceof Error)) {
                 var cause = new Failure(launch.status().name(), START_VU, launch.cause());
@@ -288,6 +297,7 @@ public final class UserDrive {
         if (id == WAKE) {
             return null;
         }
+
         var user = active.get(id);
         try {
             user.join();
@@ -296,7 +306,9 @@ public final class UserDrive {
             notifications.offer(id);
             return null;
         }
+
         active.remove(id);
+
         VuResult outcome;
         try {
             outcome = user.outcome().toCompletableFuture().join();
@@ -306,6 +318,7 @@ public final class UserDrive {
                     new Failure(ActionExecutor.exceptionReason(cause), BODY, cause),
                     List.of(), List.of(), null);
         }
+
         control.confirmExit(id, user, outcome);
         return outcome;
     }
