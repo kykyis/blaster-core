@@ -6,7 +6,6 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import io.blaster.api.failure.Failure;
-import io.blaster.core.internal.execution.ActionExecutor;
 
 public final class CleanupFailures {
     private final Consumer<Failure> onFailure;
@@ -25,7 +24,10 @@ public final class CleanupFailures {
 
     void add(Failure.Phase phase, Throwable cause) {
         interrupted |= cause instanceof InterruptedException;
-        var failure = new Failure(ActionExecutor.exceptionReason(cause), phase, cause);
+        var name = cause.getClass().getSimpleName();
+        var reason = name.isEmpty() ? cause.getClass().getName() : name;
+
+        var failure = new Failure(reason, phase, cause);
         onFailure.accept(failure);
         failures.add(failure);
     }
