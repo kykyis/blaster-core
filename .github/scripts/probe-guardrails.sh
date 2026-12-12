@@ -101,19 +101,6 @@ printf "\ndependencies { implementation project(':blaster-http-api') }\n" >> bla
 require_gradle_failure declared-edge ':blaster-data-local implementation :blaster-http-api 1' :architecture-tests:check
 git restore -- blaster-data-local/build.gradle
 
-# A successful build with a skipped dependency check must still fail Linux verification.
-printf "\ntasks.named('verifyDeclaredDependencies') { enabled = false }\n" >> architecture-tests/build.gradle
-log="$probe_dir/skipped-dependencies.log"
-if GITHUB_STEP_SUMMARY= python3 .github/scripts/verify-core.py linux > "$log" 2>&1; then
-    echo "Linux verification accepted a skipped dependency check." >&2
-    exit 1
-fi
-cat "$log"
-grep -Fq 'BUILD SUCCESSFUL' "$log"
-grep -Fq '| `:architecture-tests:verifyDeclaredDependencies` | SKIPPED |' "$log"
-grep -Fq 'Required result **failed**' "$log"
-git restore -- architecture-tests/build.gradle
-
 # Populate the JUnit output first so the verifier must reject reports from an earlier build.
 ./gradlew --no-daemon --offline --no-build-cache --console=plain :blaster-config:check
 test -s blaster-config/build/test-results/test/TEST-io.blaster.config.RunYamlTest.xml
@@ -134,6 +121,19 @@ require_gradle_failure narrowed-format "Java file missing from Spotless inputs: 
 git restore -- build.gradle
 
 require_gradle_failure ide-hook 'spotlessIdeHook is only for spotlessApply' :spotlessCheck -PspotlessIdeHook
+
+# A successful build with a skipped dependency check must still fail Linux verification.
+printf "\ntasks.named('verifyDeclaredDependencies') { enabled = false }\n" >> architecture-tests/build.gradle
+log="$probe_dir/skipped-dependencies.log"
+if GITHUB_STEP_SUMMARY= python3 .github/scripts/verify-core.py linux > "$log" 2>&1; then
+    echo "Linux verification accepted a skipped dependency check." >&2
+    exit 1
+fi
+cat "$log"
+grep -Fq 'BUILD SUCCESSFUL' "$log"
+grep -Fq '| `:architecture-tests:verifyDeclaredDependencies` | SKIPPED |' "$log"
+grep -Fq 'Required result **failed**' "$log"
+git restore -- architecture-tests/build.gradle
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     printf '\n- Guardrail probes passed for format, architecture, required cases A1/GRX-08/GRC-04, excluded/disabled/no-source test tasks, narrowed targets and IDE hook.\n' >> "$GITHUB_STEP_SUMMARY"
