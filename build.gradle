@@ -129,6 +129,7 @@ def requiredAcceptanceCases = [
     ':architecture-tests': [
         'io.blaster.architecture.InternalBoundariesTest.productionUsesInternalTypesOnlyWithinTheirOwningProject()': 'A1',
         'io.blaster.architecture.DependencyBoundariesTest.productionDependenciesFollowTheModuleAndLibraryContracts()': 'A2',
+        'io.blaster.architecture.DependencyBoundariesTest.rejectsDirectAdapterImplementationReference()': 'GRX-08',
         'io.blaster.architecture.SupportedSignaturesTest.productionSignaturesExposeOnlyExternalTypes()': 'A3',
     ],
     ':blaster-bootstrap': [

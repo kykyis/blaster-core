@@ -55,6 +55,7 @@ abstract class VerificationOutcomesPlugin implements Plugin<Project> {
             required += [':blaster-cli:distZip', ':blaster-cli:installDist']
             if (mode == 'linux') {
                 required += [':verifyJavaFormatCoverage', ':spotlessJavaCheck']
+                required += [':architecture-tests:verifyDeclaredDependencies']
             }
             def service = project.gradle.sharedServices.registerIfAbsent('blasterVerificationOutcomes', VerificationOutcomes) {
                 parameters.report.fileValue(project.file(path))

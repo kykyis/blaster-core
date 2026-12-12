@@ -45,6 +45,16 @@ def spotbugs(report, scope):
     return {'version': root.attrib['version'], 'configuration': configuration}, findings, []
 
 
+def coverage_problem(text):
+    reasons = [line for line in text.splitlines() if line.startswith((
+        'Expected area has no classes', 'Missing class:', 'Unexpected class:',
+        'Delegation outside scope:', 'Scanner processed ', 'Scan input has no classes'))]
+    if not reasons:
+        return 'Forbidden APIs coverage is incomplete'
+    details = ' · '.join(reasons[:HINT_LIMIT])
+    return f'{len(reasons)} coverage issues · {details}'
+
+
 def forbidden(report, scope):
     text = report.read_text(encoding='utf-8')
     header = re.match(
@@ -53,7 +63,7 @@ def forbidden(report, scope):
         raise IncompleteReport('Missing Forbidden APIs scan header')
     status = header[4]
     if status == 'INCOMPLETE':
-        raise IncompleteReport('Forbidden APIs coverage is incomplete')
+        raise IncompleteReport(coverage_problem(text))
     if status not in (None, 'CLEAN', 'FINDINGS') or header[3] not in ('0', '1'):
         raise ReportError(f'Forbidden APIs failed with exit {header[3]}')
     totals = re.search(r'Scanned (\d+) class file\(s\).*?, (\d+) error\(s\)\.', text)
@@ -66,8 +76,11 @@ def forbidden(report, scope):
     if (len(findings) != int(totals[2]) or bool(findings) != (header[3] == '1')
             or (status is not None and bool(findings) != (status == 'FINDINGS'))):
         raise ReportError('Forbidden APIs scan totals do not match parsed findings')
-    return {'version': header[1], 'patterns': header[2],
-            'configuration': sha256(QUALITY / f'forbidden-{scope}.txt')}, findings, []
+    metadata = {'version': header[1], 'patterns': header[2],
+                'configuration': sha256(QUALITY / f'forbidden-{scope}.txt')}
+    if scope == 'resource':
+        metadata['ownership'] = Counter(re.findall(r'^(Documented owner|Ownership review):', text, re.M))
+    return metadata, findings, []
 
 
 def quoted(value):
@@ -78,6 +91,8 @@ def comparison(tool, scope, data, accepted):
     metadata, findings, ambiguous = data
     label = f'{tool} / {scope}'
     lines = [f'- **{label}** · {len(findings) + len(ambiguous)} findings']
+    for category, count in sorted(metadata.get('ownership', {}).items()):
+        lines.append(f'  - {category} · {count}')
     if accepted is None:
         lines[0] += ' · baseline missing'
         return lines
@@ -133,7 +148,9 @@ def summarize():
     if baseline['schemaVersion'] != 2:
         return lines + ['- **Error** · unsupported diagnostic baseline schema']
     outcome = os.getenv('BLASTER_DIAGNOSTICS_OUTCOME')
-    if outcome and outcome != 'success':
+    if outcome == 'failure':
+        lines.append('- **Error** · diagnostic step failed. Showing available reports.')
+    elif outcome and outcome != 'success':
         return lines + [f'- **Incomplete** · scan status {quoted(outcome)}. See the static diagnostics step.']
 
     pmd_reports = {}
@@ -141,7 +158,7 @@ def summarize():
         suffix = '' if scope == 'production' else f'-{scope}'
         path = reports / 'readability' / f'cognitive-20{suffix}.xml'
         # Only production is expected in hosted diagnostics. Show locally requested scopes when present.
-        if scope == 'production' or path.exists():
+        if scope == 'production' or (not outcome and path.exists()):
             pmd_reports[scope] = path
 
     current_inputs = {}
@@ -161,7 +178,7 @@ def summarize():
     inputs.extend(('SpotBugs', scope, reports / 'spotbugs' / f'{scope}.xml', spotbugs)
                   for scope in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'))
     inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
-                  for scope in ('clock', 'executor'))
+                  for scope in ('clock', 'executor', 'resource'))
 
     scopes = baseline['scopes']
     for tool, scope, path, read in inputs:
