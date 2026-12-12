@@ -132,6 +132,14 @@ the schedules select the scenario instances and determine their preparation orde
 `ResourceScope` to `Runner.start`, finish registering resources beforehand. The run takes ownership of that
 scope and closes it after teardown.
 
+For a scope you own, `close()` closes resources in reverse registration order and throws the first failure
+with later distinct failures suppressed. Use `closeWith((resource, failure) -> ...)` to handle each result
+yourself. It calls the observer synchronously after each close, outside the scope lock, with a null failure
+on success. The observer handles resource failures and interrupt status. If it throws, the remaining
+resources still close and the first observer exception or error is rethrown. After an explicit
+`transferToRun()`, only the returned `Ownership` can initiate closure. It provides both methods.
+Repeated closure does not replay results.
+
 The coordinator confirms user exits in completion-notification order before releasing their slots. For ordinary user
 failures, the first failure observed in that order becomes the primary run failure. Fatal errors and earlier
 preparation failures retain their separate lifecycle semantics.
