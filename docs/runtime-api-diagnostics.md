@@ -7,7 +7,7 @@ fixtures. The reports are under `build/reports/forbidden-apis`.
 ## Async execution
 
 The executor diagnostic covers the runtime, scheduling, time and data components,
-including subpackages, and the runner and its nested classes. It reports exact
+including subpackages, and the runner, run handle and their nested classes. It reports exact
 JDK signatures in [forbidden-executor.txt](../gradle/quality/forbidden-executor.txt).
 Pass the executor explicitly when composing asynchronous stages or creating a
 delayed executor. The runner and pool cancellation paths pass explicit executors.
@@ -27,8 +27,8 @@ Measure durations, pacing, pool waits and deadlines with the injected
 `NanoClock`. Its production source is `System.nanoTime()`. A test can supply
 elapsed time and deliver scheduled callbacks independently.
 
-The clock diagnostic covers runtime, scheduling, time, data pool and action
-execution packages, their subpackages, and the runner and its nested classes.
+The clock diagnostic covers runtime, scheduling, time, data pool, action
+execution, profile plan and measurement packages, their subpackages, and the runner and its nested classes.
 It reports direct system calendar sources listed in
 [forbidden-clock.txt](../gradle/quality/forbidden-clock.txt). The fixtures exercise
 a calendar deadline, calendar-based pacing, an injected monotonic source and
@@ -40,18 +40,20 @@ the source contract.
 ## Resource creation
 
 The resource diagnostic scans every Core production class. It reports direct
-thread and executor creation and shows the documented prefetch producer and
-deadline scheduler alongside the sites awaiting ownership review. See the
-[ownership inventory](core-resource-ownership.md) for cancellation and cleanup
-responsibilities at each site.
+thread and executor creation. All nine current matches have documented
+owners. The [ownership inventory](core-resource-ownership.md) describes the
+completion boundary and failure paths for each operation.
 
-A candidate for future delayed Core work is the existing per-run timer. The
-operation that schedules the work would retain the ticket and cancel it when
-its scope ends. The coordinator would close the timer during run cleanup.
-A lifecycle test would cancel a pending callback before its deadline, deliver
-the timer after cancellation, and verify that shutdown drains or drops pending
-work before closing dependent resources. This ownership contract needs a
-project owner decision before a diagnostic depends on it.
+## Delegation review
+
+Profile calculations and measurements consume time offsets, so the clock
+scan includes their implementations. The executor scan includes the run
+handle because it starts a publication helper. Execution calls user code
+synchronously. Lifecycle and state calls prepare or release scopes on the
+caller. Result constructors and accessors carry observations. Calls into
+these types remain visible whenever they cross the selected scope. Review
+new outgoing calls for delegated timing or scheduling before interpreting
+a scan. Neither scan can certify the behavior of callbacks supplied by users.
 
 ## Coverage
 

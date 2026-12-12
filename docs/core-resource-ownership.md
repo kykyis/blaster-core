@@ -7,13 +7,13 @@ This inventory records direct thread and executor creation in Core production co
 | Resource or work | Creation or scheduling site | Cancellation and completion responsibility |
 | --- | --- | --- |
 | Run coordinator | `Runner.start` obtains a thread from the injected coordinator `ThreadFactory` and starts it. The default factory is made with `Thread.ofVirtual` in `Runner(NanoClock)`. | The coordinator runs preparation, users, and cleanup, then returns. Stop is requested through `RunControl`. The handle exposes outcome and cleanup completion. |
-| Deadline scheduler | `ScheduledDeadlineTimer` constructs one `ScheduledThreadPoolExecutor`. `Runner.start` obtains one timer per run through its timer factory. | Tickets cancel scheduled callbacks. Coordinator finalization closes the timer. `DeadlineTimerTest.closesTheExecutorAndDropsDelayedTasks` verifies close, cancellation, and rejection after close. The executor constructor is a documented owner candidate. |
+| Deadline scheduler | `ScheduledDeadlineTimer` constructs one `ScheduledThreadPoolExecutor`. `Runner.start` obtains one timer per run through its timer factory. | Tickets cancel scheduled callbacks. Coordinator finalization closes the timer. `DeadlineTimerTest.closesTheExecutorAndDropsDelayedTasks` verifies close, cancellation, and rejection after close. The executor constructor is a documented creation site. |
 | Virtual user | `VirtualUser(UserContext, ...)` creates a named virtual thread factory and uses it to create the user thread. `UserDrive` is the production caller. | The run admission and user lifecycle code requests cancellation and confirms completion by joining the thread. `RunnerExitQueueTest` and `DeferredCleanupTest` cover exit confirmation and resources held until user exit. |
-| Prefetch producer | `PrefetchPool` constructs one unstarted named virtual thread and `start()` starts it. | `stopDelivery()` wakes readers and schedules a helper virtual thread to interrupt the producer. `close()` requests cursor cancellation when needed, joins the producer, and closes the cursor. `PrefetchPoolTest` and `PoolStopTest` cover producer and cursor closure. The `Thread.Builder.unstarted` creation is a documented owner candidate. |
+| Prefetch producer | `PrefetchPool` constructs one unstarted named virtual thread and `start()` starts it. | `stopDelivery()` wakes readers and schedules a helper virtual thread to interrupt the producer. `close()` requests cursor cancellation when needed, joins the producer, and closes the cursor. `PrefetchPoolTest` and `PoolStopTest` cover producer and cursor closure. The `Thread.Builder.unstarted` creation is a documented creation site. |
 | Pool read cancellation | `PoolCancellation.Cursor.requestCancel` schedules `DataCursor.requestCancel` with an explicit `Thread::startVirtualThread` executor. `RunControl` owns the cancellation coordinator. | `Cursor.close` waits for the cancellation future before closing the source. `PoolStopTest` exercises this path through run stop. This test supplies integration coverage for the cancellation coordinator. |
 | Early scenario cleanup | `Runner.coordinate` schedules scenario teardown with `CompletableFuture.runAsync` and the explicit `Thread::startVirtualThread` executor. | The coordinator joins the cleanup future before closing its enclosing scopes and resources. `DeferredCleanupTest.delayedCleanupKeepsACompleteWindow` verifies that cleanup is awaited. |
-| Stop signals and outcome publication | `RunControl` starts helper virtual threads for interrupt delivery and outcome publication. `VuControl.cancelAndSignal` starts a helper for a VU deadline signal. | These helpers deliver a signal or publish a result. `DeferredCleanupTest` and `PoolStopTest` exercise cancellation and resource closure. Helper thread exit remains an open review item. |
-| Finalization failure publication | `RunHandle.failFinalization` starts a helper virtual thread to complete the outcome exceptionally. | Cleanup completion is published synchronously. `RunnerFinalizationTest` verifies both stages and resource closure. Helper thread exit remains an open review item. |
+| Stop signals and outcome publication | `RunControl` starts helper virtual threads for interrupt delivery and outcome publication. `VuControl.cancelAndSignal` starts a helper for a VU deadline signal. | These helpers deliver a signal or publish a result. `DeferredCleanupTest` and `PoolStopTest` exercise cancellation and resource closure. See the completion boundaries below. |
+| Finalization failure publication | `RunHandle.failFinalization` starts a helper virtual thread to complete the outcome exceptionally. | Cleanup completion is published synchronously. `RunnerFinalizationTest` verifies both stages and resource closure. See the completion boundaries below. |
 
 ## Creation and submission failures
 
@@ -42,21 +42,28 @@ The supplied factory or executor remains responsible for allocation.
 `ResourceCalls` exercises usage through those dependencies as well as direct
 constructors, starts, method references and executor factories.
 
-The prefetch producer and the deadline scheduler are documented creation sites.
-The scanner retains their signature matches in the report. It labels the seven
-helper-thread matches `Ownership review`. These sites require project owner
-approval for any future exception.
+All nine matches remain visible in the diagnostic output. A documented owner
+means the class, signature and number of calls agree with this inventory.
+An unexpected signature or count requires review. This classification does
+not suppress a finding or guarantee that a call stayed in the same method.
 
-| Creation site | Proposed owner for review | Existing lifecycle evidence |
+## Helper completion boundaries
+
+| Creation site | Owner | Completion boundary and regression |
 | --- | --- | --- |
-| `PoolCancellation.Cursor.requestCancel` | `PoolCancellation` under `RunControl` | `PoolStopTest` exercises cancellation before resource closure. |
-| `RunControl.publish` and `RunControl.deliver` | `RunControl` | `DeferredCleanupTest` exercises outcome publication and the stopped user's eventual exit. |
-| `VuControl.cancelAndSignal` | `VuControl` | The runtime deadline tests exercise cancellation ordering and deadline delivery. |
-| `PrefetchPool.stopDelivery` | `PrefetchPool` | `PoolStopTest` checks interruption and closure of the producer and cursor. |
-| `RunHandle.failFinalization` | `RunHandle` | `RunnerFinalizationTest` verifies cleanup closure and outcome publication on failure. |
-| Early cleanup in `Runner.coordinate` | `Runner` | `DeferredCleanupTest` verifies that cleanup is awaited. |
+| `PoolCancellation.Cursor.requestCancel` | Cursor | Close joins the cancellation result before closing the source. A cancellation failure precedes any close failure. See `PoolStopTest`. |
+| `RunControl.publish` | Run control | The helper reads the selected snapshot under the lock and publishes outside it. Cleanup may complete while synchronous observers are running. See `DeferredCleanupTest`. |
+| `RunControl.deliver` | Run control | Preparation waits for the reserved interrupt in `endPreparation`. A user waits in `enterCleanup`. Delivery completes in a finally block. See `PoolPreparationStopTest` and `VuCleanupCancellationTest`. |
+| `VuControl.cancelAndSignal` | Virtual user control | Only a live owner can reserve a deadline signal. Cleanup disarms the timer and waits for delivery outside the lock. See `VuCleanupCancellationTest`. |
+| `PrefetchPool.stopDelivery` | Prefetch pool | The helper only interrupts the producer. Close joins the producer before clearing the buffer and closing the cursor. A late interrupt targets the terminated producer. See `PrefetchPoolTest` and `PoolStopTest`. |
+| `RunHandle.failFinalization` | Run handle | The helper publishes the exceptional outcome. The caller completes cleanup independently. See `RunnerFinalizationTest`. |
+| Early cleanup in `Runner.coordinate` | Coordinator | The coordinator joins the scenario future before closing enclosing resources. See `DeferredCleanupTest`. |
 
-Runner owns the per-run `ScheduledDeadlineTimer` for current deadline callbacks.
-Future `CompletableFuture.delayedExecutor` use still needs an owner for
-submission, cancellation and executor shutdown. See
-[the delayed-work proposal](runtime-api-diagnostics.md#resource-creation).
+These are operation boundaries. They do not promise that a helper thread has
+exited when an outcome becomes readable. Joining publication threads during
+cleanup could block on an observer that is itself waiting for cleanup. Neither
+publication helper owns access to an open cursor or a running user.
+
+The component initiating delayed work owns its cancellation and completion.
+For work scheduled on the per-run timer it retains the ticket and cancels it
+before dependent resources close. The coordinator closes the timer.
