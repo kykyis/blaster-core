@@ -71,6 +71,8 @@ require_test_case() {
 
 require_test_case A1 architecture-tests io.blaster.architecture.InternalBoundariesTest \
     productionUsesInternalTypesOnlyWithinTheirOwningProject allowsReferencesWithinTheOwningProject
+require_test_case GRX-08 architecture-tests io.blaster.architecture.DependencyBoundariesTest \
+    rejectsDirectAdapterImplementationReference productionDependenciesFollowTheModuleAndLibraryContracts
 require_test_case GRC-04 blaster-config io.blaster.config.RunYamlTest \
     reportsUnknownRootPropertyBeforeMissingRequiredProperty rejectsUnsupportedStructureWithPointers
 
@@ -86,6 +88,31 @@ require_gradle_failure() {
     cat "$log"
     grep -Fq "$expected" "$log"
 }
+
+printf "\ninclude 'architecture-fixture'\n" >> settings.gradle
+mkdir architecture-fixture
+printf "plugins { id 'java-library' }\n" > architecture-fixture/build.gradle
+require_gradle_failure architecture-scope 'unclassified [:architecture-fixture]' :architecture-tests:check
+git restore -- settings.gradle
+rm -- architecture-fixture/build.gradle
+rmdir architecture-fixture
+
+printf "\ndependencies { implementation project(':blaster-http-api') }\n" >> blaster-data-local/build.gradle
+require_gradle_failure declared-edge ':blaster-data-local implementation :blaster-http-api 1' :architecture-tests:check
+git restore -- blaster-data-local/build.gradle
+
+# A successful build with a skipped dependency check must still fail Linux verification.
+printf "\ntasks.named('verifyDeclaredDependencies') { enabled = false }\n" >> architecture-tests/build.gradle
+log="$probe_dir/skipped-dependencies.log"
+if GITHUB_STEP_SUMMARY= python3 .github/scripts/verify-core.py linux > "$log" 2>&1; then
+    echo "Linux verification accepted a skipped dependency check." >&2
+    exit 1
+fi
+cat "$log"
+grep -Fq 'BUILD SUCCESSFUL' "$log"
+grep -Fq '| `:architecture-tests:verifyDeclaredDependencies` | SKIPPED |' "$log"
+grep -Fq 'Required result **failed**' "$log"
+git restore -- architecture-tests/build.gradle
 
 # Populate the JUnit output first so the verifier must reject reports from an earlier build.
 ./gradlew --no-daemon --offline --no-build-cache --console=plain :blaster-config:check
@@ -109,5 +136,5 @@ git restore -- build.gradle
 require_gradle_failure ide-hook 'spotlessIdeHook is only for spotlessApply' :spotlessCheck -PspotlessIdeHook
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    printf '\n- Guardrail probes passed for format, architecture, required cases A1/GRC-04, excluded/disabled/no-source test tasks, narrowed targets and IDE hook.\n' >> "$GITHUB_STEP_SUMMARY"
+    printf '\n- Guardrail probes passed for format, architecture, required cases A1/GRX-08/GRC-04, excluded/disabled/no-source test tasks, narrowed targets and IDE hook.\n' >> "$GITHUB_STEP_SUMMARY"
 fi
