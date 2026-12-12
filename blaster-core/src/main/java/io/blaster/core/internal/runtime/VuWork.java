@@ -92,7 +92,7 @@ public final class VuWork {
                 var bindings = run.poolBindings();
                 var pools = bindings == null
                         ? run.pools()
-                        : bindings.prepareUser(identity.scenarioId(), identity.vuId(), resources);
+                        : bindings.prepareUser(identity.scenarioId(), identity.vuId(), run.pools(), resources);
 
                 var shared = run.sharedState();
                 var state = shared == null

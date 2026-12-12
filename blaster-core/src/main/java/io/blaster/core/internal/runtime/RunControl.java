@@ -527,7 +527,7 @@ public final class RunControl {
     public void openScenario(ScenarioScope scope) throws Exception {
         var id = scope.plan().id();
         var resources = scope.poolResources();
-        var prepared = poolBindings().prepareScenario(id, resources);
+        var prepared = poolBindings().prepareScenario(id, pools(), resources);
 
         if (!stopped()) {
             scope.prepare(prepared, sharedState().prepareScenario(id, resources));

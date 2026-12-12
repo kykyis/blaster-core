@@ -184,7 +184,8 @@ public final class Runner {
     private List<Failure> coordinate(UUID runId, RunPlan plan, ResourceScope.Ownership ownership,
             RunControl control, DeadlineTimer timer, List<TestPool> testPools) {
         var poolResources = new ResourceScope();
-        var poolBindings = new PoolBindings(testPools, control, clock, timer);
+        var poolBindings = new PoolBindings(testPools, control.poolCancellation(), control::stopped, control::forceDue,
+                clock, timer);
         control.poolBindings(poolBindings);
         var sharedState = new RunSharedState(runId, poolResources);
         control.sharedState(sharedState);
