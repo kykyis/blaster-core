@@ -358,46 +358,50 @@ public final class RunYaml {
         for (var entry : mapping(sections.get("sources"), "/data/sources").entrySet()) {
             sources.add(dataSource(entry.getKey(), entry.getValue()));
         }
+
         var pools = new ArrayList<PoolSpec>();
+        for (var entry : mapping(sections.get("pools"), "/data/pools").entrySet()) {
+            pools.add(dataPool(entry.getKey(), entry.getValue()));
+        }
+        return new DataConfiguration(sources, pools);
+    }
 
-        mapping(sections.get("pools"), "/data/pools").forEach((name, input) -> {
-            var path = "/data/pools/" + escape(name);
-            var fields = mapping(input, path);
-            var sourceName = string(fields.get("source"), path + "/source");
-            var scope = fields.containsKey("scope")
-                    ? enumValue(PoolSpec.Scope.class, fields.get("scope"), path + "/scope")
-                    : PoolSpec.Scope.TEST;
-            var strategy = fields.containsKey("strategy")
-                    ? enumValue(PoolSpec.Strategy.class, fields.get("strategy"), path + "/strategy")
-                    : PoolSpec.Strategy.SEQUENTIAL;
+    private PoolSpec dataPool(String name, Node input) {
+        var path = "/data/pools/" + escape(name);
+        var fields = mapping(input, path);
+        var sourceName = string(fields.get("source"), path + "/source");
+        var scope = fields.containsKey("scope")
+                ? enumValue(PoolSpec.Scope.class, fields.get("scope"), path + "/scope")
+                : PoolSpec.Scope.TEST;
+        var strategy = fields.containsKey("strategy")
+                ? enumValue(PoolSpec.Strategy.class, fields.get("strategy"), path + "/strategy")
+                : PoolSpec.Strategy.SEQUENTIAL;
 
-            if (strategy != PoolSpec.Strategy.SEQUENTIAL && strategy != PoolSpec.Strategy.UNIQUE) {
-                throw error(Kind.SEMANTIC, path + "/strategy", "Unsupported data pool strategy in YAML");
-            }
-            if (fields.containsKey("onExhaustion")
-                    && !string(fields.get("onExhaustion"), path + "/onExhaustion").equals("fail")) {
-                throw error(Kind.SEMANTIC, path + "/onExhaustion", "Unsupported exhaustion policy in YAML");
-            }
-            if (strategy != PoolSpec.Strategy.UNIQUE) {
-                for (var option : List.of("uniqueKey", "maxRows", "maxBytes")) {
-                    if (fields.containsKey(option)) {
-                        throw error(Kind.SEMANTIC, path + "/" + option, "Option requires unique snapshot delivery");
-                    }
+        if (strategy != PoolSpec.Strategy.SEQUENTIAL && strategy != PoolSpec.Strategy.UNIQUE) {
+            throw error(Kind.SEMANTIC, path + "/strategy", "Unsupported data pool strategy in YAML");
+        }
+        if (fields.containsKey("onExhaustion")
+                && !string(fields.get("onExhaustion"), path + "/onExhaustion").equals("fail")) {
+            throw error(Kind.SEMANTIC, path + "/onExhaustion", "Unsupported exhaustion policy in YAML");
+        }
+        if (strategy != PoolSpec.Strategy.UNIQUE) {
+            for (var option : List.of("uniqueKey", "maxRows", "maxBytes")) {
+                if (fields.containsKey(option)) {
+                    throw error(Kind.SEMANTIC, path + "/" + option, "Option requires unique snapshot delivery");
                 }
             }
+        }
 
-            var key = fields.containsKey("uniqueKey") ? string(fields.get("uniqueKey"), path + "/uniqueKey") : null;
-            int maxRows = fields.containsKey("maxRows")
-                    ? positive(fields.get("maxRows"), path + "/maxRows")
-                    : PoolOptions.DEFAULT_MAX_ROWS;
-            long maxBytes = fields.containsKey("maxBytes")
-                    ? positiveLong(fields.get("maxBytes"), path + "/maxBytes")
-                    : PoolOptions.DEFAULT_MAX_BYTES;
+        var key = fields.containsKey("uniqueKey") ? string(fields.get("uniqueKey"), path + "/uniqueKey") : null;
+        int maxRows = fields.containsKey("maxRows")
+                ? positive(fields.get("maxRows"), path + "/maxRows")
+                : PoolOptions.DEFAULT_MAX_ROWS;
+        long maxBytes = fields.containsKey("maxBytes")
+                ? positiveLong(fields.get("maxBytes"), path + "/maxBytes")
+                : PoolOptions.DEFAULT_MAX_BYTES;
 
-            pools.add(new PoolSpec(name, sourceName, scope, strategy, PoolSpec.Exhaustion.FAIL,
-                    maxRows, maxBytes, null, key));
-        });
-        return new DataConfiguration(sources, pools);
+        return new PoolSpec(name, sourceName, scope, strategy, PoolSpec.Exhaustion.FAIL,
+                maxRows, maxBytes, null, key);
     }
 
     private DataConfiguration.Source dataSource(String name, Node input) {
@@ -802,7 +806,9 @@ public final class RunYaml {
         var fields = mapping(node, path);
         Map<?, ?> properties = schema.get("properties") instanceof Map<?, ?> known ? known : Map.of();
 
-        fields.forEach((key, child) -> {
+        for (var entry : fields.entrySet()) {
+            var key = entry.getKey();
+            var child = entry.getValue();
             var childPath = path + "/" + escape(key);
             if (properties.get(key) instanceof Map<?, ?> property) {
                 validate(child, property, childPath);
@@ -811,7 +817,8 @@ public final class RunYaml {
             } else if (Boolean.FALSE.equals(schema.get("additionalProperties"))) {
                 throw error(Kind.STRUCTURE, childPath, "Unknown field");
             }
-        });
+        }
+
         if (schema.get("required") instanceof List<?> required) {
             for (var key : required) {
                 if (!fields.containsKey(key)) {
