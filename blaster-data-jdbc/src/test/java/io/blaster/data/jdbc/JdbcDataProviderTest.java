@@ -113,6 +113,7 @@ class JdbcDataProviderTest {
             }
             default -> fail(method);
         });
+
         var connection = proxy(Connection.class, (method, args) -> switch (method) {
             case "setReadOnly" -> {
                 assertEquals(true, args[0]);
@@ -128,6 +129,7 @@ class JdbcDataProviderTest {
         var source = proxy(DataSource.class,
                 (method, args) -> method.equals("getConnection") ? connection : fail(method));
         var settings = new JdbcDataProvider.Settings(source, "SELECT id FROM orders", List.of());
+
         try (var cursor = new JdbcDataProvider().open(settings, ID)) {
             var outcome = new CompletableFuture<Exception>();
             Thread.startVirtualThread(() -> {
@@ -138,6 +140,7 @@ class JdbcDataProviderTest {
                     outcome.complete(failure);
                 }
             });
+
             try {
                 assertTrue(entered.await(5, TimeUnit.SECONDS));
                 cursor.requestCancel();
@@ -146,8 +149,10 @@ class JdbcDataProviderTest {
             } finally {
                 unblock.countDown();
             }
+
             assertInstanceOf(InterruptedException.class, outcome.get(5, TimeUnit.SECONDS));
         }
+
         assertEquals(List.of("cancel", "result", "statement", "connection"), order);
     }
 

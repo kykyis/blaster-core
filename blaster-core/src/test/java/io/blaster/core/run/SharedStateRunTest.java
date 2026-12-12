@@ -62,11 +62,13 @@ class SharedStateRunTest {
             scope.vars().scope(StateScope.TEST).variable("same", longType).put(31L);
         }, (scope, result) -> {
         });
+
         var plan = new RunPlan(schedule.scenarios(), schedule.settings(), lifecycle, null, null, null, null,
                 schedule.schedules());
         var clocks = IntStream.range(0, 3).mapToObj(index -> new ManualDeadlineTimer()).toList();
         var runs = clocks.stream().map(clock -> new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock)
                 .start(plan)).toList();
+
         try {
             RunFixtures.await(entered);
             for (var clock : clocks) {
@@ -78,6 +80,7 @@ class SharedStateRunTest {
         } finally {
             release.countDown();
         }
+
         for (var run : runs) {
             var outcome = run.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
             assertEquals(RunOutcome.Status.COMPLETED, outcome.status());

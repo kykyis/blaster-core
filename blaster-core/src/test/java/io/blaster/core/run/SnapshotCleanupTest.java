@@ -72,6 +72,7 @@ class SnapshotCleanupTest {
             public void close() {
             }
         }, new PoolOptions(strategy), new DataSeed(0, "ids", "TEST"));
+
         var scenario = new ScenarioPlan("work", context -> action("hold", user -> {
             savedPool.set(user.pool("ids"));
             entered.countDown();
@@ -85,10 +86,12 @@ class SnapshotCleanupTest {
             }
         }));
         var settings = new RunSettings("work", 1, 1, IterationPolicy.ONCE, null, Duration.ZERO, Duration.ofNanos(10));
+
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(new RunPlan(List.of(scenario), settings), new ResourceScope(), Map.of(),
                 List.of(pool), run -> {
                 });
+
         RunOutcome outcome;
         try {
             RunFixtures.await(entered);
@@ -99,6 +102,7 @@ class SnapshotCleanupTest {
                     // Deliver both stop deadlines.
                 }
             }
+
             outcome = RunFixtures.result(handle);
             assertEquals(deferred ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.COMPLETED, outcome.status());
             if (deferred) {
@@ -108,11 +112,13 @@ class SnapshotCleanupTest {
         } finally {
             release.countDown();
         }
+
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertSame(outcome, RunFixtures.result(handle));
         if (strategy == Strategy.RANDOM) {
             assertEquals(new PoolResult.Unavailable("ids", PoolResult.Reason.CLOSED), savedPool.get().next());
         }
+
         try {
             collect(queue, loaded.get());
         } finally {

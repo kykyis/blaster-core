@@ -84,10 +84,12 @@ class PoolStopTest {
             acquiring.countDown();
             return user.acquire("ids").orThrow();
         }));
+
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(new RunPlan(List.of(scenario), settings), new ResourceScope(), Map.of(), pools,
                 run -> {
                 });
+
         RunOutcome partial;
         try {
             RunFixtures.await(entered);
@@ -96,6 +98,7 @@ class PoolStopTest {
             assertTrue(clock.runNextReady());
             RunFixtures.await(cancelled);
             RunFixtures.await(interrupted);
+
             clock.advance(10);
             assertTrue(clock.runNextReady());
             partial = RunFixtures.result(handle);
@@ -105,6 +108,7 @@ class PoolStopTest {
         } finally {
             release.countDown();
         }
+
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(1, closes.get());
         assertFalse(held.get().active());

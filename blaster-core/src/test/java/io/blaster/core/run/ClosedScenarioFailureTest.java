@@ -50,6 +50,7 @@ class ClosedScenarioFailureTest {
             }));
             var shortWindow = Duration.ofMillis(20);
             var longWindow = Duration.ofMillis(100);
+
             var plan = RunPlan.scheduled(List.of(failed, neighbor), List.of(
                     ScenarioSchedule.closed(failed.id(), new ClosedProfile(1, 1, shortWindow)),
                     ScenarioSchedule.closed(neighbor.id(), new ClosedProfile(1, 1, longWindow))), 2);
@@ -64,15 +65,18 @@ class ClosedScenarioFailureTest {
                     clock.close();
                 }
             });
+
             var handle = runner.start(plan);
             try {
                 assertEquals(longWindow.toNanos(), scheduled.poll(5, TimeUnit.SECONDS));
                 RunFixtures.await(secondEntered);
                 assertEquals(shortWindow.toNanos(), scheduled.poll(5, TimeUnit.SECONDS));
+
                 clock.advance(shortWindow.toNanos());
                 while (clock.runNextReady()) {
                     // Close the failed scenario at its own horizon.
                 }
+
                 Long deadline;
                 do {
                     deadline = scheduled.poll(5, TimeUnit.SECONDS);
@@ -86,6 +90,7 @@ class ClosedScenarioFailureTest {
             } finally {
                 release.countDown();
             }
+
             var outcome = RunFixtures.result(handle);
             assertEquals(1, failedSetups.get());
             assertSame(setupFailure, outcome.scenarios().get(failed.id()).failure().cause());

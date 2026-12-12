@@ -35,6 +35,7 @@ class WeightedSharedCapTest {
                 return true;
             }));
             var second = new ScenarioPlan("second", user -> fail("Assigned slot must be rejected"));
+
             var weights = new LinkedHashMap<String, Integer>();
             weights.put("first", 2);
             weights.put("second", 1);
@@ -51,6 +52,7 @@ class WeightedSharedCapTest {
                     clock.close();
                 }
             });
+
             var handle = runner.start(plan);
             try {
                 assertEquals(1_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
@@ -67,6 +69,7 @@ class WeightedSharedCapTest {
             } finally {
                 release.countDown();
             }
+
             var outcome = RunFixtures.result(handle);
             var assignedFirst = outcome.scenarioMetrics().get("first").arrivals().orElseThrow();
             var assignedSecond = outcome.scenarioMetrics().get("second").arrivals().orElseThrow();

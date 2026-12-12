@@ -100,6 +100,7 @@ class ScopedPoolsRunTest {
             });
         }, PoolOptions.SEQUENTIAL, new DataSeed(0, "local", "SCENARIO"), StateScope.SCENARIO, Set.of("short", "long"));
         var common = new TestPool("common", SCHEMA, () -> rows(commonClosed::incrementAndGet));
+
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(plan, new ResourceScope(), Map.of(),
                 scopedPool ? List.of(local, common) : List.of(common), run -> {
@@ -112,14 +113,17 @@ class ScopedPoolsRunTest {
         } finally {
             releaseShort.countDown();
         }
+
         RunFixtures.await(longRead);
         clock.advance(900);
         while (clock.runNextReady()) {
             // Deliver the end of the remaining lane.
         }
+
         var result = RunFixtures.result(handle);
         assertEquals(RunOutcome.Status.COMPLETED, result.status());
         assertEquals(0, result.actionCounts().failed());
+
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(1, commonClosed.get());
     }

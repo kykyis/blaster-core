@@ -71,6 +71,7 @@ class MixedCleanupOrderTest {
                 new Lifecycle<>(scope -> {
                 }, (scope, result) -> runTeardown.set(result)),
                 null, null, null, null, scheduled.schedules());
+
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(plan);
         try {
@@ -81,6 +82,7 @@ class MixedCleanupOrderTest {
                 releaseShort.countDown();
                 RunFixtures.await(scenarioFailed);
             }
+
             clock.advance(userFirst ? 1_000 : 900);
             while (clock.runNextReady()) {
                 // End both admission windows before releasing the remaining users.

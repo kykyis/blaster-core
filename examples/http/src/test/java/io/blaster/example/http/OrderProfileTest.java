@@ -38,6 +38,7 @@ class OrderProfileTest {
         var result = OrderProfile.capture(temp, window, window, provenance);
         var warmup = result.warmup();
         var measured = result.measured();
+
         assertNotEquals(warmup.runId(), measured.runId());
         assertTrue(warmup.httpMetrics().total().completed() > 0);
         assertTrue(measured.httpMetrics().total().completed() > 0);
@@ -69,6 +70,7 @@ class OrderProfileTest {
                 }
             }
         }
+
         assertEquals(expected, started);
         assertEquals(expected, ended);
 
@@ -77,6 +79,7 @@ class OrderProfileTest {
         try (var reader = Files.newBufferedReader(result.directory().resolve("run.properties"))) {
             parameters.load(reader);
         }
+
         assertEquals(measured.runId().toString(), parameters.getProperty("run.id"));
         assertEquals(warmup.runId().toString(), parameters.getProperty("warmup.run.id"));
         assertEquals(provenance.commit(), parameters.getProperty("git.commit"));
