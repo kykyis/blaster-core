@@ -52,11 +52,13 @@ public final class IterationExecutor {
     private IterationResult executeChain(Chain<?> chain, UserContext user) {
         ActionOutcome<?> outcome = null;
         Failure firstFailure = null;
+
         for (var step : chain.steps()) {
             var cancellation = actions.currentCancellation(BUILD_NEXT_ACTION, null);
             if (cancellation != null) {
                 return cancelled(cancellation);
             }
+
             if (step.requiresInput() && (outcome == null || !outcome.hasValue())) {
                 if (outcome != null && outcome.failure() == null) {
                     var failure = new Failure("REQUIRED_INPUT_MISSING", BUILD_NEXT_ACTION, null);
@@ -80,6 +82,7 @@ public final class IterationExecutor {
                 var failure = buildFailure(BUILD_NEXT_ACTION, exception);
                 return firstFailure == null || !failure.buildFailed() ? failure : buildFailure(firstFailure);
             }
+
             outcome = actions.execute(action, user);
             if (outcome.failure() != null) {
                 var failure = iterationResult(outcome);
