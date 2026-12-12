@@ -69,7 +69,8 @@ public final class ResourceScope implements AutoCloseable {
      * Closes each resource in reverse registration order and reports its result
      * synchronously outside the scope lock. The second argument is null on success.
      * The observer owns resource failures and interrupt handling. If it throws,
-     * remaining resources still close before the first observer error is rethrown.
+     * remaining resources still close before the first observer failure is rethrown.
+     * Later failures other than the first instance are suppressed in encounter order.
      */
     public void closeWith(BiConsumer<AutoCloseable, Throwable> observer) {
         closeWith(false, observer);
@@ -78,29 +79,30 @@ public final class ResourceScope implements AutoCloseable {
     private void closeWith(boolean owner, BiConsumer<AutoCloseable, Throwable> observer) {
         Objects.requireNonNull(observer, "observer");
         var closing = detach(owner);
-        Throwable first = null;
 
-        while (!closing.isEmpty()) {
-            var resource = closing.pop();
-            Throwable failure = closeResource(resource);
-
-            try {
-                observer.accept(resource, failure);
-            } catch (RuntimeException | Error reporting) {
-                if (first == null) {
-                    first = reporting;
-                } else if (first != reporting) {
-                    first.addSuppressed(reporting);
+        try {
+            while (!closing.isEmpty()) {
+                closeAndReport(closing.pop(), observer);
+            }
+        } catch (Throwable first) {
+            // Keep the original catch parameter for precise rethrow, even for checked failures.
+            while (!closing.isEmpty()) {
+                try {
+                    closeAndReport(closing.pop(), observer);
+                } catch (Throwable later) {
+                    if (later != first) {
+                        first.addSuppressed(later);
+                    }
                 }
             }
-        }
 
-        if (first instanceof Error error) {
-            throw error;
+            throw first;
         }
-        if (first instanceof RuntimeException exception) {
-            throw exception;
-        }
+    }
+
+    private static void closeAndReport(AutoCloseable resource, BiConsumer<AutoCloseable, Throwable> observer) {
+        var failure = closeResource(resource);
+        observer.accept(resource, failure);
     }
 
     private static Throwable closeResource(AutoCloseable resource) {

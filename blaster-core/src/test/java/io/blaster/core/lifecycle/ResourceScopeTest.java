@@ -3,11 +3,14 @@ package io.blaster.core.lifecycle;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static io.blaster.api.failure.Failure.Phase.BODY;
 import static io.blaster.api.failure.Failure.Phase.RESOURCE_CLOSE;
@@ -112,5 +115,56 @@ class ResourceScopeTest {
         assertEquals(0, thrown.getSuppressed().length);
         assertEquals(List.of("first", "failed", "last", "closed"), events);
         owner.closeWith((resource, failure) -> fail());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void drainsAfterCheckedObserverFailureAndPreservesSuppressionOrder(boolean transferred) throws Exception {
+        var scope = new ResourceScope();
+        var events = new ArrayList<String>();
+        var resourceFailure = new IOException("Resource");
+        var first = new IOException("Observer");
+        var second = new Throwable("Second");
+        var third = new AssertionError("Third");
+
+        scope.register(() -> events.add("1"));
+        scope.register(() -> events.add("2"));
+        scope.register(() -> {
+            events.add("3");
+            throw resourceFailure;
+        });
+        scope.register(() -> events.add("4"));
+
+        var failures = List.of(first, second, first, third).iterator();
+        BiConsumer<AutoCloseable, Throwable> observer = (resource, failure) -> {
+            assertFalse(Thread.holdsLock(scope));
+            events.add(failure == resourceFailure ? "failed" : "closed");
+            propagate(failures.next());
+        };
+
+        var owner = transferred ? scope.transferToRun() : null;
+        var thrown = assertThrows(IOException.class, () -> {
+            if (transferred) {
+                owner.closeWith(observer);
+            } else {
+                scope.closeWith(observer);
+            }
+        });
+
+        if (transferred) {
+            owner.closeWith(observer);
+            owner.close();
+        } else {
+            scope.closeWith(observer);
+            scope.close();
+        }
+
+        assertSame(first, thrown);
+        assertEquals(List.of("4", "closed", "3", "failed", "2", "closed", "1", "closed"), events);
+        assertArrayEquals(new Throwable[]{second, third}, thrown.getSuppressed());
+    }
+
+    private static <T extends Throwable> void propagate(Throwable failure) throws T {
+        throw (T) failure;
     }
 }
