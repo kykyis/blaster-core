@@ -218,7 +218,7 @@ public final class Runner {
                     control.prepareScenario(preparingScenario);
                     var scenarioScope = new ScenarioScope(runId, scenario, control.clients(), control.pools());
                     scopes.put(preparingScenario, scenarioScope);
-                    scenarioScope.prepare(poolBindings, sharedState, control);
+                    control.openScenario(scenarioScope);
                     preparingScenario = null;
                 }
             } finally {

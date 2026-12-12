@@ -21,6 +21,7 @@ import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.internal.data.PoolCancellation;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
+import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
 import io.blaster.core.internal.state.RunSharedState;
@@ -520,6 +521,17 @@ public final class RunControl {
         windowEnd = end;
         window = RunOutcome.Window.COMPLETE;
         stage = RunOutcome.PendingStage.CLEANUP;
+    }
+
+    /** Prepare dependencies outside the state lock, retaining partial setup for cleanup. */
+    public void openScenario(ScenarioScope scope) throws Exception {
+        var id = scope.plan().id();
+        var resources = scope.poolResources();
+        var prepared = poolBindings().prepareScenario(id, resources);
+
+        if (!stopped()) {
+            scope.prepare(prepared, sharedState().prepareScenario(id, resources));
+        }
     }
 
     public synchronized void prepareScenario(String scenario) {
