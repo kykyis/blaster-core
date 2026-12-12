@@ -15,6 +15,25 @@ This inventory records direct thread and executor creation in Core production co
 | Stop signals and outcome publication | `RunControl` starts helper virtual threads for interrupt delivery and outcome publication. `VuControl.cancelAndSignal` starts a helper for a VU deadline signal. | These helpers deliver a signal or publish a result. `DeferredCleanupTest` and `PoolStopTest` exercise cancellation and resource closure. Helper thread exit remains an open review item. |
 | Finalization failure publication | `RunHandle.failFinalization` starts a helper virtual thread to complete the outcome exceptionally. | Cleanup completion is published synchronously. `RunnerFinalizationTest` verifies both stages and resource closure. Helper thread exit remains an open review item. |
 
+## Creation and submission failures
+
+| Site | Failure path |
+| --- | --- |
+| Run coordinator | If handoff, `ThreadFactory.newThread` or `Thread.start` throws a runtime exception or error, `Runner.start` closes the transferred resources and then the timer. It suppresses distinct cleanup failures on the original failure, restores interrupt status when needed, calls `failFinalization` on the published handle and rethrows the original failure. |
+| Deadline scheduler | Timer construction failure reaches the same rollback in `Runner.start` before handle publication. `ScheduledDeadlineTimer.schedule` passes rejection to the caller. During user arming this reaches admission rollback. During stop it propagates to the stop caller. |
+| Virtual user | If construction, arming or thread start fails before launch completes, `VuAdmission.launch` invokes the start-failure callback, releases the reservation and returns `START_FAILED` with the cause to `UserDrive`. Once the thread starts, failures in the work complete its outcome exceptionally. |
+| Prefetch producer | `PoolBindings` propagates construction and start failures to the enclosing setup. Construction precedes pool registration. A failed start leaves the registered pool available for scope cleanup. Failure to launch the interrupt helper in `stopDelivery` propagates to the cancellation or close caller. |
+| Pool read cancellation | If the cancellation hook or executor submission throws, `Cursor.requestCancel` propagates the failure before assigning the future. After submission, the future carries any source cancellation failure to `Cursor.close`, which closes the source and suppresses a distinct close failure on the cancellation failure. |
+| Early scenario cleanup | If submission throws, `Runner.coordinate` records a setup failure and the cleanup loop closes the scenario directly because it has no future to join. After submission the cleanup loop collects failures from joining the future. |
+| Stop signals and outcome publication | `RunControl.deliver`, `VuControl.cancelAndSignal` and `RunControl.publish` propagate helper launch failures to their callers. A failed launch in the delivery loop stops dispatch of the remaining signals in that batch. |
+| Finalization failure publication | If the outcome helper fails to start, `RunHandle.failFinalization` throws back to `Runner.start` or `Runner.runCoordinator` before it can complete the cleanup stage exceptionally. |
+
+`RunHandoffTest` verifies rollback when handoff throws. `VuAdmissionTest` exercises
+failed user startup and slot release. `DeadlineTimerTest` checks rejection after
+close, and `RunnerFinalizationTest` checks publication to both stages after
+resource cleanup. The coordinator factory and helper launch failure paths above
+follow the implementation and lack dedicated failure injection in these tests.
+
 ## Ownership decisions
 
 `Thread.ofVirtual()` constructs a builder. `factory()` creates a
