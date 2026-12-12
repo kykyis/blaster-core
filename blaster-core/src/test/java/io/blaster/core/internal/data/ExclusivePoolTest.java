@@ -64,6 +64,7 @@ class ExclusivePoolTest {
                 callbacks.add(callback);
                 return () -> true;
             }
+
             public void close() {
             }
         };
@@ -101,6 +102,7 @@ class ExclusivePoolTest {
                 callbacks.add(callback);
                 return () -> true;
             }
+
             public void close() {
             }
         };
@@ -175,6 +177,7 @@ class ExclusivePoolTest {
                 deadlines.add(callback);
                 return () -> true;
             }
+
             public void close() {
             }
         };

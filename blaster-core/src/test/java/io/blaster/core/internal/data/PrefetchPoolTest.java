@@ -35,10 +35,12 @@ class PrefetchPoolTest {
             public Optional<DataRow> read() {
                 return fail("Expected batch read");
             }
+
             @Override
             public boolean guaranteesBatchPayload(long maxRowBytes) {
                 return maxRowBytes == 8;
             }
+
             @Override
             public void close() {
                 closes.incrementAndGet();

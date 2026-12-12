@@ -51,6 +51,7 @@ class PoolPreparationStopTest {
                 public Optional<DataRow> read() {
                     return fail("No reads expected");
                 }
+
                 public void close() {
                     firstCloses.incrementAndGet();
                 }

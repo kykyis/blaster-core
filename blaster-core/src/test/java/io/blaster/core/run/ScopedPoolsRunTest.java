@@ -170,9 +170,11 @@ class ScopedPoolsRunTest {
     private static DataCursor rows(Runnable close) {
         return new DataCursor() {
             private int index;
+
             public Optional<DataRow> read() {
                 return ++index <= 2 ? Optional.of(DataRow.of(SCHEMA, (long) index)) : Optional.empty();
             }
+
             public void close() {
                 close.run();
             }

@@ -85,6 +85,7 @@ class SequentialPoolTest {
             public Optional<DataRow> read() {
                 return Optional.empty();
             }
+
             public void close() {
             }
         })) {
