@@ -7,6 +7,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.DoubleStream;
 import java.util.stream.IntStream;
@@ -14,12 +15,60 @@ import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
 final class AsyncCalls {
-    CompletableFuture<Integer> future(CompletableFuture<String> input) {
-        return input.thenApplyAsync(String::length);
+    void futureContinuations(CompletableFuture<String> input, Runnable action) {
+        input.thenApplyAsync(String::length);
+        input.thenAcceptAsync(String::trim);
+        input.thenRunAsync(action);
+        input.thenComposeAsync(CompletableFuture::completedFuture);
     }
 
-    CompletionStage<Integer> stage(CompletionStage<String> input, CompletionStage<Integer> other) {
-        return input.thenCombineAsync(other, (value, offset) -> value.length() + offset);
+    void futureCompletion(CompletableFuture<String> input, BiConsumer<String, Throwable> observer) {
+        input.handleAsync((value, failure) -> value);
+        input.whenCompleteAsync(observer);
+        input.exceptionallyAsync(Throwable::getMessage);
+        input.exceptionallyComposeAsync(CompletableFuture::failedFuture);
+    }
+
+    void futureCombination(CompletableFuture<String> input, CompletionStage<String> other, Runnable action) {
+        input.thenCombineAsync(other, String::concat);
+        input.thenAcceptBothAsync(other, String::concat);
+        input.runAfterBothAsync(other, action);
+
+        input.applyToEitherAsync(other, String::length);
+        input.acceptEitherAsync(other, String::trim);
+        input.runAfterEitherAsync(other, action);
+    }
+
+    void stageContinuations(CompletionStage<String> input, Runnable action) {
+        input.thenApplyAsync(String::length);
+        input.thenAcceptAsync(String::trim);
+        input.thenRunAsync(action);
+        input.thenComposeAsync(CompletableFuture::completedFuture);
+    }
+
+    void stageCompletion(CompletionStage<String> input, BiConsumer<String, Throwable> observer) {
+        input.handleAsync((value, failure) -> value);
+        input.whenCompleteAsync(observer);
+        input.exceptionallyAsync(Throwable::getMessage);
+        input.exceptionallyComposeAsync(CompletableFuture::failedFuture);
+    }
+
+    void stageCombination(CompletionStage<String> input, CompletionStage<String> other, Runnable action) {
+        input.thenCombineAsync(other, String::concat);
+        input.thenAcceptBothAsync(other, String::concat);
+        input.runAfterBothAsync(other, action);
+
+        input.applyToEitherAsync(other, String::length);
+        input.acceptEitherAsync(other, String::trim);
+        input.runAfterEitherAsync(other, action);
+    }
+
+    CompletionStage<String> explicitRecovery(CompletionStage<String> input, Executor executor) {
+        return input.exceptionallyComposeAsync(CompletableFuture::failedFuture, executor);
+    }
+
+    CompletableFuture<String> explicitRecovery(CompletableFuture<String> input, Executor executor) {
+        return input.exceptionallyComposeAsync(CompletableFuture::failedFuture, executor);
     }
 
     Function<Function<String, Integer>, CompletableFuture<Integer>> methodReference(CompletableFuture<String> input) {

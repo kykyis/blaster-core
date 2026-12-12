@@ -245,19 +245,36 @@ tasks.register('forbiddenApisReport') {
 }
 
 def fixtures = architecture.tasks.named('compileTestJava', JavaCompile).flatMap { it.destinationDirectory }
+def stageMethods = [
+    'thenApplyAsync(java.util.function.Function)',
+    'thenAcceptAsync(java.util.function.Consumer)',
+    'thenRunAsync(java.lang.Runnable)',
+    'thenComposeAsync(java.util.function.Function)',
+    'handleAsync(java.util.function.BiFunction)',
+    'whenCompleteAsync(java.util.function.BiConsumer)',
+    'exceptionallyAsync(java.util.function.Function)',
+    'exceptionallyComposeAsync(java.util.function.Function)',
+    'thenCombineAsync(java.util.concurrent.CompletionStage,java.util.function.BiFunction)',
+    'thenAcceptBothAsync(java.util.concurrent.CompletionStage,java.util.function.BiConsumer)',
+    'runAfterBothAsync(java.util.concurrent.CompletionStage,java.lang.Runnable)',
+    'applyToEitherAsync(java.util.concurrent.CompletionStage,java.util.function.Function)',
+    'acceptEitherAsync(java.util.concurrent.CompletionStage,java.util.function.Consumer)',
+    'runAfterEitherAsync(java.util.concurrent.CompletionStage,java.lang.Runnable)'
+]
+def stageFindings = ['CompletableFuture', 'CompletionStage'].collectMany { owner ->
+    stageMethods.collect { method -> "java.util.concurrent.${owner}#${method}".toString() }
+}
 def fixtureScan = registerScan('forbiddenApisFixtureScan', fixtures, files(fixtures),
         ['io.blaster.architecture.fixtures.runtime.RuntimeCalls',
          'io.blaster.architecture.fixtures.runtime.AsyncCalls',
          'io.blaster.architecture.fixtures.runtime.TimingCalls'], [timingSignatures, asyncSignatures],
-        ['java.lang.System#currentTimeMillis()',
+        stageFindings + ['java.lang.System#currentTimeMillis()',
          'java.time.Instant#now()', 'java.time.Clock#system(java.time.ZoneId)', 'java.time.InstantSource#system()',
          'java.time.ZonedDateTime#now(java.time.ZoneId)',
          'java.util.concurrent.CompletableFuture#runAsync(java.lang.Runnable)',
          'java.util.concurrent.CompletableFuture#supplyAsync(java.util.function.Supplier)',
          'java.util.concurrent.CompletableFuture#thenApplyAsync(java.util.function.Function)',
          'java.util.concurrent.CompletableFuture#thenApplyAsync(java.util.function.Function)',
-         'java.util.concurrent.CompletableFuture#thenApplyAsync(java.util.function.Function)',
-         'java.util.concurrent.CompletionStage#thenCombineAsync(java.util.concurrent.CompletionStage,java.util.function.BiFunction)',
          'java.util.concurrent.CompletableFuture#completeAsync(java.util.function.Supplier)',
          'java.util.concurrent.CompletableFuture#delayedExecutor(long,java.util.concurrent.TimeUnit)',
          'java.util.concurrent.ForkJoinPool#commonPool()',
@@ -270,6 +287,18 @@ def resourceFixtureScan = registerScan('forbiddenResourceFixtureScan', fixtures,
          'java.lang.Thread#startVirtualThread(java.lang.Runnable)', 'java.lang.Thread#startVirtualThread(java.lang.Runnable)',
          'java.lang.Thread$Builder#start(java.lang.Runnable)', 'java.lang.Thread$Builder#unstarted(java.lang.Runnable)',
          'java.util.concurrent.Executors#newFixedThreadPool(**)',
+         'java.util.concurrent.Executors#newSingleThreadExecutor(**)',
+         'java.util.concurrent.Executors#newCachedThreadPool(**)',
+         'java.util.concurrent.Executors#newWorkStealingPool(**)',
+         'java.util.concurrent.Executors#newThreadPerTaskExecutor(**)',
+         'java.util.concurrent.Executors#newVirtualThreadPerTaskExecutor()',
+         'java.util.concurrent.Executors#newSingleThreadScheduledExecutor(**)',
+         'java.util.concurrent.Executors#newScheduledThreadPool(**)',
+         'java.util.concurrent.ForkJoinPool#<init>(**)',
+         'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)',
+         'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.ThreadFactory)',
+         'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.RejectedExecutionHandler)',
+         'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.ThreadFactory,java.util.concurrent.RejectedExecutionHandler)',
          'java.util.concurrent.ThreadPoolExecutor#<init>(**)'])
 
 def fixtureInventory = layout.buildDirectory.file('reports/forbidden-apis/fixture-inventory.tsv')

@@ -3,6 +3,9 @@ package io.blaster.architecture.fixtures.runtime;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.RejectedExecutionHandler;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -40,6 +43,29 @@ public final class ResourceCalls {
 
     public ExecutorService executorFactory() {
         return Executors.newFixedThreadPool(1);
+    }
+
+    public void executorFactories(ThreadFactory factory) {
+        Executors.newSingleThreadExecutor();
+        Executors.newCachedThreadPool();
+        Executors.newWorkStealingPool();
+
+        Executors.newThreadPerTaskExecutor(factory);
+        Executors.newVirtualThreadPerTaskExecutor();
+
+        Executors.newSingleThreadScheduledExecutor();
+        Executors.newScheduledThreadPool(1);
+    }
+
+    public ForkJoinPool forkJoinPool() {
+        return new ForkJoinPool();
+    }
+
+    public void scheduledPools(ThreadFactory factory, RejectedExecutionHandler handler) {
+        new ScheduledThreadPoolExecutor(1);
+        new ScheduledThreadPoolExecutor(1, factory);
+        new ScheduledThreadPoolExecutor(1, handler);
+        new ScheduledThreadPoolExecutor(1, factory, handler);
     }
 
     public ExecutorService executorConstructor() {
