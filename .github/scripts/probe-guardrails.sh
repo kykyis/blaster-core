@@ -151,6 +151,32 @@ EOF
 require_gradle_failure junit-error 'JUnit failures or errors in ErrorProbe' :architecture-tests:check
 git restore -- architecture-tests/build.gradle
 
+graph_test=architecture-tests/src/test/java/io/blaster/architecture/CoreComponentGraphTest.java
+python3 - "$graph_test" "$probe_dir/missing-case.java" <<'PYTHON'
+from pathlib import Path
+import re
+import sys
+
+source, missing = map(Path, sys.argv[1:])
+text = source.read_text(encoding='utf-8')
+case = re.compile(r'^    @Test\n    void productionComponentsAreAcyclic\(\)[^{]*\{.*?^    }\n', re.M | re.S)
+match, = case.finditer(text)
+missing.write_text(text[:match.start()] + text[match.end():], encoding='utf-8')
+empty = match.group().split('{', 1)[0] + '{\n    }\n'
+source.write_text(text[:match.start()] + empty + text[match.end():], encoding='utf-8')
+PYTHON
+write_cycle data.PoolBindings
+require_linux_failure empty-cycle-case ':architecture-tests:verifyCoreComponentGraph FAILED'
+grep -Fq 'Core component cycle: internal.data -> internal.time -> internal.data' "$probe_dir/empty-cycle-case.log"
+grep -Fq 'CycleProbe.dependency' "$probe_dir/empty-cycle-case.log"
+grep -Fq '| `:architecture-tests:verifyUnitTests` | passed |' "$probe_dir/empty-cycle-case.log"
+rm -- "$cycle_source"
+
+cp "$probe_dir/missing-case.java" "$graph_test"
+require_gradle_failure missing-cycle-case 'GRX-29 io.blaster.architecture.CoreComponentGraphTest.productionComponentsAreAcyclic()' \
+    :architecture-tests:check
+git restore -- "$graph_test"
+
 mkdir "$core/unknown"
 printf 'package io.blaster.core.unknown;\n\nfinal class UnknownComponent {}\n' > "$core/unknown/UnknownComponent.java"
 require_gradle_failure unknown-component 'productionComponentsAreAcyclic() FAILED' :architecture-tests:test
@@ -191,8 +217,9 @@ git restore -- build.gradle
 
 require_gradle_failure ide-hook 'spotlessIdeHook is only for spotlessApply' :spotlessCheck -PspotlessIdeHook
 
-# A successful build with a skipped dependency check must still fail Linux verification.
+# A successful build with skipped architecture checks must still fail Linux verification.
 printf "\ntasks.named('verifyDeclaredDependencies') { enabled = false }\n" >> architecture-tests/build.gradle
+printf "\ntasks.named('verifyCoreComponentGraph') { enabled = false }\n" >> architecture-tests/build.gradle
 log="$probe_dir/skipped-dependencies.log"
 if GITHUB_STEP_SUMMARY= python3 .github/scripts/verify-core.py linux > "$log" 2>&1; then
     echo "Linux verification accepted a skipped dependency check." >&2
@@ -201,6 +228,7 @@ fi
 cat "$log"
 grep -Fq 'BUILD SUCCESSFUL' "$log"
 grep -Fq '| `:architecture-tests:verifyDeclaredDependencies` | SKIPPED |' "$log"
+grep -Fq '| `:architecture-tests:verifyCoreComponentGraph` | SKIPPED |' "$log"
 grep -Fq 'Required result **failed**' "$log"
 git restore -- architecture-tests/build.gradle
 

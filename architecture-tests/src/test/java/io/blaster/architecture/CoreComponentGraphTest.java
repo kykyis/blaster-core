@@ -29,6 +29,15 @@ class CoreComponentGraphTest {
 
     @Test
     void productionComponentsAreAcyclic() throws IOException {
+        verifyProductionGraph();
+    }
+
+    // Gradle also enforces the invariant directly, independently of JUnit discovery and case bodies.
+    public static void main(String[] args) throws IOException {
+        verifyProductionGraph();
+    }
+
+    private static void verifyProductionGraph() throws IOException {
         var graph = productionGraph();
         assertAcyclic(graph.edges(), graph.witnesses());
     }

@@ -121,6 +121,19 @@ tasks.withType(Test).configureEach { test ->
     systemProperty 'blaster.architecture.graphReport', layout.buildDirectory.file('reports/architecture/core-graph.txt').get().asFile.absolutePath
 }
 
+def verifyCoreComponentGraph = tasks.register('verifyCoreComponentGraph', JavaExec) { verification ->
+    group = 'verification'
+    description = 'Reject cycles in the complete Core production bytecode graph independently of JUnit.'
+    addProductionBytecodeInputs(verification)
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'io.blaster.architecture.CoreComponentGraphTest'
+    mustRunAfter 'verifyUnitTests'
+}
+
+tasks.named('check') {
+    dependsOn verifyCoreComponentGraph
+}
+
 tasks.register('runtimeCoverageInventory', JavaExec) { inventory ->
     addProductionBytecodeInputs(inventory)
     classpath = sourceSets.test.runtimeClasspath
