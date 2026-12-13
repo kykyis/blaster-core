@@ -5,15 +5,23 @@ on:
   push:
     branches:
       - codex/gri-13-ci
+    tags:
+      - '[0-9]*'
+      - 'v[0-9]*'
 
 permissions: {}
+
+concurrency:
+  group: sonar-main-analysis
+  cancel-in-progress: false
 
 jobs:
   sonar:
     # The SHA variable makes the branch push opt-in for one reviewed commit.
     if: >-
       github.repository == 'kykyis/blaster-core' &&
-      ((github.event_name == 'push' && vars.SONAR_PILOT_SHA != '' && github.sha == vars.SONAR_PILOT_SHA) ||
+      ((github.event_name == 'push' && github.ref_type == 'tag') ||
+       (github.event_name == 'push' && github.ref == 'refs/heads/codex/gri-13-ci' && vars.SONAR_PILOT_SHA != '' && github.sha == vars.SONAR_PILOT_SHA) ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -25,6 +33,24 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Resolve release version
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            release_tag=$GITHUB_REF_NAME
+            git merge-base --is-ancestor HEAD origin/main || {
+              echo 'Release commit must belong to main history.' >&2
+              exit 1
+            }
+          else
+            release_tag=$(git describe --tags --abbrev=0 --match '[0-9]*' --match 'v[0-9]*' HEAD)
+          fi
+          if [[ ! "$release_tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Unsupported release tag: $release_tag" >&2
+            exit 1
+          fi
+          echo "SONAR_RELEASE_VERSION=${release_tag#v}" >> "$GITHUB_ENV"
+          echo "Sonar release tag: $release_tag; analyzed revision: $(git rev-parse HEAD)"
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -63,16 +89,7 @@ jobs:
             echo 'Sonar authentication returned a different organization or project.' >&2
             exit 1
           }
-          release_tag=$(git describe --tags --abbrev=0 --match '[0-9]*' --match 'v[0-9]*' HEAD) || {
-            echo 'No reachable release tag found; cannot determine Sonar project version.' >&2
-            exit 1
-          }
-          if [[ ! "$release_tag" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Unsupported release tag: $release_tag" >&2
-            exit 1
-          fi
-          release_version=${release_tag#v}
-          echo "Sonar project version: $release_version (tag $release_tag)"
           ./gradlew --no-daemon -Psonar sonar \
-            "-Dsonar.projectVersion=$release_version" \
+            "-Dsonar.projectVersion=$SONAR_RELEASE_VERSION" \
+            "-Dsonar.branch.name=main" \
             "-Dsonar.organization=$SONAR_ORGANIZATION" "-Dsonar.projectKey=$SONAR_PROJECT_KEY"
