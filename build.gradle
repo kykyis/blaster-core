@@ -183,6 +183,16 @@ subprojects {
                     throw new GradleException("No unit test reports generated for ${path}")
                 }
                 def suites = testReports.collect { new XmlSlurper().parse(it) }
+                // A Test task can succeed with ignoreFailures enabled. Require clean XML independently.
+                suites.each { suite ->
+                    def failed = suite.testcase.findAll { !it.failure.isEmpty() || !it.error.isEmpty() }
+                            .collect { "${it.@classname.text()}.${it.@name.text()}" }
+                    if (!failed.empty || suite.@failures.text().toInteger() || suite.@errors.text().toInteger()) {
+                        throw new GradleException("JUnit failures or errors in ${suite.@name.text()} for ${path}: " +
+                                failed.join(', '))
+                    }
+                }
+
                 def executed = suites.findAll { it.@tests.toInteger() > it.@skipped.toInteger() }
                         .collect { it.@name.text() }.toSet()
                 if (executed.empty) {

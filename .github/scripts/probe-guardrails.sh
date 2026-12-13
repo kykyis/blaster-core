@@ -94,8 +94,8 @@ require_gradle_failure() {
 core=blaster-core/src/main/java/io/blaster/core
 cycle_source="$core/internal/time/CycleProbe.java"
 graph_report=architecture-tests/build/test-results/test/TEST-io.blaster.architecture.CoreComponentGraphTest.xml
-probe_cycle() {
-    local name=$1 target=$2 path=$3
+write_cycle() {
+    local target=$1
     cat > "$cycle_source" <<EOF
 package io.blaster.core.internal.time;
 
@@ -103,6 +103,11 @@ final class CycleProbe {
     io.blaster.core.internal.$target dependency;
 }
 EOF
+}
+
+probe_cycle() {
+    local name=$1 target=$2 path=$3
+    write_cycle "$target"
     require_gradle_failure "$name" 'productionComponentsAreAcyclic() FAILED' :architecture-tests:test
     grep -Fq "Core component cycle: $path" "$graph_report"
     grep -F 'CycleProbe.dependency' "$graph_report" | grep -F "$target" > /dev/null
@@ -112,6 +117,39 @@ EOF
 probe_cycle direct-cycle data.PoolBindings 'internal.data -&gt; internal.time -&gt; internal.data'
 probe_cycle indirect-cycle measurement.LatencyAccumulator \
     'internal.execution -&gt; internal.time -&gt; internal.measurement -&gt; internal.execution'
+
+require_linux_failure() {
+    local log="$probe_dir/$1.log" expected=$2
+    if GITHUB_STEP_SUMMARY= python3 .github/scripts/verify-core.py linux > "$log" 2>&1; then
+        echo "Linux verification accepted $1." >&2
+        exit 1
+    fi
+    cat "$log"
+    grep -Fq "$expected" "$log"
+    grep -Fq 'Required result **failed**' "$log"
+}
+
+write_cycle data.PoolBindings
+printf "\ntasks.named('test', Test) { ignoreFailures = true }\n" >> architecture-tests/build.gradle
+require_linux_failure ignored-cycle 'JUnit failures or errors in io.blaster.architecture.CoreComponentGraphTest'
+grep -Fq 'CoreComponentGraphTest.productionComponentsAreAcyclic()' "$probe_dir/ignored-cycle.log"
+grep -Fq '<failure ' "$graph_report"
+git restore -- architecture-tests/build.gradle
+rm -- "$cycle_source"
+
+# An error element must fail verification even when the suite counters are wrong.
+cat >> architecture-tests/build.gradle <<'EOF'
+tasks.named('test', Test) {
+    doLast {
+        def xml = reports.junitXml.outputLocation.file('TEST-ErrorProbe.xml').get().asFile
+        xml.text = '''<testsuite name="ErrorProbe" tests="1" failures="0" errors="0" skipped="0">
+            <testcase classname="ErrorProbe" name="broken"><error message="probe"/></testcase>
+        </testsuite>'''
+    }
+}
+EOF
+require_gradle_failure junit-error 'JUnit failures or errors in ErrorProbe' :architecture-tests:check
+git restore -- architecture-tests/build.gradle
 
 mkdir "$core/unknown"
 printf 'package io.blaster.core.unknown;\n\nfinal class UnknownComponent {}\n' > "$core/unknown/UnknownComponent.java"
