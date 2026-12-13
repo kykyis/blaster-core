@@ -5,6 +5,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -22,19 +23,24 @@ class CoreComponentGraphTest {
             "internal.runtime", "internal.scheduling", "internal.state", "internal.time",
             "lifecycle", "run", "run.plan", "run.result");
 
+    private record Graph(Map<String, String> owners, Map<String, Set<String>> edges,
+            Map<String, Set<String>> witnesses) {
+    }
+
     @Test
-    void reportProductionGraph() throws IOException {
+    void productionComponentsAreAcyclic() throws IOException {
+        var graph = productionGraph();
+        assertAcyclic(graph.edges(), graph.witnesses());
+    }
+
+    private static Graph productionGraph() throws IOException {
         var production = ProductionBytecode.load();
-        var owners = new TreeMap<String, String>();
-        for (var type : production.classes()) {
-            if (":blaster-core".equals(production.owners().get(type.getName()))) {
-                owners.put(type.getName(), component(type.getPackageName()));
-            }
-        }
-        assertEquals(Set.copyOf(COMPONENTS), Set.copyOf(owners.values()));
+        var owners = classify(production);
+
         var graph = new TreeMap<String, Set<String>>();
         COMPONENTS.forEach(name -> graph.put(name, new TreeSet<>()));
         var witnesses = new TreeMap<String, Set<String>>();
+
         for (var type : production.classes()) {
             var origin = owners.get(type.getName());
             if (origin == null) {
@@ -50,10 +56,32 @@ class CoreComponentGraphTest {
             }
         }
 
+        return new Graph(owners, graph, witnesses);
+    }
+
+    private static Map<String, String> classify(ProductionBytecode production) {
+        var owners = new TreeMap<String, String>();
+        for (var type : production.classes()) {
+            if (":blaster-core".equals(production.owners().get(type.getName()))) {
+                owners.put(type.getName(), component(type.getPackageName()));
+            }
+        }
+
+        assertEquals(COMPONENTS, Set.copyOf(owners.values()));
+        return owners;
+    }
+
+    @Test
+    void reportProductionGraph() throws IOException {
+        var graph = productionGraph();
+        var owners = graph.owners();
+        var witnesses = graph.witnesses();
+
         var report = new ArrayList<String>();
         report.add("Core class inventory: " + owners.size());
         owners.forEach((name, owner) -> report.add(owner + " : " + name));
-        report.add("Strongly connected components: " + cycles(graph).stream().map(Object::toString).sorted().toList());
+        report.add("Strongly connected components: "
+                + cycles(graph.edges()).stream().map(Object::toString).sorted().toList());
         report.add("Component edges: " + witnesses.size());
         witnesses.forEach((edge, evidence) -> {
             report.add(edge);
@@ -107,14 +135,63 @@ class CoreComponentGraphTest {
         assertThrows(IllegalArgumentException.class, () -> component("io.blaster.core.unknown"));
     }
 
+    private static void assertAcyclic(Map<String, Set<String>> edges, Map<String, Set<String>> witnesses) {
+        var failures = new ArrayList<String>();
+        for (var group : cycles(edges)) {
+            var path = cyclePath(edges, group);
+            failures.add("Core component cycle: " + String.join(" -> ", path));
+            for (int i = 1; i < path.size(); i++) {
+                var edge = path.get(i - 1) + " -> " + path.get(i);
+                failures.add(edge + ": " + witnesses.get(edge).iterator().next());
+            }
+        }
+
+        assertTrue(failures.isEmpty(), () -> String.join(System.lineSeparator(), failures));
+    }
+
+    private static List<String> cyclePath(Map<String, Set<String>> edges, Set<String> group) {
+        // Every member of a nontrivial strongly connected component has a successor inside it.
+        var walk = new ArrayList<String>();
+        var node = group.iterator().next();
+        while (!walk.contains(node)) {
+            walk.add(node);
+            node = edges.get(node).stream().filter(group::contains).findFirst().orElseThrow();
+        }
+
+        int start = walk.indexOf(node);
+        walk.add(node);
+        return walk.subList(start, walk.size());
+    }
+
+    @Test
+    void allowsAcyclicChain() {
+        assertAcyclic(Map.of("A", Set.of("B"), "B", Set.of("C"), "C", Set.of()), Map.of());
+    }
+
+    @Test
+    void rejectsDirectCycle() {
+        var edges = Map.of("A", Set.of("B"), "B", Set.of("A"));
+        var witnesses = Map.of("A -> B", Set.of("Alpha uses Beta"), "B -> A", Set.of("Beta uses Alpha"));
+
+        var failure = assertThrows(AssertionError.class, () -> assertAcyclic(edges, witnesses));
+
+        assertTrue(failure.getMessage().contains("A -> B -> A"));
+        assertTrue(failure.getMessage().contains("Alpha uses Beta"));
+        assertTrue(failure.getMessage().contains("Beta uses Alpha"));
+    }
+
     @Test
     void detectsIndirectCycle() {
-        var graph = new TreeMap<String, Set<String>>();
-        graph.put("A", Set.of("B"));
-        graph.put("B", Set.of("C"));
-        graph.put("C", Set.of());
-        assertTrue(cycles(graph).isEmpty());
-        graph.put("C", Set.of("A"));
-        assertEquals(Set.of(Set.of("A", "B", "C")), cycles(graph));
+        var edges = Map.of("A", Set.of("C"), "C", Set.of("B"), "B", Set.of("A"));
+        var witnesses = Map.of("A -> C", Set.of("Alpha uses Gamma"), "C -> B", Set.of("Gamma uses Beta"),
+                "B -> A", Set.of("Beta uses Alpha"));
+
+        assertEquals(Set.of(Set.of("A", "B", "C")), cycles(edges));
+        var failure = assertThrows(AssertionError.class, () -> assertAcyclic(edges, witnesses));
+
+        assertTrue(failure.getMessage().contains("A -> C -> B -> A"));
+        assertTrue(failure.getMessage().contains("Alpha uses Gamma"));
+        assertTrue(failure.getMessage().contains("Gamma uses Beta"));
+        assertTrue(failure.getMessage().contains("Beta uses Alpha"));
     }
 }

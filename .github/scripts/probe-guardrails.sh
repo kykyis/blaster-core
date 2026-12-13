@@ -73,6 +73,8 @@ require_test_case A1 architecture-tests io.blaster.architecture.InternalBoundari
     productionUsesInternalTypesOnlyWithinTheirOwningProject allowsReferencesWithinTheOwningProject
 require_test_case GRX-08 architecture-tests io.blaster.architecture.DependencyBoundariesTest \
     rejectsDirectAdapterImplementationReference productionDependenciesFollowTheModuleAndLibraryContracts
+require_test_case GRX-29 architecture-tests io.blaster.architecture.CoreComponentGraphTest \
+    productionComponentsAreAcyclic allowsAcyclicChain
 require_test_case GRC-04 blaster-config io.blaster.config.RunYamlTest \
     reportsUnknownRootPropertyBeforeMissingRequiredProperty rejectsUnsupportedStructureWithPointers
 
@@ -88,6 +90,35 @@ require_gradle_failure() {
     cat "$log"
     grep -Fq "$expected" "$log"
 }
+
+core=blaster-core/src/main/java/io/blaster/core
+cycle_source="$core/internal/time/CycleProbe.java"
+graph_report=architecture-tests/build/test-results/test/TEST-io.blaster.architecture.CoreComponentGraphTest.xml
+probe_cycle() {
+    local name=$1 target=$2 path=$3
+    cat > "$cycle_source" <<EOF
+package io.blaster.core.internal.time;
+
+final class CycleProbe {
+    io.blaster.core.internal.$target dependency;
+}
+EOF
+    require_gradle_failure "$name" 'productionComponentsAreAcyclic() FAILED' :architecture-tests:test
+    grep -Fq "Core component cycle: $path" "$graph_report"
+    grep -F 'CycleProbe.dependency' "$graph_report" | grep -F "$target" > /dev/null
+    rm -- "$cycle_source"
+}
+
+probe_cycle direct-cycle data.PoolBindings 'internal.data -&gt; internal.time -&gt; internal.data'
+probe_cycle indirect-cycle measurement.LatencyAccumulator \
+    'internal.execution -&gt; internal.time -&gt; internal.measurement -&gt; internal.execution'
+
+mkdir "$core/unknown"
+printf 'package io.blaster.core.unknown;\n\nfinal class UnknownComponent {}\n' > "$core/unknown/UnknownComponent.java"
+require_gradle_failure unknown-component 'productionComponentsAreAcyclic() FAILED' :architecture-tests:test
+grep -Fq 'Unclassified Core package: io.blaster.core.unknown' "$graph_report"
+rm -- "$core/unknown/UnknownComponent.java"
+rmdir "$core/unknown"
 
 printf "\ninclude 'architecture-fixture'\n" >> settings.gradle
 mkdir architecture-fixture
@@ -136,5 +167,5 @@ grep -Fq 'Required result **failed**' "$log"
 git restore -- architecture-tests/build.gradle
 
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
-    printf '\n- Guardrail probes passed for format, architecture, required cases A1/GRX-08/GRC-04, excluded/disabled/no-source test tasks, narrowed targets and IDE hook.\n' >> "$GITHUB_STEP_SUMMARY"
+    printf '\n- Guardrail probes passed for format, architecture, required cases A1/GRX-08/GRX-29/GRC-04, excluded/disabled/no-source test tasks, narrowed targets and IDE hook.\n' >> "$GITHUB_STEP_SUMMARY"
 fi

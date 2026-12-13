@@ -120,6 +120,7 @@ def coreAcceptanceSuites = [
         'io.blaster.example.http.PackagedProviderTest',
     ],
     ':architecture-tests': [
+        'io.blaster.architecture.CoreComponentGraphTest',
         'io.blaster.architecture.DependencyBoundariesTest',
         'io.blaster.architecture.InternalBoundariesTest',
         'io.blaster.architecture.SupportedSignaturesTest',
@@ -127,6 +128,7 @@ def coreAcceptanceSuites = [
 ]
 def requiredAcceptanceCases = [
     ':architecture-tests': [
+        'io.blaster.architecture.CoreComponentGraphTest.productionComponentsAreAcyclic()': 'GRX-29',
         'io.blaster.architecture.InternalBoundariesTest.productionUsesInternalTypesOnlyWithinTheirOwningProject()': 'A1',
         'io.blaster.architecture.DependencyBoundariesTest.productionDependenciesFollowTheModuleAndLibraryContracts()': 'A2',
         'io.blaster.architecture.DependencyBoundariesTest.rejectsDirectAdapterImplementationReference()': 'GRX-08',
