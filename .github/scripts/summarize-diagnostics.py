@@ -96,8 +96,11 @@ def comparison(tool, scope, data, accepted):
     if accepted is None:
         lines[0] += ' · baseline missing'
         return lines
-    if accepted['version'] != metadata['version'] or any(metadata.get(key) != accepted[key]
-                                                          for key in ('configuration', 'patterns', 'scopeDefinition') if key in accepted):
+    if accepted.get('status') == 'INCOMPLETE':
+        lines[0] += ' · incomplete baseline coverage'
+        return lines
+    checks = ('version', 'configuration', 'patterns', 'scopeDefinition', 'sourceRulesetSha256')
+    if any(metadata.get(key) != accepted[key] for key in checks if key in accepted):
         lines[0] += ' · incompatible tool version or configuration'
         return lines
 
@@ -112,6 +115,11 @@ def comparison(tool, scope, data, accepted):
     new = Counter()
     for rule in sorted(rules):
         title = '  - ' + quoted(rule)
+        if (tool == 'PMD' and rule in ('DenseStatementBlock', 'ComplexLambdaBody')
+                and rule in metadata['rules'] and rule in accepted['rules']
+                and metadata.get('pilotInputs') != accepted.get('pilotInputs')):
+            lines.append(f'{title} · incompatible pilot configuration')
+            continue
         if tool == 'PMD' and (metadata['rules'].get(rule) is None or
                               metadata['rules'].get(rule) != accepted['rules'].get(rule)):
             count = sum(value for key, value in current.items() if key[0] == rule) + unresolved[rule]

@@ -147,6 +147,22 @@ class 示例 {
         self.assertIn('incomplete identity comparison', lines)
         self.assertNotIn('resolved', lines)
 
+    def test_incompatible_snapshots_never_report_resolution(self):
+        current = {'version': '7.30.0', 'scopeDefinition': 'main', 'sourceRulesetSha256': 'current',
+                   'rules': {'ComplexLambdaBody': CONFIG}, 'pilotInputs': {'rule.java': 'current'}}
+        for change in ({'scopeDefinition': 'other'}, {'sourceRulesetSha256': 'previous'},
+                       {'pilotInputs': {'rule.java': 'previous'}}):
+            with self.subTest(change=change):
+                accepted = dict(current, findings=[['ComplexLambdaBody', 'old']], **change)
+                lines = '\n'.join(summary.comparison('PMD', 'production', (current, [], []), accepted))
+                self.assertIn('incompatible', lines)
+                self.assertNotIn('resolved', lines)
+
+        previous = {'version': '3.11', 'status': 'INCOMPLETE'}
+        lines = '\n'.join(summary.comparison('Forbidden APIs', 'clock', ({'version': '3.11'}, [], []), previous))
+        self.assertIn('incomplete baseline coverage', lines)
+        self.assertNotIn('resolved', lines)
+
     def test_partial_diagnostic_failure_keeps_completed_scopes(self):
         self.write(BASELINE, json.dumps({'schemaVersion': 2, 'sha': 'historical', 'scopes': {}}))
         self.write(QUALITY / 'forbidden-resource.txt', 'java.lang.Thread#start()\n')
