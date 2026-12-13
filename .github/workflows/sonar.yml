@@ -1,10 +1,8 @@
-name: Sonar diagnostic pilot
+name: Sonar diagnostic analysis
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - codex/gri-13-ci
     tags:
       - '[0-9]*'
       - 'v[0-9]*'
@@ -17,11 +15,9 @@ concurrency:
 
 jobs:
   sonar:
-    # The SHA variable makes the branch push opt-in for one reviewed commit.
     if: >-
       github.repository == 'kykyis/blaster-core' &&
       ((github.event_name == 'push' && github.ref_type == 'tag') ||
-       (github.event_name == 'push' && github.ref == 'refs/heads/codex/gri-13-ci' && vars.SONAR_PILOT_SHA != '' && github.sha == vars.SONAR_PILOT_SHA) ||
        (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30

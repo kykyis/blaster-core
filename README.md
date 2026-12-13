@@ -73,8 +73,13 @@ literal Maven coordinate changes found in Gradle declarations when available. Th
 and vulnerability coverage depend on the snapshots available for the compared commits. Review the
 licenses of added or updated dependencies manually, including missing or ambiguous license information.
 
-The [Sonar diagnostic workflow](.github/workflows/sonar.yml) uses the aggregate JaCoCo report when a
-maintainer activates the pilot. The local `check` and the Core verification matrix run independently.
+The [Sonar diagnostic workflow](.github/workflows/sonar.yml) uses the aggregate JaCoCo report.
+Maintainers can run it manually on `main` before releasing. Manual analysis uses the nearest reachable
+release tag as the project version. Pushing a numeric release tag (`0.4.0` or `v0.4.0`, for example)
+automatically analyzes the tagged commit, which must belong to `main` history. Analyze and review
+accumulated changes before pushing the next release tag; the release analysis establishes the next
+Sonar Previous version period. Check the server Quality Gate and analysis SHA separately from the
+workflow result. The local `check` and Core verification matrix run independently.
 
 ## Java package imports
 
