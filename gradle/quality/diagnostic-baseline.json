@@ -1,29 +1,51 @@
 {
   "schemaVersion": 2,
-  "sha": "e366dc5d3212c8556b987ab50886034ef3b8a6a1",
+  "sha": "57b1441b5abac48623245a9ced7537259994e136",
   "scopes": {
     "PMD": {
       "production": {
-        "version": "7.30.0",
         "scopeDefinition": "gradle-main-java-v1",
-        "rulesetSha256": "208b157b730ad8307097cdf3cb08339cb160eb82d951671f0aa2cf4444138b17",
+        "version": "7.30.0",
+        "rulesetSha256": "81ce81616cb1d9b61eb0bbfffc92818602694e972ab291ff7be4b39c52632af5",
+        "sourceRulesetSha256": "81ce81616cb1d9b61eb0bbfffc92818602694e972ab291ff7be4b39c52632af5",
+        "pilotInputs": {
+          "gradle/quality/pmd-dense.xml": "023aca71baa4f42496de65e94a28bfe3289a71f4cf0e2876650a8948d4efcfdf",
+          "gradle/quality/pmd-lambda.xml": "1b041a69bcd3d7a7fa91234481e5322da23327057ca528f6c4795143120b5c4a",
+          "gradle/quality/readability-rules/io/blaster/quality/pmd/DenseStatementBlock.java": "a5497cb25cb38d4064ccf9468ae14874d1ddd3405720ad32335d82b0f5262007",
+          "gradle/quality/readability-rules/io/blaster/quality/pmd/ComplexLambdaBody.java": "c0880ee3be0c183f368422d87c17efab72e87cd0a81a1518cafde3b0715ff0c6"
+        },
         "rules": {
           "CognitiveComplexity": {
             "definition": "category/java/design.xml/CognitiveComplexity",
             "properties": {
               "reportLevel": "20"
             }
+          },
+          "NcssCount": {
+            "definition": "category/java/design.xml/NcssCount",
+            "properties": {
+              "methodReportLevel": "40",
+              "classReportLevel": "2147483647"
+            }
+          },
+          "DenseStatementBlock": {
+            "definition": "io.blaster.quality.pmd.DenseStatementBlock",
+            "properties": {}
+          },
+          "ComplexLambdaBody": {
+            "definition": "io.blaster.quality.pmd.ComplexLambdaBody",
+            "properties": {}
           }
         },
+        "sourcesSha256": "b17ec51ac21e77ddd23570c85e6e57f0ddaef7ff90bc3250650f20648412ebdd",
+        "sourceContentSha256": "f4818a4e7c69716025d02f37c917f8756230402a86e2dc3f6472148407c6e75d",
         "findings": [
           ["CognitiveComplexity", ":blaster-cli", "blaster-cli/src/main/java/io/blaster/cli/StateDirectory.java", "io.blaster.cli.StateDirectory", "open(Path,boolean)"],
-          ["CognitiveComplexity", ":blaster-config", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "io.blaster.config.RunYaml", "data(Node)"],
           ["CognitiveComplexity", ":blaster-config", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "io.blaster.config.RunYaml", "entries(Map<String,Node>,String,int)"],
           ["CognitiveComplexity", ":blaster-config", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "io.blaster.config.RunYaml", "groups(Node,List<ClosedConfig.Entry>,int)"],
           ["CognitiveComplexity", ":blaster-config", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "io.blaster.config.RunYaml", "validate(Node,Map<?,?>,String)"],
           ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/data/PoolBindings.java", "io.blaster.core.internal.data.PoolBindings", "prepare(NamedDataPools,ResourceScope,Predicate<TestPool>,String,boolean)"],
           ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/execution/IterationExecutor.java", "io.blaster.core.internal.execution.IterationExecutor", "executeChain(Chain<?>,UserContext)"],
-          ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "io.blaster.core.internal.runtime.UserDrive", "launch(ScenarioPlan,IterationPolicy,BooleanSupplier,boolean,long,boolean)"],
           ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "io.blaster.core.internal.runtime.UserDrive", "run()"],
           ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "io.blaster.core.internal.runtime.UserDrive", "runClosed(ClosedProfile)"],
           ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java", "io.blaster.core.internal.runtime.UserDrive", "runOpen(OpenProfile)"],
@@ -32,8 +54,119 @@
           ["CognitiveComplexity", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/run/Runner.java", "io.blaster.core.run.Runner", "start(RunPlan,ResourceScope,Map<String,?>,List<TestPool>,Consumer<RunHandle>)"],
           ["CognitiveComplexity", ":blaster-data-local", "blaster-data-local/src/main/java/io/blaster/data/local/GeneratorDataProvider.java", "io.blaster.data.local.GeneratorDataProvider.Template", "parseTemplate(String)"],
           ["CognitiveComplexity", ":blaster-http-api", "blaster-http-api/src/main/java/io/blaster/http/internal/execution/HttpActionExecution.java", "io.blaster.http.internal.execution.HttpActionExecution", "decode(RawResponse,List<Action.NamedCheck<RawResponse>>,Function<RawResponse,T>,Failure.Phase,ActionInvocation)"],
-          ["CognitiveComplexity", ":blaster-http-api", "blaster-http-api/src/main/java/io/blaster/http/response/JsonChecks.java", "io.blaster.http.response.JsonChecks", "sameValue(JsonNode,JsonNode)"]
+          ["CognitiveComplexity", ":blaster-http-api", "blaster-http-api/src/main/java/io/blaster/http/response/JsonChecks.java", "io.blaster.http.response.JsonChecks", "sameValue(JsonNode,JsonNode)"],
+          ["ComplexLambdaBody", ":blaster-data-local", "blaster-data-local/src/main/java/io/blaster/data/local/GeneratorDataProvider.java", "io.blaster.data.local.GeneratorDataProvider.Template", "values(RandomGenerator)/lambda()#51728036560e87f61e20803f35ad8f0dc5461dbbb033a2d2867d77cfe4585b5e"],
+          ["ComplexLambdaBody", ":blaster-http-netty", "blaster-http-netty/src/main/java/io/blaster/http/netty/internal/connection/NioResources.java", "io.blaster.http.netty.internal.connection.NioResources", "close()/lambda()#cbd3f48960b68228223bab1655cb50d78f7b166ccfc18b62182384d8b163c5f6"],
+          ["ComplexLambdaBody", ":blaster-http-netty", "blaster-http-netty/src/main/java/io/blaster/http/netty/internal/exchange/HttpExchange.java", "io.blaster.http.netty.internal.exchange.HttpExchange", "connect(InetSocketAddress)/lambda()#b3da99e77a21105476823b53926b229f417d8a66d3fa5dd76ef28d1d98448ecd"],
+          ["ComplexLambdaBody", ":blaster-http-netty", "blaster-http-netty/src/main/java/io/blaster/http/netty/internal/exchange/HttpExchange.java", "io.blaster.http.netty.internal.exchange.HttpExchange", "connected()/lambda()#90af0f9722f00a28a782c1ae106078dda1b08b96b90f7196a4597e5a4a97e5fc"],
+          ["ComplexLambdaBody", ":blaster-http-netty", "blaster-http-netty/src/main/java/io/blaster/http/netty/internal/exchange/HttpExchange.java", "io.blaster.http.netty.internal.exchange.HttpExchange", "openConnection()/lambda()#cc9c44fc5a6d2b7927ee2a6c2363a8f398dae60851d0c7ead6a1fbe7e461571f"],
+          ["ComplexLambdaBody", ":blaster-http-netty", "blaster-http-netty/src/main/java/io/blaster/http/netty/internal/exchange/HttpExchange.java", "io.blaster.http.netty.internal.exchange.HttpExchange", "write(boolean)/lambda()#06d2bb82a1325bcb44d8bea186c1d66c2022201dca987690a2976faaa9624ac5"],
+          ["ComplexLambdaBody", ":blaster-http-netty", "blaster-http-netty/src/main/java/io/blaster/http/netty/internal/exchange/HttpExchange.java", "io.blaster.http.netty.internal.exchange.HttpExchange", "write(boolean)/lambda()#27e7ae38bba0b481a2c01768791b909c7c7981e1c1e9e434b7750ecea37f653d"],
+          ["DenseStatementBlock", ":blaster-api", "blaster-api/src/main/java/io/blaster/api/context/UserContext.java", "io.blaster.api.context.UserContext", "<init>(UUID,String,long,Consumer<AutoCloseable>,Supplier<Optional<Duration>>,NamedClients,NamedDataPools,PoolAcquirer,ScopedState)/block#1db63bf49ac65e36e80bcba8dcd902f59f1752adf9bb9760be19954441a3f42a"],
+          ["DenseStatementBlock", ":blaster-http-netty", "blaster-http-netty/src/main/java/io/blaster/http/netty/internal/exchange/HttpExchange.java", "io.blaster.http.netty.internal.exchange.HttpExchange", "<init>(OriginPool,HttpRequestSpec,ExchangeContext,AddressLookup,ChannelConnector,NettyHttpSettings,SslContext,Executor,Consumer<HttpExchange>)/block#9b4f12a971a4409235da9e585244223ecc81ea92fa5d06308fcfdbf4888d290b"],
+          ["NcssCount", ":blaster-cli", "blaster-cli/src/main/java/io/blaster/cli/StateDirectory.java", "io.blaster.cli.StateDirectory", "open(Path,boolean)"],
+          ["NcssCount", ":blaster-config", "blaster-config/src/main/java/io/blaster/config/RunYaml.java", "io.blaster.config.RunYaml", "entries(Map<String,Node>,String,int)"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/execution/ActionExecutor.java", "io.blaster.core.internal.execution.ActionExecutor", "execute(Action<T>,UserContext)"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/internal/runtime/VuWork.java", "io.blaster.core.internal.runtime.VuWork", "run()"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/run/Runner.java", "io.blaster.core.run.Runner", "coordinate(UUID,RunPlan,ResourceScope.Ownership,RunControl,DeadlineTimer,List<TestPool>)"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/main/java/io/blaster/core/run/Runner.java", "io.blaster.core.run.Runner", "start(RunPlan,ResourceScope,Map<String,?>,List<TestPool>,Consumer<RunHandle>)"],
+          ["NcssCount", ":blaster-data-local", "blaster-data-local/src/main/java/io/blaster/data/local/GeneratorDataProvider.java", "io.blaster.data.local.GeneratorDataProvider.Template", "parseTemplate(String)"]
         ],
+        "ambiguous": []
+      },
+      "tests": {
+        "scopeDefinition": "gradle-test-java-v1",
+        "version": "7.30.0",
+        "rulesetSha256": "81ce81616cb1d9b61eb0bbfffc92818602694e972ab291ff7be4b39c52632af5",
+        "sourceRulesetSha256": "81ce81616cb1d9b61eb0bbfffc92818602694e972ab291ff7be4b39c52632af5",
+        "pilotInputs": {},
+        "rules": {
+          "CognitiveComplexity": {
+            "definition": "category/java/design.xml/CognitiveComplexity",
+            "properties": {
+              "reportLevel": "20"
+            }
+          },
+          "NcssCount": {
+            "definition": "category/java/design.xml/NcssCount",
+            "properties": {
+              "methodReportLevel": "40",
+              "classReportLevel": "2147483647"
+            }
+          }
+        },
+        "sourcesSha256": "2cd9e2c6962dc5eea26fa3dcdb6317283b9ad0fe28596a67f8a7c194fab9fe34",
+        "sourceContentSha256": "100b792c16858a90b8ac3a5fcb8a85c8f59c7ead7f2bc9518b0c8987c9b0d1fe",
+        "findings": [
+          ["NcssCount", ":blaster-cli", "blaster-cli/src/test/java/io/blaster/example/http/StandaloneCliTest.java", "io.blaster.example.http.StandaloneCliTest", "runsFromTheUnpackedDistributionOutsideTheSourceTree(Path)"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/internal/runtime/VuCleanupCancellationTest.java", "io.blaster.core.internal.runtime.VuCleanupCancellationTest", "waitsForReservedInterruptAndRunsTeardownWithClearFlag()"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/ClosedRevisionTest.java", "io.blaster.core.run.ClosedRevisionTest", "acceptsOneConcurrentChangeAndActivatesItOnTheCoordinator()"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/ClosedScenarioFailureTest.java", "io.blaster.core.run.ClosedScenarioFailureTest", "stopsOnlyTheFailedClosedScenarioAndKeepsTheNeighborAfterAnIterationFailure()"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/IndependentScheduleTest.java", "io.blaster.core.run.IndependentScheduleTest", "sharesOneSlotAndRotatesPriorityAtSimultaneousArrivals()"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/MixedCleanupOrderTest.java", "io.blaster.core.run.MixedCleanupOrderTest", "ordersScenarioAndUserFailuresByRegistration(boolean)"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/OpenDropTest.java", "io.blaster.core.run.OpenDropTest", "dropsTheOldRangeWithoutBurstAndDistinguishesAnOccupiedSlot()"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/OpenScheduleTest.java", "io.blaster.core.run.OpenScheduleTest", "assertOpenWindow(long,long,long)"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/PoolStopTest.java", "io.blaster.core.run.PoolStopTest", "publishesPartialStopAndClosesSourceOnlyAfterItsReadExits()"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/ScenarioCleanupOrderTest.java", "io.blaster.core.run.ScenarioCleanupOrderTest", "preservesTheFirstTeardownFailureWhenThatScopeFinishesCleanupLast()"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/ScopedPoolsRunTest.java", "io.blaster.core.run.ScopedPoolsRunTest", "scenarioClosesEarlyWhileItsNeighborCanStillReadTheTestPool(boolean)"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/SharedStateRunTest.java", "io.blaster.core.run.SharedStateRunTest", "scopesShareOnlyWithinTheirOwnersAcrossConcurrentRuns()"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/SnapshotCleanupTest.java", "io.blaster.core.run.SnapshotCleanupTest", "verifyCleanup(Strategy,boolean)"],
+          ["NcssCount", ":blaster-core", "blaster-core/src/test/java/io/blaster/core/run/WeightedSharedCapTest.java", "io.blaster.core.run.WeightedSharedCapTest", "attributesRejectedArrivalsToTheirAssignedMembers()"],
+          ["NcssCount", ":blaster-data-jdbc", "blaster-data-jdbc/src/test/java/io/blaster/data/jdbc/JdbcDataProviderTest.java", "io.blaster.data.jdbc.JdbcDataProviderTest", "statementCancelsWhileReadIsBlockedAndResourcesCloseInReverseOrder()"],
+          ["NcssCount", ":examples:http", "examples/http/src/test/java/io/blaster/example/http/OrderProfileTest.java", "io.blaster.example.http.OrderProfileTest", "recordsOnlyTheMeasuredRunAndKeepsItsCountersSeparate(Path)"]
+        ],
+        "ambiguous": []
+      },
+      "standalone": {
+        "scopeDefinition": "standalone-examples-v1",
+        "version": "7.30.0",
+        "rulesetSha256": "81ce81616cb1d9b61eb0bbfffc92818602694e972ab291ff7be4b39c52632af5",
+        "sourceRulesetSha256": "81ce81616cb1d9b61eb0bbfffc92818602694e972ab291ff7be4b39c52632af5",
+        "pilotInputs": {},
+        "rules": {
+          "CognitiveComplexity": {
+            "definition": "category/java/design.xml/CognitiveComplexity",
+            "properties": {
+              "reportLevel": "20"
+            }
+          },
+          "NcssCount": {
+            "definition": "category/java/design.xml/NcssCount",
+            "properties": {
+              "methodReportLevel": "40",
+              "classReportLevel": "2147483647"
+            }
+          }
+        },
+        "sourcesSha256": "9073e78bcd844f77a58a0028160849e23ecbedaf243f22088f84313578d6b5a1",
+        "sourceContentSha256": "15ba454f2eae6589533931548e4bb638f6f402f819da70f40472de4133472d29",
+        "findings": [],
+        "ambiguous": []
+      },
+      "starter": {
+        "scopeDefinition": "cli-starter-java-v1",
+        "version": "7.30.0",
+        "rulesetSha256": "81ce81616cb1d9b61eb0bbfffc92818602694e972ab291ff7be4b39c52632af5",
+        "sourceRulesetSha256": "81ce81616cb1d9b61eb0bbfffc92818602694e972ab291ff7be4b39c52632af5",
+        "pilotInputs": {},
+        "rules": {
+          "CognitiveComplexity": {
+            "definition": "category/java/design.xml/CognitiveComplexity",
+            "properties": {
+              "reportLevel": "20"
+            }
+          },
+          "NcssCount": {
+            "definition": "category/java/design.xml/NcssCount",
+            "properties": {
+              "methodReportLevel": "40",
+              "classReportLevel": "2147483647"
+            }
+          }
+        },
+        "sourcesSha256": "23b2aff63dc3527431a9cd99a15e2fe9846f4177509348c8e1ac24a7add4e7c7",
+        "sourceContentSha256": "809275612c1c96afa43062e733365189225ac56c8324e13cfb8484f5e6656dc3",
+        "findings": [],
         "ambiguous": []
       }
     },
@@ -57,15 +190,36 @@
     "Forbidden APIs": {
       "clock": {
         "version": "3.11",
-        "configuration": "c2315497139157aaefb922ebd4162284fdb15e229450c49cb356852c6407fee8",
-        "patterns": "io/blaster/core/internal/runtime/**/*.class, io/blaster/core/internal/scheduling/**/*.class, io/blaster/core/internal/time/**/*.class",
-        "findings": []
+        "patterns": "io/blaster/core/internal/runtime/**/*.class, io/blaster/core/internal/scheduling/**/*.class, io/blaster/core/internal/time/**/*.class, io/blaster/core/internal/data/**/*.class, io/blaster/core/run/Runner.class, io/blaster/core/run/Runner$*.class, io/blaster/core/internal/execution/**/*.class, io/blaster/core/run/plan/**/*.class, io/blaster/core/internal/measurement/**/*.class",
+        "configuration": "6b7d5029774f5910754483af68d6a6f9c1b49d47dbf1970e1bf23b64a4972947",
+        "status": "INCOMPLETE",
+        "delegations": 47
       },
       "executor": {
         "version": "3.11",
-        "configuration": "621116dbf6641885ed8f3b2ee16fc01ee7871bd0b6a9535f488659325ec36e45",
-        "patterns": "io/blaster/core/internal/runtime/**/*.class, io/blaster/core/internal/scheduling/**/*.class, io/blaster/core/internal/time/**/*.class, io/blaster/core/internal/data/**/*.class, io/blaster/core/run/Runner.class, io/blaster/core/run/Runner$*.class",
-        "findings": []
+        "patterns": "io/blaster/core/internal/runtime/**/*.class, io/blaster/core/internal/scheduling/**/*.class, io/blaster/core/internal/time/**/*.class, io/blaster/core/internal/data/**/*.class, io/blaster/core/run/Runner.class, io/blaster/core/run/Runner$*.class, io/blaster/core/run/RunHandle.class, io/blaster/core/run/RunHandle$*.class",
+        "configuration": "80e2c3b0b3c7eb252211070752ba5dad8431e8ba156f296bccff99fda5c8d00b",
+        "status": "INCOMPLETE",
+        "delegations": 90
+      },
+      "resource": {
+        "version": "3.11",
+        "patterns": "**/*.class",
+        "configuration": "96509347cf497ef8ceb581f9329884cd01786168389a4835804c78b506e29b4c",
+        "ownership": {
+          "Documented owner": 9
+        },
+        "findings": [
+          ["java.lang.Thread#startVirtualThread(java.lang.Runnable)", "io.blaster.core.internal.data.PoolCancellation$Cursor", ""],
+          ["java.lang.Thread#startVirtualThread(java.lang.Runnable)", "io.blaster.core.internal.data.PrefetchPool", ""],
+          ["java.lang.Thread#startVirtualThread(java.lang.Runnable)", "io.blaster.core.internal.runtime.RunControl", ""],
+          ["java.lang.Thread#startVirtualThread(java.lang.Runnable)", "io.blaster.core.internal.runtime.RunControl", ""],
+          ["java.lang.Thread#startVirtualThread(java.lang.Runnable)", "io.blaster.core.internal.runtime.VuControl", ""],
+          ["java.lang.Thread#startVirtualThread(java.lang.Runnable)", "io.blaster.core.run.RunHandle", ""],
+          ["java.lang.Thread#startVirtualThread(java.lang.Runnable)", "io.blaster.core.run.Runner", ""],
+          ["java.lang.Thread$Builder#unstarted(java.lang.Runnable)", "io.blaster.core.internal.data.PrefetchPool", ""],
+          ["java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)", "io.blaster.core.internal.time.ScheduledDeadlineTimer", ""]
+        ]
       }
     }
   },
@@ -91,5 +245,13 @@
     ],
     "SpotBugs": [],
     "Forbidden APIs": []
+  },
+  "review": {
+    "owner": "Core maintainer",
+    "revisit": "Review affected entries when a method, ownership, a scope boundary or a rule changes.",
+    "PMD": "Keep operation ordering and complete test scenarios visible. Review 31 production and 16 test findings without suppression.",
+    "resource": "Nine creation sites have documented ownership in docs/core-resource-ownership.md.",
+    "clock": "47 delegations leave the scanned area. Coverage remains incomplete.",
+    "executor": "90 delegations leave the scanned area. Coverage remains incomplete."
   }
 }
