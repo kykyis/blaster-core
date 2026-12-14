@@ -26,8 +26,8 @@ def snapshot = { Map groups ->
 
 // Inspect the same file collections without executing producers or rewriting scan evidence.
 def classpaths = [:]
-ext.registerScanClasspaths = { String report, libraries, tool ->
-    classpaths[report] = [classpath: libraries, tool: tool]
+ext.registerScanClasspaths = { String report, classes, libraries, tool ->
+    classpaths[report] = [classes: classes, classpath: libraries, tool: tool]
 }
 tasks.register('diagnosticClasspaths') {
     doLast {

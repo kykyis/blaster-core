@@ -62,7 +62,7 @@ def verify_scan(paths, version, groups, classpaths):
         live = classpaths.get(path.name)
         if not live:
             raise IncompleteReport(f'Cannot resolve current classpaths for {path.name}')
-        for name in ('classpath', 'tool'):
+        for name in ('classes', 'classpath', 'tool'):
             if [entry['path'] for entry in inputs[name]] != live.get(name):
                 raise IncompleteReport(f'Ordered scan inputs changed for {path.name} ({name})')
         for name, entries in inputs.items():

@@ -178,7 +178,7 @@ class 示例 {
         reports = {path.name: {'inputs': metadata, 'runtime': '25.0.4', 'parameters': {'scope': path.name},
                                'sha256': sha256(path)} for path in paths}
         for path in paths:
-            self.classpaths[path.name] = {key: [str(groups[key])] for key in ('classpath', 'tool')}
+            self.classpaths[path.name] = {key: [str(groups[key])] for key in ('classes', 'classpath', 'tool')}
         marker = paths[0].parent / 'completed.json'
         manifest = marker.with_name('inputs.json')
         attempts = Path('.gradle/blaster-diagnostics')
@@ -224,7 +224,8 @@ class 示例 {
         self.write(bytecode, 'original')
         marker = self.complete_scan(paths, '4.10.3', dict(groups, classes=bytecode.parent))
         self.assertIn('1 resolved', '\n'.join(summary.summarize()))
-        for paths_by_report in ({}, {'tool': ['other.jar'], 'classpath': ['classpath']}):
+        for paths_by_report in ({}, dict(self.classpaths[paths[0].name], tool=['other.jar']),
+                                dict(self.classpaths[paths[0].name], classes=['classes', 'added'])):
             with patch.dict(self.classpaths, {paths[0].name: paths_by_report}):
                 rendered = '\n'.join(summary.summarize())
                 self.assertEqual(rendered.count('**SpotBugs /'), 3)

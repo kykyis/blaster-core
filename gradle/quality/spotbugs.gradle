@@ -14,7 +14,7 @@ def reports = modules.collect { path ->
     def producer = evaluationDependsOn(path)
     def production = producer.sourceSets.main
     def report = layout.buildDirectory.file("reports/spotbugs/${producer.name}.xml")
-    registerScanClasspaths("${producer.name}.xml", production.compileClasspath, spotBugsTool)
+    registerScanClasspaths("${producer.name}.xml", production.output.classesDirs, production.compileClasspath, spotBugsTool)
     tasks.register(taskName(path), JavaExec) {
         description = "Analyze ${producer.name} production classes with SpotBugs."
         classpath = spotBugsTool

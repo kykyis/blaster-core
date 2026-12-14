@@ -50,11 +50,15 @@ def check_summary(root, incomplete=(), failed_step=False):
                 assert 'coverage issues' in section or ' resolved' in section, section
 
 
-def core_classpaths(root):
+def scan_inputs(root):
     prefix = 'Diagnostic classpaths: '
     output = gradle(root, '-q', 'diagnosticClasspaths')
     payload, = [line[len(prefix):] for line in output.splitlines() if line.startswith(prefix)]
-    data = json.loads(payload)
+    return json.loads(payload)
+
+
+def core_classpaths(root):
+    data = scan_inputs(root)
     return [data[name]['classpath'] for name in ('blaster-core.xml', 'forbiddenResourceScan.txt')]
 
 
@@ -83,6 +87,36 @@ sourceSets.main.compileClasspath = files(sourceSets.main.compileClasspath.files.
     build_file.write_text(original, encoding='utf-8')
 
 
+def probe_class_roots(root):
+    module = root / 'blaster-data-jdbc'
+    output = module / 'build/review-output'
+    source = root / 'ReviewControl.java'
+    source.write_text("""package review;
+
+public class ReviewControl {
+    public int broken() {
+        Object value = null;
+        return value.hashCode();
+    }
+}
+""", encoding='utf-8')
+    javac = Path(os.environ['JAVA_HOME']) / 'bin' / ('javac.exe' if os.name == 'nt' else 'javac')
+    run(root, str(javac), '-d', str(output), str(source))
+
+    report = 'blaster-data-jdbc.xml'
+    before = scan_inputs(root)[report]['classes']
+    with (module / 'build.gradle').open('a', encoding='utf-8') as build:
+        build.write("\nsourceSets.main.output.classesDirs.from(layout.buildDirectory.dir('review-output'))\n")
+    after = scan_inputs(root)[report]['classes']
+    assert after == [*before, str(output.resolve())], (before, after)
+    check_summary(root, ('SpotBugs',))
+
+    gradle(root, 'spotBugsReport')
+    summary = run(root, sys.executable, '.github/scripts/summarize-diagnostics.py')
+    assert 'New <code>NP_ALWAYS_NULL</code> at <code>review/ReviewControl.java:' in summary, summary
+    print('An added JDBC output invalidated SpotBugs and the rescan detected NP_ALWAYS_NULL.')
+
+
 def probe_attempts(root):
     check_summary(root)
     failure = gradle(root, '-PreadabilityPilot=invalid', *REPORTS, expected=1)
@@ -109,6 +143,7 @@ def main():
         gradle(root, *REPORTS)
         check_summary(root)
         probe_classpaths(root)
+        probe_class_roots(root)
         probe_attempts(root)
 
 
