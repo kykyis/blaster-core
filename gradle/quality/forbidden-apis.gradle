@@ -12,8 +12,11 @@ def forbiddenTool = configurations.create('forbiddenApisTool') {
     canBeConsumed = false
     canBeResolved = true
 }
+def scannerVersion = '3.11'
+def productionTasks = ['forbiddenClockScan', 'forbiddenExecutorScan', 'forbiddenResourceScan']
+def evidence = scanEvidence('forbidden-apis', scannerVersion, productionTasks, 'forbiddenApisReport')
 dependencies {
-    forbiddenApisTool 'de.thetaphi:forbiddenapis:3.11'
+    forbiddenApisTool "de.thetaphi:forbiddenapis:${scannerVersion}"
 }
 
 def core = evaluationDependsOn(':blaster-core')
@@ -163,11 +166,15 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
             inputs.property('resourceOwnership', resourceOwnership)
         }
         outputs.file(report)
+        if (taskName in productionTasks) {
+            outputs.upToDateWhen { false }
+        }
         doLast { ForbiddenScanTask scanTask ->
             def stage = new File(temporaryDir, 'classes')
             def output = report.get().asFile
             output.parentFile.mkdirs()
 
+            def finish
             def log = ''
             Integer exit = null
             def scan = [status: 'ERROR', findings: []]
@@ -179,6 +186,12 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
                     spec.include includes
                     spec.exclude '**/module-info.class'
                     spec.duplicatesStrategy = DuplicatesStrategy.FAIL
+                }
+                if (taskName in productionTasks) {
+                    finish = evidence.begin(output, launcher.get(),
+                            [roles: options.roles, selectors: selectors, includes: includes, parser: 1],
+                            [classes: roots.files, classpath: libraries.files, tool: forbiddenTool.files,
+                             signatures: signatures, inventory: [coverageFile.get().asFile], staged: [stage]])
                 }
                 def actual = stagedClasses(stage)
                 coverage.actual = actual
@@ -207,7 +220,7 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
                 coverage.reasons.add(failure.message ?: failure.class.simpleName)
             }
 
-            def lines = ['Forbidden APIs 3.11', "Class patterns: ${includes.join(', ')}",
+            def lines = ["Forbidden APIs ${scannerVersion}", "Class patterns: ${includes.join(', ')}",
                          "Exit: ${exit == null ? 'none' : exit}", "Status: ${scan.status}"]
             if (coverageFile != null) {
                 lines.add("Roles: ${(options.roles ?: selectors).join(', ')}")
@@ -235,6 +248,9 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
                     (expectedMethods != null && signaturesFound.countBy { it } != expectedMethods.countBy { it })) {
                 throw new GradleException("Unexpected Forbidden APIs result. See ${output}")
             }
+            if (taskName in productionTasks) {
+                finish()
+            }
         }
     }
 }
@@ -256,6 +272,7 @@ tasks.register('forbiddenApisReport') {
     group = 'verification'
     description = 'Report scoped Core wall-clock, async execution and resource ownership calls.'
     dependsOn clockScan, asyncScan, resourceScan
+    doLast { evidence.publish() }
 }
 
 def fixtures = architecture.tasks.named('compileTestJava', JavaCompile).flatMap { it.destinationDirectory }

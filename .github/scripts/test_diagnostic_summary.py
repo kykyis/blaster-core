@@ -174,8 +174,10 @@ class 示例 {
         reports = {path.name: {'inputs': metadata, 'runtime': '25.0.4', 'parameters': {'scope': path.name},
                                'sha256': sha256(path)} for path in paths}
         marker = paths[0].parent / 'completed.json'
-        self.write(marker, json.dumps({'schema': 1, 'checkout': str(Path.cwd()),
-                                       'version': version, 'reports': reports}))
+        manifest = marker.with_name('inputs.json')
+        self.write(manifest, json.dumps({'schema': 1, 'checkout': str(Path.cwd()),
+                                         'version': version, 'reports': reports}))
+        self.write(marker, json.dumps({'sha256': sha256(manifest)}))
         return marker
 
     def assert_stale(self, tool, paths):
@@ -213,7 +215,7 @@ class 示例 {
         self.write(bytecode, 'original')
         marker = self.complete_scan(paths, '4.10.3', dict(groups, classes=bytecode.parent))
         self.assertIn('1 resolved', '\n'.join(summary.summarize()))
-        self.assert_stale('SpotBugs', [*paths, marker, bytecode, *groups.values()])
+        self.assert_stale('SpotBugs', [*paths, marker, marker.with_name('inputs.json'), bytecode, *groups.values()])
         self.write(Path('classes/B.class'), 'added')
         self.assertNotIn('1 resolved', '\n'.join(summary.summarize()))
 
@@ -231,6 +233,18 @@ class 示例 {
                    'ERROR: Forbidden method invocation: java.lang.Thread#start()\n'
                    'ERROR:   in A (A.java:2)\n'
                    'Scanned 1 class file(s) for forbidden API invocations (in 0.1s), 1 error(s).\n')
+        groups = {name: Path(name) for name in ('jdk', 'tool', 'configuration', 'classpath', 'inventory')}
+        groups['signatures'] = QUALITY / 'forbidden-resource.txt'
+        for path in groups.values():
+            if not path.exists():
+                self.write(path, 'original')
+        bytecode = Path('classes/A.class')
+        staged = Path('staged/A.class')
+        for path in (bytecode, staged):
+            self.write(path, 'original')
+        paths = list(reports.glob('*.txt'))
+        marker = self.complete_scan(paths, '3.11', dict(groups, classes=bytecode.parent, staged=staged.parent))
+        self.assert_stale('Forbidden APIs', [*paths, marker, marker.with_name('inputs.json'), bytecode, staged, *groups.values()])
         with patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'failure'}):
             rendered = '\n'.join(summary.summarize())
         self.assertIn('diagnostic step failed', rendered)

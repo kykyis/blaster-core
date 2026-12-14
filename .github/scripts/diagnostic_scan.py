@@ -17,7 +17,11 @@ def verify_entry(entry):
 
 
 def verify_scan(paths, version, groups):
-    record = read_json(paths[0].parent / 'completed.json')
+    directory = paths[0].parent
+    manifest = directory / 'inputs.json'
+    if read_json(directory / 'completed.json')['sha256'] != sha256(manifest):
+        raise IncompleteReport('Scan manifest changed after completion')
+    record = read_json(manifest)
     reports = record['reports']
     if (Path(record['checkout']) != Path.cwd() or record['schema'] != 1 or record['version'] != version
             or set(reports) != {path.name for path in paths}):

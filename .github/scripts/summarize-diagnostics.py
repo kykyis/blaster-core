@@ -188,8 +188,10 @@ def summarize():
     xml = [reports / 'spotbugs' / f'{module}.xml' for module in modules]
     read_xml = checked_reader(xml, '4.10.3', {'classes', 'classpath', 'filter', 'auxiliary'}, spotbugs)
     inputs.extend(('SpotBugs', scope, path, read_xml) for scope, path in zip(modules, xml))
-    inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
-                  for scope in ('clock', 'executor', 'resource'))
+    areas = ('clock', 'executor', 'resource')
+    logs = [reports / 'forbidden-apis' / f'forbidden{area.capitalize()}Scan.txt' for area in areas]
+    read_log = checked_reader(logs, '3.11', {'classes', 'classpath', 'signatures', 'inventory', 'staged'}, forbidden)
+    inputs.extend(('Forbidden APIs', scope, path, read_log) for scope, path in zip(areas, logs))
 
     scopes = baseline['scopes']
     for tool, scope, path, read in inputs:

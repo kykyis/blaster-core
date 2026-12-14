@@ -27,6 +27,7 @@ def snapshot = { Map groups ->
 // One completion record per tool. A direct single-scope run invalidates the previous set too.
 ext.scanEvidence = { String tool, String version, List names, String aggregate ->
     def marker = layout.buildDirectory.file("reports/${tool}/completed.json").get().asFile
+    def manifest = new File(marker.parentFile, 'inputs.json')
     def completed = [:]
     gradle.taskGraph.whenReady { graph ->
         if (graph.allTasks.any { it.project == project && (it.name in names || it.name == aggregate) }) {
@@ -55,7 +56,8 @@ ext.scanEvidence = { String tool, String version, List names, String aggregate -
             throw new GradleException("Incomplete ${tool} scan")
         }
         def record = [schema: 1, checkout: rootDir.absolutePath, version: version, reports: completed]
-        marker.setText(JsonOutput.toJson(record), 'UTF-8')
+        manifest.setText(JsonOutput.toJson(record), 'UTF-8')
+        marker.setText(JsonOutput.toJson([sha256: digest(manifest)]), 'UTF-8')
     }
     [begin: begin, publish: publish]
 }
