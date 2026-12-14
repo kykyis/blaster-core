@@ -53,6 +53,7 @@ ext.scanEvidence = { String tool, String version, List names, String aggregate -
     def completed = [:]
     gradle.taskGraph.whenReady { graph ->
         if (graph.allTasks.any { it.project == project && (it.name in names || it.name == aggregate) }) {
+            gradle.ext.startDiagnosticScan(tool)
             java.nio.file.Files.deleteIfExists(marker.toPath())
         }
     }
@@ -77,7 +78,8 @@ ext.scanEvidence = { String tool, String version, List names, String aggregate -
         if (completed.size() != names.size()) {
             throw new GradleException("Incomplete ${tool} scan")
         }
-        def record = [schema: 1, checkout: rootDir.absolutePath, version: version, reports: completed]
+        def record = [schema: 2, attempt: gradle.ext.diagnosticAttempt, checkout: rootDir.absolutePath,
+                      version: version, reports: completed]
         manifest.setText(JsonOutput.toJson(record), 'UTF-8')
         marker.setText(JsonOutput.toJson([sha256: digest(manifest)]), 'UTF-8')
     }

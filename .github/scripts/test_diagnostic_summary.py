@@ -181,7 +181,10 @@ class 示例 {
             self.classpaths[path.name] = {key: [str(groups[key])] for key in ('classpath', 'tool')}
         marker = paths[0].parent / 'completed.json'
         manifest = marker.with_name('inputs.json')
-        self.write(manifest, json.dumps({'schema': 1, 'checkout': str(Path.cwd()),
+        attempts = Path('.gradle/blaster-diagnostics')
+        self.write(attempts / marker.parent.name, 'current')
+        self.write(attempts / 'latest', 'current')
+        self.write(manifest, json.dumps({'schema': 2, 'attempt': 'current', 'checkout': str(Path.cwd()),
                                          'version': version, 'reports': reports}))
         self.write(marker, json.dumps({'sha256': sha256(manifest)}))
         return marker
@@ -266,6 +269,11 @@ class 示例 {
         self.assertNotIn('0 findings', rendered)
         self.assertIn('resource** · 1 findings · baseline missing', rendered)
         self.assertIn('Ownership review · 1', rendered)
+        with patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'failure'}):
+            self.write(Path('.gradle/blaster-diagnostics/latest'), 'next')
+            stale = '\n'.join(summary.summarize())
+            self.assertEqual(stale.count('Scan belongs to an earlier diagnostic attempt'), 3)
+            self.assertNotIn('1 findings', stale)
         with patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'skipped'}):
             self.assertNotIn('resource', '\n'.join(summary.summarize()))
 

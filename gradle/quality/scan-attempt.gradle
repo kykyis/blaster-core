@@ -1,0 +1,20 @@
+// A project configuration failure can prevent taskGraph.whenReady from running.
+def attempt = UUID.randomUUID().toString()
+def started = [] as Set
+def attempts = new File(settingsDir, '.gradle/blaster-diagnostics')
+gradle.ext.diagnosticAttempt = attempt
+gradle.ext.startDiagnosticScan = { String tool ->
+    if (!started.add(tool)) {
+        return
+    }
+    attempts.mkdirs()
+    new File(attempts, 'latest').setText(attempt, 'UTF-8')
+    new File(attempts, tool).setText(attempt, 'UTF-8')
+}
+def requested = gradle.startParameter.taskNames.collect { it.replaceFirst('^:', '') }
+if ('spotBugsReport' in requested) {
+    gradle.ext.startDiagnosticScan('spotbugs')
+}
+if ('forbiddenApisReport' in requested) {
+    gradle.ext.startDiagnosticScan('forbidden-apis')
+}

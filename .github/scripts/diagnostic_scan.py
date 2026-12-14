@@ -40,8 +40,15 @@ def verify_scan(paths, version, groups, classpaths):
     if read_json(directory / 'completed.json')['sha256'] != sha256(manifest):
         raise IncompleteReport('Scan manifest changed after completion')
     record = read_json(manifest)
+    attempts = Path('.gradle/blaster-diagnostics')
+    attempt = (attempts / directory.name).read_text(encoding='utf-8')
+    if not attempt or record.get('attempt') != attempt:
+        raise IncompleteReport('Scan did not complete in the requested attempt')
+    if os.getenv('BLASTER_DIAGNOSTICS_OUTCOME') == 'failure':
+        if attempt != (attempts / 'latest').read_text(encoding='utf-8'):
+            raise IncompleteReport('Scan belongs to an earlier diagnostic attempt')
     reports = record['reports']
-    if (Path(record['checkout']) != Path.cwd() or record['schema'] != 1 or record['version'] != version
+    if (Path(record['checkout']) != Path.cwd() or record['schema'] != 2 or record['version'] != version
             or set(reports) != {path.name for path in paths}):
         raise IncompleteReport('Unexpected scan version or report set')
     for path in paths:

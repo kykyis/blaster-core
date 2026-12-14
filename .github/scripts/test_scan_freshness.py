@@ -16,22 +16,26 @@ TOOLS = ('SpotBugs', 'Forbidden APIs')
 REPORTS = ('spotBugsReport', 'forbiddenApisReport')
 
 
-def run(root, *command):
+def run(root, *command, expected=0, failed_step=False):
     env = os.environ.copy()
     env.pop('BLASTER_DIAGNOSTICS_OUTCOME', None)
     env.pop('GITHUB_STEP_SUMMARY', None)
+    if failed_step:
+        env['BLASTER_DIAGNOSTICS_OUTCOME'] = 'failure'
     result = subprocess.run(command, cwd=root, env=env, encoding='utf-8', capture_output=True, timeout=180)
-    if result.returncode:
+    if result.returncode != expected:
         raise AssertionError(f'{command} failed:\n{result.stdout[-3000:]}\n{result.stderr[-3000:]}')
-    return result.stdout
+    return result.stdout if expected == 0 else result.stdout + result.stderr
 
 
-def gradle(root, *args):
-    return run(root, str(root / WRAPPER), '--offline', '--console=plain', *args)
+def gradle(root, *args, expected=0):
+    return run(root, str(root / WRAPPER), '--offline', '--console=plain', *args, expected=expected)
 
 
-def check_summary(root, incomplete=()):
-    output = run(root, sys.executable, '.github/scripts/summarize-diagnostics.py')
+def check_summary(root, incomplete=(), failed_step=False):
+    output = run(root, sys.executable, '.github/scripts/summarize-diagnostics.py', failed_step=failed_step)
+    if failed_step:
+        assert 'diagnostic step failed' in output, output
     for tool in TOOLS:
         sections = [section for section in re.split(r'(?m)^- ', output) if section.startswith(f'**{tool} /')]
         assert len(sections) == 3, output
@@ -79,6 +83,20 @@ sourceSets.main.compileClasspath = files(sourceSets.main.compileClasspath.files.
     build_file.write_text(original, encoding='utf-8')
 
 
+def probe_attempts(root):
+    check_summary(root)
+    failure = gradle(root, '-PreadabilityPilot=invalid', *REPORTS, expected=1)
+    assert 'readabilityPilot must be' in failure, failure
+    check_summary(root, TOOLS, failed_step=True)
+    check_summary(root, TOOLS)
+    print('Configuration failure invalidated both previous completions.')
+
+    failure = gradle(root, '--continue', *REPORTS, '-x', 'spotBugsBlasterCore', expected=1)
+    assert 'Incomplete spotbugs scan' in failure, failure
+    check_summary(root, ('SpotBugs',), failed_step=True)
+    print('Partial failure preserved Forbidden APIs from the current attempt.')
+
+
 def main():
     tracked = run(ROOT, 'git', 'ls-files', '-z').split('\0')[:-1]
     with TemporaryDirectory() as temporary:
@@ -91,6 +109,7 @@ def main():
         gradle(root, *REPORTS)
         check_summary(root)
         probe_classpaths(root)
+        probe_attempts(root)
 
 
 if __name__ == '__main__':
