@@ -16,7 +16,7 @@ PMD_KINDS = {
     'DenseStatementBlock': {'block'},
     'ComplexLambdaBody': {'lambda'},
 }
-PMD_SCOPES = ('production', 'tests', 'standalone', 'starter')
+PMD_SCOPES = ('production', 'tests', 'standalone', 'starter', 'tooling')
 
 
 class ReportError(ValueError):
