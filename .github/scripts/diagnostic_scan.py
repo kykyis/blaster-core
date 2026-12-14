@@ -12,7 +12,8 @@ def current_classpaths():
     wrapper = Path('gradlew.bat' if os.name == 'nt' else 'gradlew').resolve()
     command = [str(wrapper), '--offline', '--quiet', '--console=plain', 'diagnosticClasspaths']
     try:
-        result = subprocess.run(command, check=True, capture_output=True, encoding='utf-8', timeout=60)
+        result = subprocess.run(command, check=True, capture_output=True, encoding='utf-8', timeout=60,
+                                env=dict(os.environ, BLASTER_DIAGNOSTIC_QUERY='1'))
         prefix = 'Diagnostic classpaths: '
         payload, = [line[len(prefix):] for line in result.stdout.splitlines() if line.startswith(prefix)]
         data = json.loads(payload)
@@ -45,7 +46,8 @@ def verify_scan(paths, version, groups, classpaths):
     if not attempt or record.get('attempt') != attempt:
         raise IncompleteReport('Scan did not complete in the requested attempt')
     if os.getenv('BLASTER_DIAGNOSTICS_OUTCOME') == 'failure':
-        if attempt != (attempts / 'latest').read_text(encoding='utf-8'):
+        latest = attempts / 'latest'
+        if not latest.is_file() or attempt != latest.read_text(encoding='utf-8'):
             raise IncompleteReport('Scan belongs to an earlier diagnostic attempt')
     reports = record['reports']
     if (Path(record['checkout']) != Path.cwd() or record['schema'] != 2 or record['version'] != version

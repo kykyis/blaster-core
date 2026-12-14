@@ -12,9 +12,9 @@ gradle.ext.startDiagnosticScan = { String tool ->
     new File(attempts, tool).setText(attempt, 'UTF-8')
 }
 def requested = gradle.startParameter.taskNames.collect { it.replaceFirst('^:', '') }
-if ('spotBugsReport' in requested) {
+if (requested.any { it.startsWith('spotBugs') }) {
     gradle.ext.startDiagnosticScan('spotbugs')
 }
-if ('forbiddenApisReport' in requested) {
+if (requested.any { it == 'forbiddenApisReport' || it in ['forbiddenClockScan', 'forbiddenExecutorScan', 'forbiddenResourceScan'] }) {
     gradle.ext.startDiagnosticScan('forbidden-apis')
 }

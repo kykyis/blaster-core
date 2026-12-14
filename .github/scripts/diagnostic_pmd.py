@@ -81,7 +81,8 @@ def current_pmd_inputs():
     wrapper = Path('gradlew.bat' if os.name == 'nt' else 'gradlew').resolve()
     command = [str(wrapper), '--offline', '--quiet', '--console=plain', 'readabilityCurrentInputs']
     try:
-        completed = subprocess.run(command, check=True, capture_output=True, encoding='utf-8', timeout=60)
+        completed = subprocess.run(command, check=True, capture_output=True, encoding='utf-8', timeout=60,
+                                   env=dict(os.environ, BLASTER_DIAGNOSTIC_QUERY='1'))
         prefix = 'Readability current inputs: '
         payload, = [line[len(prefix):] for line in completed.stdout.splitlines() if line.startswith(prefix)]
         scopes = json.loads(payload)

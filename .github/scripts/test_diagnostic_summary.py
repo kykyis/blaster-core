@@ -271,7 +271,10 @@ class 示例 {
         self.assertIn('resource** · 1 findings · baseline missing', rendered)
         self.assertIn('Ownership review · 1', rendered)
         with patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'failure'}):
-            self.write(Path('.gradle/blaster-diagnostics/latest'), 'next')
+            latest = Path('.gradle/blaster-diagnostics/latest')
+            latest.unlink()
+            self.assertEqual('\n'.join(summary.summarize()).count('Scan belongs to an earlier diagnostic attempt'), 3)
+            self.write(latest, 'next')
             stale = '\n'.join(summary.summarize())
             self.assertEqual(stale.count('Scan belongs to an earlier diagnostic attempt'), 3)
             self.assertNotIn('1 findings', stale)

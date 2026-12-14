@@ -20,6 +20,7 @@ def run(root, *command, expected=0, failed_step=False):
     env = os.environ.copy()
     env.pop('BLASTER_DIAGNOSTICS_OUTCOME', None)
     env.pop('GITHUB_STEP_SUMMARY', None)
+    env.pop('BLASTER_DIAGNOSTIC_QUERY', None)
     if failed_step:
         env['BLASTER_DIAGNOSTICS_OUTCOME'] = 'failure'
     result = subprocess.run(command, cwd=root, env=env, encoding='utf-8', capture_output=True, timeout=180)
@@ -117,7 +118,31 @@ public class ReviewControl {
     print('An added JDBC output invalidated SpotBugs and the rescan detected NP_ALWAYS_NULL.')
 
 
+def probe_missing_init(root):
+    missing = root / 'missing-init.gradle'
+    assert not missing.exists()
+    failure = gradle(root, '--init-script', str(missing), *REPORTS, expected=1)
+    assert missing.name in failure and 'does not exist' in failure, failure
+    check_summary(root, TOOLS, failed_step=True)
+    print('Failure before settings rejected all earlier comparisons.')
+
+
 def probe_attempts(root):
+    gradle(root, *REPORTS)
+    check_summary(root)
+    probe_missing_init(root)
+
+    # Start the direct-task probe with both tools freshly completed.
+    gradle(root, *REPORTS)
+    check_summary(root)
+    failure = gradle(root, '-PreadabilityPilot=invalid', 'spotBugsBlasterDataJdbc',
+                     'forbiddenResourceScan', expected=1)
+    assert 'readabilityPilot must be' in failure, failure
+    check_summary(root, TOOLS, failed_step=True)
+    check_summary(root, TOOLS)
+    print('Direct task configuration failure invalidated both previous completions.')
+
+    gradle(root, *REPORTS)
     check_summary(root)
     failure = gradle(root, '-PreadabilityPilot=invalid', *REPORTS, expected=1)
     assert 'readabilityPilot must be' in failure, failure
@@ -125,10 +150,12 @@ def probe_attempts(root):
     check_summary(root, TOOLS)
     print('Configuration failure invalidated both previous completions.')
 
-    failure = gradle(root, '--continue', *REPORTS, '-x', 'spotBugsBlasterCore', expected=1)
+    failure = gradle(root, '--continue', 'readabilityReport', *REPORTS, '-x', 'spotBugsBlasterCore', expected=1)
     assert 'Incomplete spotbugs scan' in failure, failure
     check_summary(root, ('SpotBugs',), failed_step=True)
-    print('Partial failure preserved Forbidden APIs from the current attempt.')
+    check_summary(root, ('SpotBugs',), failed_step=True)
+    print('Partial failure preserved Forbidden APIs across repeated summaries.')
+    probe_missing_init(root)
 
 
 def main():

@@ -88,6 +88,13 @@ APP_BASE_NAME=${0##*/}
 # Discard cd standard output in case $CDPATH is set (https://github.com/gradle/gradle/issues/25036)
 APP_HOME=$( cd -P "${APP_HOME:-./}" > /dev/null && printf '%s\n' "$PWD" ) || exit
 
+# Blaster: an invalid init script can stop Gradle before settings records a new attempt.
+# Only the summary's read-only Gradle queries may retain proof of partial completion.
+latest=$APP_HOME/.gradle/blaster-diagnostics/latest
+if [ -z "${BLASTER_DIAGNOSTIC_QUERY:-}" ] && [ -f "$latest" ]; then
+    rm -f "$latest" || exit 1
+fi
+
 # Use the maximum available, or set MAX_FD != -1 to use that value.
 MAX_FD=maximum
 
