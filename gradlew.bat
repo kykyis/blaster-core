@@ -62,13 +62,17 @@ set APP_HOME=%DIRNAME%
 @rem Resolve any "." and ".." in APP_HOME to make it shorter.
 for %%i in ("%APP_HOME%") do set APP_HOME=%%~fi
 
-@rem Blaster: retire partial completion before Gradle can fail during initialization.
-@rem Keep it for the diagnostic summary's read-only queries, as in gradlew.
+@rem Blaster: only settings reached by this invocation can acknowledge startup.
 set "BLASTER_LATEST=%APP_HOME%\.gradle\blaster-diagnostics\latest"
-if not defined BLASTER_DIAGNOSTIC_QUERY if exist "%BLASTER_LATEST%" (
+if not defined BLASTER_DIAGNOSTIC_QUERY (
     if exist "%BLASTER_LATEST%\" exit /b 1
-    del /q "%BLASTER_LATEST%"
-    if exist "%BLASTER_LATEST%" exit /b 1
+    if exist "%BLASTER_LATEST%.starting\" exit /b 1
+    if exist "%BLASTER_LATEST%" (
+        move /y "%BLASTER_LATEST%" "%BLASTER_LATEST%.starting" >nul || exit /b 1
+    ) else if exist "%BLASTER_LATEST%.starting" (
+        del /q "%BLASTER_LATEST%.starting"
+        if exist "%BLASTER_LATEST%.starting" exit /b 1
+    )
 )
 
 @rem Add default JVM options here. You can also use JAVA_OPTS and GRADLE_OPTS to pass JVM options to this script.

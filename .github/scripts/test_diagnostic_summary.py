@@ -270,10 +270,14 @@ class 示例 {
         self.assertNotIn('0 findings', rendered)
         self.assertIn('resource** · 1 findings · baseline missing', rendered)
         self.assertIn('Ownership review · 1', rendered)
+        latest = Path('.gradle/blaster-diagnostics/latest')
+        latest.unlink()
+        for outcome in ('', 'failure'):
+            with self.subTest(outcome=outcome), patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': outcome}):
+                stale = '\n'.join(summary.summarize())
+                self.assertEqual(stale.count('Gradle initialization was not confirmed'), 3)
+                self.assertNotIn('1 findings', stale)
         with patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'failure'}):
-            latest = Path('.gradle/blaster-diagnostics/latest')
-            latest.unlink()
-            self.assertEqual('\n'.join(summary.summarize()).count('Scan belongs to an earlier diagnostic attempt'), 3)
             self.write(latest, 'next')
             stale = '\n'.join(summary.summarize())
             self.assertEqual(stale.count('Scan belongs to an earlier diagnostic attempt'), 3)

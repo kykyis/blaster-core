@@ -45,10 +45,11 @@ def verify_scan(paths, version, groups, classpaths):
     attempt = (attempts / directory.name).read_text(encoding='utf-8')
     if not attempt or record.get('attempt') != attempt:
         raise IncompleteReport('Scan did not complete in the requested attempt')
-    if os.getenv('BLASTER_DIAGNOSTICS_OUTCOME') == 'failure':
-        latest = attempts / 'latest'
-        if not latest.is_file() or attempt != latest.read_text(encoding='utf-8'):
-            raise IncompleteReport('Scan belongs to an earlier diagnostic attempt')
+    latest = attempts / 'latest'
+    if not latest.is_file():
+        raise IncompleteReport('Gradle initialization was not confirmed')
+    if os.getenv('BLASTER_DIAGNOSTICS_OUTCOME') == 'failure' and attempt != latest.read_text(encoding='utf-8'):
+        raise IncompleteReport('Scan belongs to an earlier diagnostic attempt')
     reports = record['reports']
     if (Path(record['checkout']) != Path.cwd() or record['schema'] != 2 or record['version'] != version
             or set(reports) != {path.name for path in paths}):

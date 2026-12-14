@@ -2,13 +2,27 @@
 def attempt = UUID.randomUUID().toString()
 def started = [] as Set
 def attempts = new File(settingsDir, '.gradle/blaster-diagnostics')
+// Ordinary Gradle commands preserve per-tool results. Summary queries must never
+// acknowledge a failed invocation or change the identifier of a partial scan.
+def latest = new File(attempts, 'latest')
+def starting = new File(attempts, 'latest.starting')
+if (!System.getenv('BLASTER_DIAGNOSTIC_QUERY') && java.nio.file.Files.deleteIfExists(starting.toPath())) {
+    latest.setText(attempt, 'UTF-8')
+}
+
 gradle.ext.diagnosticAttempt = attempt
 gradle.ext.startDiagnosticScan = { String tool ->
     if (!started.add(tool)) {
         return
     }
     attempts.mkdirs()
-    new File(attempts, 'latest').setText(attempt, 'UTF-8')
+    if (!latest.isFile()) {
+        // After an unconfirmed startup, rescanning just one tool cannot revive the other.
+        for (def name in ['spotbugs', 'forbidden-apis']) {
+            java.nio.file.Files.deleteIfExists(new File(attempts, name).toPath())
+        }
+    }
+    latest.setText(attempt, 'UTF-8')
     new File(attempts, tool).setText(attempt, 'UTF-8')
 }
 def requested = gradle.startParameter.taskNames.collect { it.replaceFirst('^:', '') }

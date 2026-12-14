@@ -123,14 +123,21 @@ def probe_missing_init(root):
     assert not missing.exists()
     failure = gradle(root, '--init-script', str(missing), *REPORTS, expected=1)
     assert missing.name in failure and 'does not exist' in failure, failure
+    check_summary(root, TOOLS)
     check_summary(root, TOOLS, failed_step=True)
-    print('Failure before settings rejected all earlier comparisons.')
+    gradle(root, 'help')
+    check_summary(root, TOOLS)
+    print('Failure before settings rejected earlier comparisons with and without a step outcome.')
 
 
 def probe_attempts(root):
     gradle(root, *REPORTS)
     check_summary(root)
     probe_missing_init(root)
+
+    gradle(root, 'forbiddenApisReport')
+    check_summary(root, ('SpotBugs',))
+    print('Rescanning one tool restored only its own results.')
 
     # Start the direct-task probe with both tools freshly completed.
     gradle(root, *REPORTS)
@@ -154,7 +161,14 @@ def probe_attempts(root):
     assert 'Incomplete spotbugs scan' in failure, failure
     check_summary(root, ('SpotBugs',), failed_step=True)
     check_summary(root, ('SpotBugs',), failed_step=True)
+    check_summary(root, ('SpotBugs',))
     print('Partial failure preserved Forbidden APIs across repeated summaries.')
+
+    failure = gradle(root, '--continue', *REPORTS, '-x', 'forbiddenClockScan', expected=1)
+    assert 'Incomplete forbidden-apis scan' in failure, failure
+    check_summary(root, ('Forbidden APIs',))
+    check_summary(root, ('Forbidden APIs',), failed_step=True)
+    print('Reverse partial failure preserved SpotBugs.')
     probe_missing_init(root)
 
 
