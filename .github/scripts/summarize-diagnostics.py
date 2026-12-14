@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
+from diagnostic_scan import checked_reader
 from diagnostic_pmd import IncompleteReport, PMD_SCOPES, ReportError, current_pmd_inputs, pmd, read_json, sha256
 
 
@@ -183,8 +184,10 @@ def summarize():
         return pmd(path, scope, current_inputs=current_inputs)
 
     inputs = [('PMD', scope, path, read_pmd) for scope, path in pmd_reports.items()]
-    inputs.extend(('SpotBugs', scope, reports / 'spotbugs' / f'{scope}.xml', spotbugs)
-                  for scope in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'))
+    modules = ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc')
+    xml = [reports / 'spotbugs' / f'{module}.xml' for module in modules]
+    read_xml = checked_reader(xml, '4.10.3', {'classes', 'classpath', 'filter', 'auxiliary'}, spotbugs)
+    inputs.extend(('SpotBugs', scope, path, read_xml) for scope, path in zip(modules, xml))
     inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
                   for scope in ('clock', 'executor', 'resource'))
 

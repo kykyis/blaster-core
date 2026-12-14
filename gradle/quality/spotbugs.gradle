@@ -2,14 +2,19 @@ def spotBugsTool = configurations.create('spotBugsTool') {
     canBeConsumed = false
     canBeResolved = true
 }
-dependencies.add(spotBugsTool.name, 'com.github.spotbugs:spotbugs:4.10.3')
+def version = '4.10.3'
+dependencies.add(spotBugsTool.name, "com.github.spotbugs:spotbugs:${version}")
 
 def candidateRules = file('gradle/quality/spotbugs-include.xml')
-def reports = [':blaster-core', ':blaster-http-netty', ':blaster-data-jdbc'].collect { path ->
+def modules = [':blaster-core', ':blaster-http-netty', ':blaster-data-jdbc']
+def taskName = { path -> 'spotBugs' + path.substring(1).split('-').collect { it.capitalize() }.join() }
+def evidence = scanEvidence('spotbugs', version, modules.collect(taskName), 'spotBugsReport')
+def reports = modules.collect { path ->
+    def finish
     def producer = evaluationDependsOn(path)
     def production = producer.sourceSets.main
     def report = layout.buildDirectory.file("reports/spotbugs/${producer.name}.xml")
-    tasks.register("spotBugs${producer.name.split('-').collect { it.capitalize() }.join()}", JavaExec) {
+    tasks.register(taskName(path), JavaExec) {
         description = "Analyze ${producer.name} production classes with SpotBugs."
         classpath = spotBugsTool
         mainClass = 'edu.umd.cs.findbugs.LaunchAppropriateUI'
@@ -18,6 +23,7 @@ def reports = [':blaster-core', ':blaster-http-netty', ':blaster-data-jdbc'].col
         inputs.files(production.compileClasspath).withNormalizer(ClasspathNormalizer)
         inputs.file(candidateRules).withPathSensitivity(PathSensitivity.NONE)
         outputs.file(report)
+        outputs.upToDateWhen { false }
         ignoreExitValue = true
         doFirst {
             def roots = production.output.classesDirs.files
@@ -32,6 +38,9 @@ def reports = [':blaster-core', ':blaster-http-netty', ':blaster-data-jdbc'].col
             args '-textui', '-exitcode', '-low', '-effort:default', '-include', candidateRules,
                     '-auxclasspathFromFile', auxClasspath, "-xml:withMessages=${output}"
             args roots
+            finish = evidence.begin(output, javaLauncher.get(), [main: mainClass.get(), arguments: args],
+                    [classes: roots, classpath: production.compileClasspath.files, tool: spotBugsTool.files,
+                     filter: [candidateRules], auxiliary: [auxClasspath]])
         }
         doLast {
             // Only the findings flag is informational. Missing classes and analysis errors fail the task.
@@ -39,6 +48,7 @@ def reports = [':blaster-core', ':blaster-http-netty', ':blaster-data-jdbc'].col
             if (!(status in [0, 1]) || !report.get().asFile.isFile()) {
                 throw new GradleException("SpotBugs failed for ${producer.path} (exit ${status}). See ${report.get().asFile}")
             }
+            finish()
         }
     }
 }
@@ -47,4 +57,5 @@ tasks.register('spotBugsReport') {
     group = 'verification'
     description = 'Report selected SpotBugs findings for Core, HTTP Netty and JDBC.'
     dependsOn reports
+    doLast { evidence.publish() }
 }

@@ -1,0 +1,49 @@
+"""Validate a complete bytecode scan before comparing any scope with the baseline."""
+
+from pathlib import Path
+
+from diagnostic_pmd import IncompleteReport, read_json, sha256
+
+
+def verify_entry(entry):
+    path = Path(entry['path'])
+    if 'files' in entry:
+        if path.is_dir() and entry['files'] == {
+                str(item.relative_to(path)): sha256(item) for item in path.rglob('*') if item.is_file()}:
+            return
+    elif path.is_file() and sha256(path) == entry['sha256']:
+        return
+    raise IncompleteReport(f'Scan input changed: {path.name}')
+
+
+def verify_scan(paths, version, groups):
+    record = read_json(paths[0].parent / 'completed.json')
+    reports = record['reports']
+    if (Path(record['checkout']) != Path.cwd() or record['schema'] != 1 or record['version'] != version
+            or set(reports) != {path.name for path in paths}):
+        raise IncompleteReport('Unexpected scan version or report set')
+    for path in paths:
+        item = reports[path.name]
+        if sha256(path) != item['sha256']:
+            raise IncompleteReport(f'Report changed: {path.name}')
+        inputs = item['inputs']
+        if (not item['runtime'].startswith('25') or not item['parameters']
+                or set(inputs) != groups | {'configuration', 'jdk', 'tool'}):
+            raise IncompleteReport('Incomplete scan metadata')
+        for name, entries in inputs.items():
+            if not entries and name != 'classpath':
+                raise IncompleteReport(f'Missing scan inputs: {name}')
+            for entry in entries:
+                verify_entry(entry)
+
+
+def checked_reader(paths, version, groups, parser):
+    try:
+        verify_scan(paths, version, groups)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
+        reason = str(error)
+
+        def incomplete(path, scope):
+            raise IncompleteReport(reason)
+        return incomplete
+    return parser

@@ -163,6 +163,60 @@ class 示例 {
         self.assertIn('incomplete baseline coverage', lines)
         self.assertNotIn('resolved', lines)
 
+    def complete_scan(self, paths, version, groups):
+        metadata = {}
+        for name, path in groups.items():
+            if path.is_dir():
+                files = {str(f.relative_to(path)): sha256(f) for f in path.rglob('*') if f.is_file()}
+                metadata[name] = [{'path': str(path), 'files': files}]
+            else:
+                metadata[name] = [{'path': str(path), 'sha256': sha256(path)}]
+        reports = {path.name: {'inputs': metadata, 'runtime': '25.0.4', 'parameters': {'scope': path.name},
+                               'sha256': sha256(path)} for path in paths}
+        marker = paths[0].parent / 'completed.json'
+        self.write(marker, json.dumps({'schema': 1, 'checkout': str(Path.cwd()),
+                                       'version': version, 'reports': reports}))
+        return marker
+
+    def assert_stale(self, tool, paths):
+        for path in paths:
+            with self.subTest(path=path):
+                original = path.read_bytes()
+                for change in ('replace', 'remove'):
+                    if change == 'replace':
+                        path.write_bytes(original + b'changed')
+                    else:
+                        path.unlink()
+                    sections = [section for section in '\n'.join(summary.summarize()).split('\n- ')
+                                if section.startswith(f'**{tool} /')]
+                    self.assertEqual(len(sections), 3)
+                    for section in sections:
+                        self.assertIn('incomplete', section)
+                        self.assertNotIn('resolved', section)
+                    path.write_bytes(original)
+
+    def test_spotbugs_requires_an_intact_completed_set(self):
+        self.write(BASELINE, json.dumps({'schemaVersion': 2, 'sha': 'old', 'scopes': {'SpotBugs': {
+            'blaster-core': {'findings': [['NP_ALWAYS_NULL', 'Old', 'run']]}}}}))
+        paths = []
+        for module in ('blaster-core', 'blaster-data-jdbc', 'blaster-http-netty'):
+            path = Path('build/reports/spotbugs') / f'{module}.xml'
+            self.write(path, f'<BugCollection version="4.10.3"><Project><Jar>/{module}/build/</Jar></Project>'
+                       '<Errors errors="0" missingClasses="0"/><FindBugsSummary total_classes="1" total_bugs="0"/>'
+                       '</BugCollection>')
+            paths.append(path)
+        groups = {key: Path(key) for key in ('jdk', 'tool', 'configuration', 'classpath', 'auxiliary')}
+        groups['filter'] = QUALITY / 'spotbugs-include.xml'
+        for path in groups.values():
+            self.write(path, 'original')
+        bytecode = Path('classes/A.class')
+        self.write(bytecode, 'original')
+        marker = self.complete_scan(paths, '4.10.3', dict(groups, classes=bytecode.parent))
+        self.assertIn('1 resolved', '\n'.join(summary.summarize()))
+        self.assert_stale('SpotBugs', [*paths, marker, bytecode, *groups.values()])
+        self.write(Path('classes/B.class'), 'added')
+        self.assertNotIn('1 resolved', '\n'.join(summary.summarize()))
+
     def test_partial_diagnostic_failure_keeps_completed_scopes(self):
         self.write(BASELINE, json.dumps({'schemaVersion': 2, 'sha': 'historical', 'scopes': {}}))
         self.write(QUALITY / 'forbidden-resource.txt', 'java.lang.Thread#start()\n')

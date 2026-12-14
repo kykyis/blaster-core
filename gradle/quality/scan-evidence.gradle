@@ -1,0 +1,61 @@
+import groovy.json.JsonOutput
+import java.security.MessageDigest
+
+def digest = { File input ->
+    MessageDigest.getInstance('SHA-256').digest(input.bytes).encodeHex().toString()
+}
+
+def snapshot = { Map groups ->
+    groups.collectEntries { name, roots ->
+        def entries = roots.collect { File root ->
+            if (root.isFile()) {
+                return [path: root.absolutePath, sha256: digest(root)]
+            }
+            if (!root.isDirectory()) {
+                throw new GradleException("Missing scan input: ${root}")
+            }
+            def files = [:]
+            root.eachFileRecurse(groovy.io.FileType.FILES) { file ->
+                files[root.toPath().relativize(file.toPath()).toString()] = digest(file)
+            }
+            [path: root.absolutePath, files: files]
+        }
+        [(name): entries]
+    }
+}
+
+// One completion record per tool. A direct single-scope run invalidates the previous set too.
+ext.scanEvidence = { String tool, String version, List names, String aggregate ->
+    def marker = layout.buildDirectory.file("reports/${tool}/completed.json").get().asFile
+    def completed = [:]
+    gradle.taskGraph.whenReady { graph ->
+        if (graph.allTasks.any { it.project == project && (it.name in names || it.name == aggregate) }) {
+            java.nio.file.Files.deleteIfExists(marker.toPath())
+        }
+    }
+    def begin = { File report, def launcher, Map parameters, Map groups ->
+        def home = launcher.metadata.installationPath.asFile
+        def inputs = groups + [
+                jdk: [new File(home, 'release'), launcher.executablePath.asFile],
+                configuration: [file("gradle/quality/${tool}.gradle"), file('gradle/quality/scan-evidence.gradle'),
+                                file('build.gradle'), file('.github/scripts/summarize-diagnostics.py'),
+                                file('.github/scripts/diagnostic_scan.py')]
+        ]
+        def before = snapshot(inputs)
+        return {
+            if (before != snapshot(inputs)) {
+                throw new GradleException("Scan inputs changed while producing ${report.name}")
+            }
+            completed[report.name] = [sha256: digest(report), inputs: before, parameters: parameters,
+                                      runtime: launcher.metadata.javaRuntimeVersion]
+        }
+    }
+    def publish = {
+        if (completed.size() != names.size()) {
+            throw new GradleException("Incomplete ${tool} scan")
+        }
+        def record = [schema: 1, checkout: rootDir.absolutePath, version: version, reports: completed]
+        marker.setText(JsonOutput.toJson(record), 'UTF-8')
+    }
+    [begin: begin, publish: publish]
+}
