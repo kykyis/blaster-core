@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import xml.etree.ElementTree as ET
 
-from diagnostic_scan import checked_reader
+from diagnostic_scan import checked_reader, current_classpaths
 from diagnostic_pmd import IncompleteReport, PMD_SCOPES, ReportError, current_pmd_inputs, pmd, read_json, sha256
 
 
@@ -186,11 +186,14 @@ def summarize():
     inputs = [('PMD', scope, path, read_pmd) for scope, path in pmd_reports.items()]
     modules = ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc')
     xml = [reports / 'spotbugs' / f'{module}.xml' for module in modules]
-    read_xml = checked_reader(xml, '4.10.3', {'classes', 'classpath', 'filter', 'auxiliary'}, spotbugs)
+    classpaths = current_classpaths() if any((reports / tool / 'completed.json').is_file()
+                                             for tool in ('spotbugs', 'forbidden-apis')) else {}
+    read_xml = checked_reader(xml, '4.10.3', {'classes', 'classpath', 'filter', 'auxiliary'}, spotbugs, classpaths)
     inputs.extend(('SpotBugs', scope, path, read_xml) for scope, path in zip(modules, xml))
     areas = ('clock', 'executor', 'resource')
     logs = [reports / 'forbidden-apis' / f'forbidden{area.capitalize()}Scan.txt' for area in areas]
-    read_log = checked_reader(logs, '3.11', {'classes', 'classpath', 'signatures', 'inventory', 'staged'}, forbidden)
+    read_log = checked_reader(logs, '3.11', {'classes', 'classpath', 'signatures', 'inventory', 'staged'},
+                              forbidden, classpaths)
     inputs.extend(('Forbidden APIs', scope, path, read_log) for scope, path in zip(areas, logs))
 
     scopes = baseline['scopes']

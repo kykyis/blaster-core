@@ -44,6 +44,10 @@ class DiagnosticFixtures(unittest.TestCase):
         live_inventory = patch.object(summary, 'current_pmd_inputs', return_value=self.current_inputs)
         self.addCleanup(live_inventory.stop)
         live_inventory.start()
+        self.classpaths = {}
+        live_classpaths = patch.object(summary, 'current_classpaths', return_value=self.classpaths)
+        self.addCleanup(live_classpaths.stop)
+        live_classpaths.start()
 
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -173,6 +177,8 @@ class 示例 {
                 metadata[name] = [{'path': str(path), 'sha256': sha256(path)}]
         reports = {path.name: {'inputs': metadata, 'runtime': '25.0.4', 'parameters': {'scope': path.name},
                                'sha256': sha256(path)} for path in paths}
+        for path in paths:
+            self.classpaths[path.name] = {key: [str(groups[key])] for key in ('classpath', 'tool')}
         marker = paths[0].parent / 'completed.json'
         manifest = marker.with_name('inputs.json')
         self.write(manifest, json.dumps({'schema': 1, 'checkout': str(Path.cwd()),
@@ -215,6 +221,12 @@ class 示例 {
         self.write(bytecode, 'original')
         marker = self.complete_scan(paths, '4.10.3', dict(groups, classes=bytecode.parent))
         self.assertIn('1 resolved', '\n'.join(summary.summarize()))
+        for paths_by_report in ({}, {'tool': ['other.jar'], 'classpath': ['classpath']}):
+            with patch.dict(self.classpaths, {paths[0].name: paths_by_report}):
+                rendered = '\n'.join(summary.summarize())
+                self.assertEqual(rendered.count('**SpotBugs /'), 3)
+                self.assertNotIn('resolved', rendered)
+                self.assertNotIn('0 findings', rendered)
         self.assert_stale('SpotBugs', [*paths, marker, marker.with_name('inputs.json'), bytecode, *groups.values()])
         self.write(Path('classes/B.class'), 'added')
         self.assertNotIn('1 resolved', '\n'.join(summary.summarize()))

@@ -1,8 +1,26 @@
 """Validate a complete bytecode scan before comparing any scope with the baseline."""
 
+import json
+import os
 from pathlib import Path
+import subprocess
 
 from diagnostic_pmd import IncompleteReport, read_json, sha256
+
+
+def current_classpaths():
+    wrapper = Path('gradlew.bat' if os.name == 'nt' else 'gradlew').resolve()
+    command = [str(wrapper), '--offline', '--quiet', '--console=plain', 'diagnosticClasspaths']
+    try:
+        result = subprocess.run(command, check=True, capture_output=True, encoding='utf-8', timeout=60)
+        prefix = 'Diagnostic classpaths: '
+        payload, = [line[len(prefix):] for line in result.stdout.splitlines() if line.startswith(prefix)]
+        data = json.loads(payload)
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    return {}
 
 
 def verify_entry(entry):
@@ -16,7 +34,7 @@ def verify_entry(entry):
     raise IncompleteReport(f'Scan input changed: {path.name}')
 
 
-def verify_scan(paths, version, groups):
+def verify_scan(paths, version, groups, classpaths):
     directory = paths[0].parent
     manifest = directory / 'inputs.json'
     if read_json(directory / 'completed.json')['sha256'] != sha256(manifest):
@@ -34,6 +52,12 @@ def verify_scan(paths, version, groups):
         if (not item['runtime'].startswith('25') or not item['parameters']
                 or set(inputs) != groups | {'configuration', 'jdk', 'tool'}):
             raise IncompleteReport('Incomplete scan metadata')
+        live = classpaths.get(path.name)
+        if not live:
+            raise IncompleteReport(f'Cannot resolve current classpaths for {path.name}')
+        for name in ('classpath', 'tool'):
+            if [entry['path'] for entry in inputs[name]] != live.get(name):
+                raise IncompleteReport(f'Ordered scan inputs changed for {path.name} ({name})')
         for name, entries in inputs.items():
             if not entries and name != 'classpath':
                 raise IncompleteReport(f'Missing scan inputs: {name}')
@@ -41,9 +65,9 @@ def verify_scan(paths, version, groups):
                 verify_entry(entry)
 
 
-def checked_reader(paths, version, groups, parser):
+def checked_reader(paths, version, groups, parser, classpaths):
     try:
-        verify_scan(paths, version, groups)
+        verify_scan(paths, version, groups, classpaths)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         reason = str(error)
 

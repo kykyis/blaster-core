@@ -259,6 +259,7 @@ def classes = architecture.ext.productionClassRoots[':blaster-core']
 def libraries = files(classes, core.sourceSets.main.compileClasspath)
 def productionInventory = architecture.layout.buildDirectory.file('reports/architecture/runtime-coverage.tsv')
 def productionScan = { name, roleNames, signatures ->
+    registerScanClasspaths("${name}.txt", libraries, forbiddenTool)
     registerScan(name, classes, libraries, selectorsFor(roleNames), [signatures], null,
             [inventory: productionInventory, inventoryTask: ':architecture-tests:runtimeCoverageInventory', roles: roleNames])
 }

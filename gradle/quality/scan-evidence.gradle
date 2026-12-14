@@ -24,6 +24,28 @@ def snapshot = { Map groups ->
     }
 }
 
+// Inspect the same file collections without executing producers or rewriting scan evidence.
+def classpaths = [:]
+ext.registerScanClasspaths = { String report, libraries, tool ->
+    classpaths[report] = [classpath: libraries, tool: tool]
+}
+tasks.register('diagnosticClasspaths') {
+    doLast {
+        def current = [:]
+        classpaths.each { report, groups ->
+            try {
+                current[report] = groups.collectEntries { name, collection ->
+                    [(name): collection.files.collect { it.absolutePath }]
+                }
+            } catch (org.gradle.api.artifacts.ResolveException ignored) {
+                // A failed resolution must not discard the other tool's completed results.
+                current[report] = null
+            }
+        }
+        logger.quiet("Diagnostic classpaths: ${JsonOutput.toJson(current)}")
+    }
+}
+
 // One completion record per tool. A direct single-scope run invalidates the previous set too.
 ext.scanEvidence = { String tool, String version, List names, String aggregate ->
     def marker = layout.buildDirectory.file("reports/${tool}/completed.json").get().asFile
