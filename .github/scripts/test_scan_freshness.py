@@ -130,9 +130,26 @@ def probe_missing_init(root):
     print('Failure before settings rejected earlier comparisons with and without a step outcome.')
 
 
+def probe_abbreviated_tasks(root):
+    abbreviated = ('spotBRep', 'forbiddenApisRep')
+    failure = gradle(root, '-PreadabilityPilot=invalid', *abbreviated, expected=1)
+    assert 'readabilityPilot must be' in failure, failure
+    check_summary(root, TOOLS)
+    check_summary(root, TOOLS, failed_step=True)
+
+    plan = gradle(root, '--dry-run', *abbreviated)
+    for task in REPORTS:
+        assert f':{task} SKIPPED' in plan.splitlines(), plan
+    check_summary(root, TOOLS)
+    gradle(root, *abbreviated)
+    check_summary(root)
+    print('Abbreviated task failure invalidated both tools until a successful rescan.')
+
+
 def probe_attempts(root):
     gradle(root, *REPORTS)
     check_summary(root)
+    probe_abbreviated_tasks(root)
     probe_missing_init(root)
 
     gradle(root, 'forbiddenApisReport')

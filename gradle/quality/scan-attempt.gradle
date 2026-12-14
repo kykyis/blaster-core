@@ -1,20 +1,18 @@
-// A project configuration failure can prevent taskGraph.whenReady from running.
 def attempt = UUID.randomUUID().toString()
-def started = [] as Set
 def attempts = new File(settingsDir, '.gradle/blaster-diagnostics')
-// Ordinary Gradle commands preserve per-tool results. Summary queries must never
-// acknowledge a failed invocation or change the identifier of a partial scan.
 def latest = new File(attempts, 'latest')
 def starting = new File(attempts, 'latest.starting')
-if (!System.getenv('BLASTER_DIAGNOSTIC_QUERY') && java.nio.file.Files.deleteIfExists(starting.toPath())) {
-    latest.setText(attempt, 'UTF-8')
+
+// Keep the wrapper's invalidation in effect until Gradle resolves the requested tasks.
+// The per-tool callbacks in scan-evidence.gradle use the resolved graph, including abbreviations.
+gradle.taskGraph.whenReady {
+    if (!System.getenv('BLASTER_DIAGNOSTIC_QUERY') && java.nio.file.Files.deleteIfExists(starting.toPath())) {
+        latest.setText(attempt, 'UTF-8')
+    }
 }
 
 gradle.ext.diagnosticAttempt = attempt
 gradle.ext.startDiagnosticScan = { String tool ->
-    if (!started.add(tool)) {
-        return
-    }
     attempts.mkdirs()
     if (!latest.isFile()) {
         // After an unconfirmed startup, rescanning just one tool cannot revive the other.
@@ -24,11 +22,4 @@ gradle.ext.startDiagnosticScan = { String tool ->
     }
     latest.setText(attempt, 'UTF-8')
     new File(attempts, tool).setText(attempt, 'UTF-8')
-}
-def requested = gradle.startParameter.taskNames.collect { it.replaceFirst('^:', '') }
-if (requested.any { it.startsWith('spotBugs') }) {
-    gradle.ext.startDiagnosticScan('spotbugs')
-}
-if (requested.any { it == 'forbiddenApisReport' || it in ['forbiddenClockScan', 'forbiddenExecutorScan', 'forbiddenResourceScan'] }) {
-    gradle.ext.startDiagnosticScan('forbidden-apis')
 }
