@@ -129,17 +129,19 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
 
         @Override
         public Supplier<String> values(RandomGenerator random) {
-            return () -> {
-                var text = new StringBuilder();
-                for (var part : parts) {
-                    if (part.literal() == null) {
-                        randomText(text, part.alphabet(), part.length(), random);
-                    } else {
-                        text.append(part.literal());
-                    }
+            return () -> format(random);
+        }
+
+        private String format(RandomGenerator random) {
+            var text = new StringBuilder();
+            for (var part : parts) {
+                if (part.literal() == null) {
+                    randomText(text, part.alphabet(), part.length(), random);
+                } else {
+                    text.append(part.literal());
                 }
-                return text.toString();
-            };
+            }
+            return text.toString();
         }
 
         private record Part(String literal, int[] alphabet, int length) {
