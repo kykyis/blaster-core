@@ -77,28 +77,39 @@ public final class JsonChecks {
             return actual.decimalValue().compareTo(expected.decimalValue()) == 0;
         }
         if (actual.isArray() && expected.isArray()) {
-            if (actual.size() != expected.size()) {
-                return false;
-            }
-            for (int i = 0; i < actual.size(); i++) {
-                if (!sameValue(actual.get(i), expected.get(i))) {
-                    return false;
-                }
-            }
-            return true;
+            return sameArray(actual, expected);
         }
         if (actual.isObject() && expected.isObject()) {
-            if (actual.size() != expected.size()) {
-                return false;
-            }
-            for (var entry : actual.properties()) {
-                var other = expected.get(entry.getKey());
-                if (other == null || !sameValue(entry.getValue(), other)) {
-                    return false;
-                }
-            }
-            return true;
+            return sameObject(actual, expected);
         }
         return actual.equals(expected);
     }
+
+    private static boolean sameArray(JsonNode actual, JsonNode expected) {
+        if (actual.size() != expected.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < actual.size(); i++) {
+            if (!sameValue(actual.get(i), expected.get(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean sameObject(JsonNode actual, JsonNode expected) {
+        if (actual.size() != expected.size()) {
+            return false;
+        }
+
+        for (var entry : actual.properties()) {
+            var other = expected.get(entry.getKey());
+            if (other == null || !sameValue(entry.getValue(), other)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
 }
