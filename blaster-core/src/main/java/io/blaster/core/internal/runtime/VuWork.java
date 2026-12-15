@@ -10,6 +10,7 @@ import io.blaster.api.state.ScopedState;
 import io.blaster.core.internal.data.ExclusivePool;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.execution.IterationExecutor;
+import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
 import io.blaster.core.internal.scheduling.ScheduleWindow;
 import io.blaster.core.internal.time.NanoClock;
@@ -89,20 +90,7 @@ public final class VuWork {
 
         try {
             if (run.admit(() -> control.currentCancellation() == null)) {
-                var bindings = run.poolBindings();
-                var pools = bindings == null
-                        ? run.pools()
-                        : bindings.prepareUser(identity.scenarioId(), identity.vuId(), run.pools(), resources);
-
-                var shared = run.sharedState();
-                var state = shared == null
-                        ? ScopedState.EMPTY
-                        : shared.prepareUser(identity.scenarioId(), identity.vuId(), resources);
-
-                user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
-                        control::remainingBudget, run.clients(), pools,
-                        resources.register(new ExclusivePool.Owner())::acquire, state);
-                scope = new LifecycleScope<>(user, hooks, resources);
+                scope = prepareUser(resources);
                 scope.prepare();
 
                 phase = Failure.Phase.BODY;
@@ -126,30 +114,10 @@ public final class VuWork {
         } finally {
             String cancellation = control.enterCleanup(() -> run.workEnded(identity.vuId()));
             if (!fatal && cancellation != null) {
-                var previous = result.failure();
-                var cause = previous == null ? null : previous.cause();
-                var cancelled = previous != null && previous.reason().equals(cancellation)
-                        ? previous
-                        : new Failure(cancellation, previous == null ? phase : previous.phase(), cause, previous);
-                result = new VuResult(VuResult.Status.CANCELLED, cancelled, result.iterations(), List.of(), null,
-                        counts.snapshot());
+                result = cancelledResult(result, cancellation, phase, counts);
             }
 
-            boolean interrupted = Thread.interrupted();
-            try {
-                java.util.function.Consumer<Error> onFatal = error -> run.abort(new Failure(
-                        ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), control);
-                if (scope == null) {
-                    resources.closeWith(cleanup.resourceObserver(onFatal));
-                } else {
-                    scope.close(result, cleanup, onFatal);
-                    user.vars().local().clear();
-                }
-            } finally {
-                if (interrupted || cleanup.interrupted()) {
-                    Thread.currentThread().interrupt();
-                }
-            }
+            closeUser(scope, result, cleanup, resources);
         }
 
         var cleanupFailures = cleanup.all();
@@ -158,6 +126,53 @@ public final class VuWork {
                 : result.status();
         return new VuResult(status, cleanup.primary(result.failure()), result.iterations(), cleanupFailures,
                 result.detail(), result.iterationCounts());
+    }
+
+    private LifecycleScope<UserContext, VuResult> prepareUser(ResourceScope resources) throws Exception {
+        var bindings = run.poolBindings();
+        var pools = bindings == null
+                ? run.pools()
+                : bindings.prepareUser(identity.scenarioId(), identity.vuId(), run.pools(), resources);
+
+        var shared = run.sharedState();
+        var state = shared == null
+                ? ScopedState.EMPTY
+                : shared.prepareUser(identity.scenarioId(), identity.vuId(), resources);
+
+        user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
+                control::remainingBudget, run.clients(), pools,
+                resources.register(new ExclusivePool.Owner())::acquire, state);
+        return new LifecycleScope<>(user, hooks, resources);
+    }
+
+    private static VuResult cancelledResult(VuResult result, String cancellation, Failure.Phase phase,
+            ResultCounter counts) {
+        var previous = result.failure();
+        var cause = previous == null ? null : previous.cause();
+        var cancelled = previous != null && previous.reason().equals(cancellation)
+                ? previous
+                : new Failure(cancellation, previous == null ? phase : previous.phase(), cause, previous);
+        return new VuResult(VuResult.Status.CANCELLED, cancelled, result.iterations(), List.of(), null,
+                counts.snapshot());
+    }
+
+    private void closeUser(LifecycleScope<UserContext, VuResult> scope, VuResult result, CleanupFailures cleanup,
+            ResourceScope resources) {
+        boolean interrupted = Thread.interrupted();
+        try {
+            java.util.function.Consumer<Error> onFatal = error -> run.abort(new Failure(
+                    ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error), control);
+            if (scope == null) {
+                resources.closeWith(cleanup.resourceObserver(onFatal));
+            } else {
+                scope.close(result, cleanup, onFatal);
+                user.vars().local().clear();
+            }
+        } finally {
+            if (interrupted || cleanup.interrupted()) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     private VuResult executeIterations(List<IterationResult> iterations, ResultCounter counts) {
