@@ -16,6 +16,7 @@ import io.blaster.http.netty.internal.wire.ReadFailure;
 import io.blaster.http.netty.internal.wire.RequestWriter;
 import io.blaster.http.netty.internal.wire.ResponseReader;
 import io.blaster.http.request.HttpRequestSpec;
+import io.blaster.http.response.RawResponse;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
@@ -289,17 +290,7 @@ public final class HttpExchange {
         attempted = true;
         var write = channel.writeAndFlush(outgoing);
         write.addListener(written -> onLoop(() -> writeCompleted(written)));
-
-        activeReader.whenComplete((response, error) -> onLoop(() -> {
-            if (error == null) {
-                finish(new ExchangeResult.Success(response));
-            } else if (error instanceof ReadFailure failure) {
-                finish(new ExchangeResult.Failed(new TransportFailure(failure.reason(), TransportFailure.Phase.READ,
-                        failure.getCause(), failure.bodyLimit())));
-            } else {
-                fail(RESPONSE_INCOMPLETE, error);
-            }
-        }));
+        activeReader.whenComplete((response, error) -> onLoop(() -> responseCompleted(response, error)));
     }
 
     private void writeCompleted(Future<?> written) {
@@ -307,6 +298,17 @@ public final class HttpExchange {
             fail(WRITE_FAILED, written.cause());
         } else if (!finished) {
             phase = TransportFailure.Phase.READ;
+        }
+    }
+
+    private void responseCompleted(RawResponse response, Throwable error) {
+        if (error == null) {
+            finish(new ExchangeResult.Success(response));
+        } else if (error instanceof ReadFailure failure) {
+            finish(new ExchangeResult.Failed(new TransportFailure(failure.reason(), TransportFailure.Phase.READ,
+                    failure.getCause(), failure.bodyLimit())));
+        } else {
+            fail(RESPONSE_INCOMPLETE, error);
         }
     }
 
