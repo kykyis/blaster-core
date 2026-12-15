@@ -66,15 +66,21 @@ public final class NioResources implements AutoCloseable {
     public void close() {
         var failures = new CloseFailures();
         failures.run(resolver::close);
-        failures.run(() -> {
-            var termination = group.shutdownGracefully(0, 5, TimeUnit.SECONDS);
-            if (!termination.awaitUninterruptibly(5, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("HTTP event loop shutdown timed out");
-            }
-            if (!termination.isSuccess()) {
-                throw new IllegalStateException("HTTP event loop shutdown failed", termination.cause());
-            }
-        });
+        failures.run(this::shutdownGroup);
         failures.throwIfAny();
+    }
+
+    private void shutdownGroup() {
+        awaitTermination(group.shutdownGracefully(0, 5, TimeUnit.SECONDS));
+    }
+
+    static void awaitTermination(Future<?> termination) {
+        if (!termination.awaitUninterruptibly(5, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("HTTP event loop shutdown timed out");
+        }
+
+        if (!termination.isSuccess()) {
+            throw new IllegalStateException("HTTP event loop shutdown failed", termination.cause());
+        }
     }
 }
