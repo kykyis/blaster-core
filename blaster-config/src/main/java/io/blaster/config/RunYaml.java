@@ -790,22 +790,7 @@ public final class RunYaml {
         }
         Object value = switch ((String) schema.get("type")) {
             case "object" -> validateMapping(node, schema, path);
-            case "array" -> {
-                if (!(node instanceof SequenceNode sequence) || !Tag.SEQ.equals(node.getTag())) {
-                    throw error(Kind.STRUCTURE, path, "Expected an array");
-                }
-                var entries = sequence.getValue();
-                if (entries.size() < (int) schema.get("minItems")) {
-                    throw error(Kind.STRUCTURE, path, "Expected at least one entry");
-                }
-                if (schema.get("maxItems") instanceof Integer limit && entries.size() > limit) {
-                    throw error(Kind.STRUCTURE, path, "Too many entries");
-                }
-                for (int i = 0; i < entries.size(); i++) {
-                    validate(entries.get(i), (Map<?, ?>) schema.get("items"), path + "/" + i);
-                }
-                yield entries;
-            }
+            case "array" -> validateArray(node, schema, path);
             case "number" -> {
                 var number = decimal(node, path);
                 if (number.signum() < 0 || schema.containsKey("exclusiveMinimum") && number.signum() == 0) {
@@ -826,6 +811,23 @@ public final class RunYaml {
         if (schema.containsKey("const") && !schema.get("const").equals(value)) {
             throw error(Kind.STRUCTURE, path, "Expected " + schema.get("const"));
         }
+    }
+
+    private List<Node> validateArray(Node node, Map<?, ?> schema, String path) {
+        if (!(node instanceof SequenceNode sequence) || !Tag.SEQ.equals(node.getTag())) {
+            throw error(Kind.STRUCTURE, path, "Expected an array");
+        }
+        var entries = sequence.getValue();
+        if (entries.size() < (int) schema.get("minItems")) {
+            throw error(Kind.STRUCTURE, path, "Expected at least one entry");
+        }
+        if (schema.get("maxItems") instanceof Integer limit && entries.size() > limit) {
+            throw error(Kind.STRUCTURE, path, "Too many entries");
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            validate(entries.get(i), (Map<?, ?>) schema.get("items"), path + "/" + i);
+        }
+        return entries;
     }
 
     private Map<String, Node> validateMapping(Node node, Map<?, ?> schema, String path) {
