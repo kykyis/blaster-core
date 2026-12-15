@@ -75,6 +75,7 @@ public final class HttpExchange {
         this.connector = connector;
         this.tls = tls;
         this.publisher = publisher;
+
         this.responseLimit = settings.maxResponseBodyBytes();
         this.connectTimeoutNanos = settings.connectTimeout().toNanos();
         this.tlsTimeoutNanos = settings.tlsHandshakeTimeout().toNanos();
@@ -124,19 +125,22 @@ public final class HttpExchange {
             phase = TransportFailure.Phase.DNS;
             try {
                 resolving = lookup.resolve(loop, origin);
-                resolving.addListener(future -> onLoop(() -> {
-                    if (finished) {
-                        return;
-                    }
-                    if (future.isSuccess()) {
-                        connect(resolving.getNow());
-                    } else {
-                        fail(DNS_FAILED, future.cause());
-                    }
-                }));
+                resolving.addListener(future -> onLoop(() -> resolved(future)));
             } catch (RuntimeException cause) {
                 fail(DNS_FAILED, cause);
             }
+        }
+    }
+
+    private void resolved(Future<?> future) {
+        if (finished) {
+            return;
+        }
+
+        if (future.isSuccess()) {
+            connect(resolving.getNow());
+        } else {
+            fail(DNS_FAILED, future.cause());
         }
     }
 
