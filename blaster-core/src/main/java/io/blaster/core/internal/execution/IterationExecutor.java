@@ -59,48 +59,61 @@ public final class IterationExecutor {
                 return cancelled(cancellation);
             }
 
-            if (step.requiresInput() && (outcome == null || !outcome.hasValue())) {
-                if (outcome != null && outcome.failure() == null) {
-                    var failure = new Failure("REQUIRED_INPUT_MISSING", BUILD_NEXT_ACTION, null);
-                    if (!chain.continuesOnFailure()) {
-                        return completed(failure);
-                    }
-                    if (firstFailure == null) {
-                        firstFailure = failure;
-                    }
-                }
+            IterationResult failure;
+            if (missingRequiredInput(step, outcome)) {
+                failure = missingInputFailure(outcome);
                 outcome = null;
+            } else {
+                Action<?> action;
+                try {
+                    action = Objects.requireNonNull(step.build(outcome), "Next action factory returned null");
+                } catch (InterruptedException exception) {
+                    return cancelled(actions.interrupted(BUILD_NEXT_ACTION, exception));
+                } catch (Exception | AssertionError exception) {
+                    return chainBuildFailure(firstFailure, exception);
+                }
+
+                outcome = actions.execute(action, user);
+                failure = stepFailure(step, outcome);
+            }
+
+            if (failure == null) {
                 continue;
             }
-
-            Action<?> action;
-            try {
-                action = Objects.requireNonNull(step.build(outcome), "Next action factory returned null");
-            } catch (InterruptedException exception) {
-                return cancelled(actions.interrupted(BUILD_NEXT_ACTION, exception));
-            } catch (Exception | AssertionError exception) {
-                var failure = buildFailure(BUILD_NEXT_ACTION, exception);
-                return firstFailure == null || !failure.buildFailed() ? failure : buildFailure(firstFailure);
+            if (failure.status() == Status.CANCELLED || !chain.continuesOnFailure()) {
+                return failure;
             }
-
-            outcome = actions.execute(action, user);
-            if (outcome.failure() != null) {
-                var failure = iterationResult(outcome);
-                if (failure.status() == Status.CANCELLED) {
-                    return failure;
-                }
-                if (step.optional()) {
-                    continue;
-                }
-                if (!chain.continuesOnFailure()) {
-                    return failure;
-                }
-                if (firstFailure == null) {
-                    firstFailure = failure.failure();
-                }
+            if (firstFailure == null) {
+                firstFailure = failure.failure();
             }
         }
         return completed(firstFailure);
+    }
+
+    private static boolean missingRequiredInput(Chain.Step step, ActionOutcome<?> previous) {
+        return step.requiresInput() && (previous == null || !previous.hasValue());
+    }
+
+    private static IterationResult missingInputFailure(ActionOutcome<?> previous) {
+        // A failed or skipped predecessor has already been accounted for.
+        if (previous == null || previous.failure() != null) {
+            return null;
+        }
+        return completed(new Failure("REQUIRED_INPUT_MISSING", BUILD_NEXT_ACTION, null));
+    }
+
+    private IterationResult chainBuildFailure(Failure firstFailure, Throwable exception) {
+        var failure = buildFailure(BUILD_NEXT_ACTION, exception);
+        return firstFailure == null || !failure.buildFailed() ? failure : buildFailure(firstFailure);
+    }
+
+    private IterationResult stepFailure(Chain.Step step, ActionOutcome<?> outcome) {
+        if (outcome.failure() == null) {
+            return null;
+        }
+
+        var failure = iterationResult(outcome);
+        return failure.status() == Status.CANCELLED || !step.optional() ? failure : null;
     }
 
     private IterationResult iterationResult(ActionOutcome<?> outcome) {
