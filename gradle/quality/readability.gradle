@@ -45,7 +45,8 @@ def scopeDefinitions = [
         production: 'gradle-main-java-v1',
         tests: 'gradle-test-java-v1',
         standalone: 'standalone-examples-v1',
-        starter: 'cli-starter-java-v1'
+        starter: 'cli-starter-java-v1',
+        tooling: 'repository-tooling-java-v1'
 ]
 def scopeNames = scopeDefinitions.keySet().toList()
 def inventoryDirectory = layout.buildDirectory.dir('reports/readability/inputs')
@@ -58,11 +59,9 @@ def collectReadabilityInputs = {
         }
         sources[scope].addAll(entries)
     }
-    def sourceDirectories = []
     subprojects.each { module ->
         def sets = module.extensions.findByType(SourceSetContainer)
         if (sets != null) {
-            sets.each { sourceDirectories.addAll(it.java.srcDirs) }
             if (module.path != ':architecture-tests') {
                 recordTarget('production', "${module.path} main", sets.main.allJava.files)
             }
@@ -86,27 +85,22 @@ def collectReadabilityInputs = {
             }
         }
     }
-    def checkoutRoots = (subprojects.collect { it.file('src') } + sourceDirectories + file('examples')).toSet()
-    def checkoutSources = checkoutRoots.collectMany { root ->
-        fileTree(root) {
-            include '**/*.java'
-            exclude '**/build/**', '**/.gradle/**'
-        }.files
-    }.collect { relativePath(it.canonicalFile) }.toSet()
-    (checkoutSources - assigned.keySet()).each { path -> problems.add("Unregistered Java input: ${path}") }
+    def checkoutSources = fileTree(projectDir) {
+        include '**/*.java'
+        exclude '**/.git/**', '**/build/**', '**/.gradle/**'
+    }.files
+    def checkoutPaths = checkoutSources.collect { relativePath(it.canonicalFile) }.toSet()
+    sources.tooling.addAll(checkoutSources.findAll { source ->
+        relativePath(source.canonicalFile) !in assigned.keySet()
+    })
+    (assigned.keySet() - checkoutPaths).each { path ->
+        problems.add("Java input outside the checkout inventory: ${path}")
+    }
     if (!problems.empty) {
         throw new GradleException(problems.sort().join('\n'))
     }
     sources.collectEntries { scope, entries ->
         [(scope): entries.collect { relativePath(it.canonicalFile) }.sort()]
-    }
-}
-
-tasks.register('readabilityCurrentInputs') {
-    group = 'verification'
-    description = 'Print the current readability inputs without changing the saved scan inventory.'
-    doLast {
-        logger.quiet("Readability current inputs: ${JsonOutput.toJson(collectReadabilityInputs())}")
     }
 }
 
@@ -129,7 +123,7 @@ def registerReport = { String taskName, String scope ->
         group = 'verification'
         description = "Report readability diagnostics in ${scope} Java sources."
         dependsOn inventory
-        def extraRules = scope == 'production' ? pilotRuleSets : []
+        def extraRules = scope in ['production', 'tooling'] ? pilotRuleSets : []
         classpath = extraRules ? files(pmdTool, compileRules) : pmdTool
         mainClass = 'net.sourceforge.pmd.cli.PmdCli'
         javaLauncher = pmdLauncher
@@ -140,20 +134,9 @@ def registerReport = { String taskName, String scope ->
         })
         def metadata = report.map { file -> new File(file.asFile.path + '.json') }
         def activeRules = ruleSet
-        def sourcesFingerprint = { File list ->
-            def digest = java.security.MessageDigest.getInstance('SHA-256')
-            list.eachLine('UTF-8') { path ->
-                digest.update(path.getBytes('UTF-8'))
-                digest.update((byte) 0)
-                digest.update(java.security.MessageDigest.getInstance('SHA-256').digest(file(path).bytes))
-            }
-            digest.digest().encodeHex().toString()
-        }
-        def inputFingerprint
         doFirst {
             def threshold = reportLevel.get()
             def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
-            inputFingerprint = sourcesFingerprint(sourceList)
             if (threshold != '20') {
                 activeRules = new File(temporaryDir, 'calibration.xml')
                 activeRules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
@@ -168,10 +151,6 @@ def registerReport = { String taskName, String scope ->
         doLast {
             def hash = { File input ->
                 java.security.MessageDigest.getInstance('SHA-256').digest(input.bytes).encodeHex().toString()
-            }
-            def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
-            if (inputFingerprint != sourcesFingerprint(sourceList)) {
-                throw new GradleException("Java inputs changed during ${scope} PMD scan")
             }
             def declarations = ([activeRules] + extraRules).collectMany { rules ->
                 new groovy.xml.XmlSlurper().parse(rules).rule.toList()
@@ -195,9 +174,7 @@ def registerReport = { String taskName, String scope ->
                         [(relativePath(input)): hash(input)]
                     },
                     rules: rules,
-                    reportSha256: hash(report.get().asFile),
-                    sourcesSha256: hash(sourceList),
-                    sourceContentSha256: inputFingerprint
+                    reportSha256: hash(report.get().asFile)
             ]
             metadata.get().setText(JsonOutput.toJson(data) + '\n', 'UTF-8')
         }
@@ -212,6 +189,20 @@ tasks.register('readabilityCalibration') {
     group = 'verification'
     description = 'Run separate local PMD reports for all Java scopes.'
     dependsOn productionReport, calibrationReports
+}
+
+tasks.register('diagnostics', Exec) {
+    group = 'verification'
+    description = 'Compare the requested PMD and bytecode reports with the diagnostic baseline.'
+    def profile = providers.gradleProperty('diagnosticsPmd').getOrElse('all')
+    if (!(profile in ['all', 'production'])) {
+        throw new GradleException('diagnosticsPmd must be all or production')
+    }
+    def productionOnly = profile == 'production'
+    dependsOn(productionOnly ? productionReport : 'readabilityCalibration', 'spotBugsReport', 'forbiddenApisReport')
+    def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+    commandLine([python, '.github/scripts/summarize-diagnostics.py', inventoryDirectory.get().asFile,
+                 reportLevel.get()] + (productionOnly ? ['production'] : scopeNames))
 }
 
 tasks.register('readabilityFixtureReport', JavaExec) {

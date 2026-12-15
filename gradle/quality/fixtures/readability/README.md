@@ -14,13 +14,15 @@ The default production report applies Cognitive Complexity 20 and method NCSS
 40. The fixture checks that NCSS 39 passes, NCSS 40 reports, and a single
 method can report both rules. The production XML and its completion metadata
 are under `build/reports/readability/`. Use `readabilityCalibration` for the
-separate test, standalone, and starter reports.
+separate test, standalone, starter and tooling reports. Tooling includes the
+custom rules, Java fixtures and other Java files outside the first four scopes.
+The selected pilot applies to production and tooling.
 
 The optional DenseStatementBlock profile reports one finding per block with
 more than eight consecutive direct statements. A blank physical line between
 statements resets the run. Comments, multiline invocations, and text blocks
 keep their source boundaries. The CRLF case is materialized by the fixture
-task. The default CI invocation uses the standard production rules.
+task. CI runs both pilots alongside the standard production rules.
 
 On the 195-file production scope, the pilot found 54 blocks across 28 files.
 `DataPreflight.resolvePools` and `Runner.start` show places to examine phase

@@ -79,5 +79,7 @@ requires an approved boundary, owner, reason and review date.
 
 `forbiddenApisProbe` checks a call before and after a move to a helper in another
 covered package. It also checks a nested class, a lambda, a method reference
-across a scope boundary, a missing class, an empty area, and a scanner error.
+across a scope boundary, a missing class and an empty area.
+Run `./gradlew forbiddenCoverageScannerError` separately to exercise an invalid
+signature. The task must fail and identify `methodMissingFromJdk25()`.
 Run `forbiddenApisReport` to inspect the production scans.

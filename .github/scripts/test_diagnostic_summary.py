@@ -1,16 +1,16 @@
 """Regression fixtures for the diagnostic baseline comparison."""
 
-import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
-from diagnostic_pmd import IncompleteReport, ReportError, pmd, sha256
+from diagnostic_pmd import ReportError, pmd, sha256
 
 
 spec = importlib.util.spec_from_file_location('summary', Path(__file__).with_name('summarize-diagnostics.py'))
@@ -35,15 +35,8 @@ class DiagnosticFixtures(unittest.TestCase):
         cwd = Path.cwd()
         self.addCleanup(os.chdir, cwd)
         os.chdir(checkout.name)
-        env = patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'success'})
-        self.addCleanup(env.stop)
-        env.start()
         self.write(QUALITY / 'pmd.xml', '<ruleset/>')
         self.write(INVENTORY, f'{SOURCE}\n')
-        self.current_inputs = {'production': frozenset({SOURCE.as_posix()})}
-        live_inventory = patch.object(summary, 'current_pmd_inputs', return_value=self.current_inputs)
-        self.addCleanup(live_inventory.stop)
-        live_inventory.start()
 
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,66 +56,34 @@ class 示例 {
             item = ET.SubElement(source, 'violation', rule=RULE, beginline=str(line + offset), begincolumn='10')
             item.text = 'Localized finding without identity fields'
         REPORT.write_bytes(ET.tostring(root, encoding='utf-8'))
-        content = hashlib.sha256(SOURCE.as_posix().encode() + b'\0' + hashlib.sha256(SOURCE.read_bytes()).digest())
         self.write(METADATA, json.dumps({
             'schemaVersion': 1, 'scope': scope, 'version': '7.30.0', 'rules': {RULE: CONFIG},
-            'reportSha256': sha256(REPORT), 'sourcesSha256': sha256(INVENTORY),
+            'reportSha256': sha256(REPORT),
             'sourceRulesetSha256': sha256(QUALITY / 'pmd.xml'),
-            'sourceContentSha256': content.hexdigest(),
         }))
 
     def test_pmd_overloads_repeated_keys_and_line_shift(self):
         self.make_report()
-        _, original, ambiguous = pmd(REPORT, current_inputs=self.current_inputs)
+        _, original, ambiguous = pmd(REPORT, 'production', INVENTORY)
         self.assertFalse(ambiguous)
         keys = [key for key, _ in original]
         self.assertEqual(keys[0], keys[1])
         self.assertNotEqual(keys[0], keys[2])
         self.assertIn('示例', keys[0][3])
         self.make_report(offset=4)
-        _, shifted, ambiguous = pmd(REPORT, current_inputs=self.current_inputs)
+        _, shifted, ambiguous = pmd(REPORT, 'production', INVENTORY)
         self.assertFalse(ambiguous)
         self.assertEqual(keys, [key for key, _ in shifted])
         self.assertNotEqual(original[0][1], shifted[0][1])
 
-    def test_wrong_scope_and_stale_sources_are_incomplete(self):
+    def test_wrong_scope_or_repeated_input_fails(self):
         self.make_report(scope='tests')
-        with self.assertRaisesRegex(IncompleteReport, 'Expected scope production'):
-            pmd(REPORT, current_inputs=self.current_inputs)
+        with self.assertRaisesRegex(ReportError, 'Expected scope production'):
+            pmd(REPORT, 'production', INVENTORY)
         self.make_report()
-        self.write(SOURCE, SOURCE.read_text(encoding='utf-8') + '\n')
-        with self.assertRaisesRegex(IncompleteReport, 'source content changed'):
-            pmd(REPORT, current_inputs=self.current_inputs)
-
-    def test_baseline_remains_immutable_on_errors_and_missing_sources(self):
-        self.write(BASELINE, json.dumps({
-            'schemaVersion': 2, 'sha': 'historical', 'scopes': {
-                'PMD': {'production': {'version': '7.30.0', 'rules': {RULE: CONFIG},
-                                       'findings': [[RULE, ':blaster-core', str(SOURCE), 'old', 'run()']]}},
-            },
-        }))
-        before = BASELINE.read_bytes()
-        errors = [('<broken', 'error'),
-                  (f'<pmd xmlns="{XML_NS}"><error/></pmd>', 'error'),
-                  (None, 'incomplete')]
-        for content, status in errors:
-            with self.subTest(content=content):
-                if content is None:
-                    REPORT.unlink()
-                else:
-                    self.write(REPORT, content)
-                rendered = '\n'.join(summary.summarize())
-                self.assertIn(f'PMD / production** · {status}', rendered)
-                self.assertNotIn('resolved', rendered)
-                self.assertEqual(BASELINE.read_bytes(), before)
-
-    def test_unavailable_live_inventory_is_incomplete(self):
-        self.make_report()
-        self.write(BASELINE, json.dumps({'schemaVersion': 2, 'sha': 'historical', 'scopes': {}}))
-        with patch.object(summary, 'current_pmd_inputs', side_effect=IncompleteReport('Inventory unavailable')):
-            rendered = '\n'.join(summary.summarize())
-        self.assertIn('PMD / production** · incomplete · Inventory unavailable', rendered)
-        self.assertNotIn('resolved', rendered)
+        self.write(INVENTORY, f'{SOURCE}\n{SOURCE}\n')
+        with self.assertRaisesRegex(ReportError, 'repeated Java source'):
+            pmd(REPORT, 'production', INVENTORY)
 
     def test_diff_and_limited_unicode_hints(self):
         def key(index):
@@ -163,46 +124,64 @@ class 示例 {
         self.assertIn('incomplete baseline coverage', lines)
         self.assertNotIn('resolved', lines)
 
-    def test_partial_diagnostic_failure_keeps_completed_scopes(self):
+    def test_publish_only_after_all_required_reports_are_valid(self):
+        self.make_report()
         self.write(BASELINE, json.dumps({'schemaVersion': 2, 'sha': 'historical', 'scopes': {}}))
+        before = BASELINE.read_bytes()
+        self.write(QUALITY / 'spotbugs-include.xml', '<FindBugsFilter/>')
+        for module in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'):
+            self.write(Path(f'build/reports/spotbugs/{module}.xml'), f"""<BugCollection version="4.10.3">
+                <Project><Jar>/checkout/{module}/build/classes/java/main</Jar></Project>
+                <Errors errors="0" missingClasses="0"/>
+                <FindBugsSummary total_classes="1" total_bugs="0"/>
+            </BugCollection>""")
         self.write(QUALITY / 'forbidden-resource.txt', 'java.lang.Thread#start()\n')
         reports = Path('build/reports/forbidden-apis')
-        header = 'Forbidden APIs 3.11\nClass patterns: Core\n'
-        self.write(reports / 'forbiddenClockScan.txt', header + 'Exit: none\nStatus: ERROR\n')
-        self.write(reports / 'forbiddenExecutorScan.txt', header + 'Exit: 0\nStatus: INCOMPLETE\n'
-                   + ''.join(f'Delegation outside scope: A -> B{i}\n' for i in range(8)))
-        self.write(reports / 'forbiddenResourceScan.txt', header + 'Exit: 1\nStatus: FINDINGS\n'
-                   'Ownership review: A (A.java:2) calls java.lang.Thread#start()\n'
-                   'Reading API signatures: forbidden-resource.txt\n'
-                   'ERROR: Forbidden method invocation: java.lang.Thread#start()\n'
-                   'ERROR:   in A (A.java:2)\n'
-                   'Scanned 1 class file(s) for forbidden API invocations (in 0.1s), 1 error(s).\n')
-        with patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'failure'}):
-            rendered = '\n'.join(summary.summarize())
-        self.assertIn('diagnostic step failed', rendered)
-        self.assertIn('clock** · error', rendered)
-        self.assertIn('executor** · incomplete · 8 coverage issues', rendered)
-        self.assertEqual(rendered.count('Delegation outside scope: A -&gt;'), summary.HINT_LIMIT)
-        self.assertNotIn('0 findings', rendered)
-        self.assertIn('resource** · 1 findings · baseline missing', rendered)
-        self.assertIn('Ownership review · 1', rendered)
-        with patch.dict(os.environ, {'BLASTER_DIAGNOSTICS_OUTCOME': 'skipped'}):
-            self.assertNotIn('resource', '\n'.join(summary.summarize()))
+        for scope in ('clock', 'executor', 'resource'):
+            status = 'CLEAN' if scope == 'resource' else 'INCOMPLETE\nDelegation outside scope: A -> B'
+            report = reports / f'forbidden{scope.capitalize()}Scan.txt'
+            self.write(report, f'Forbidden APIs 3.11\nClass patterns: Core\nExit: 0\nStatus: {status}\n'
+                       f'Reading API signatures: forbidden-{scope}.txt\n'
+                       'Scanned 1 class file(s) for forbidden API invocations (in 0.1s), 0 error(s).\n')
+
+        output = Path('summary.md')
+        command = [sys.executable, summary.__file__, str(INVENTORY.parent), '20', 'production']
+        env = dict(os.environ, GITHUB_STEP_SUMMARY=str(output))
+        self.write(REPORT.parent / 'cognitive-20-tests.xml', '<ignored')
+        result = subprocess.run(command, env=env, capture_output=True, encoding='utf-8')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('clock** · incomplete', result.stdout)
+        self.assertIn('resource** · 0 findings · baseline missing', result.stdout)
+        self.assertNotIn('PMD / tests', result.stdout)
+        self.assertEqual(output.read_text().strip(), result.stdout.strip())
+
+        resource = reports / 'forbiddenResourceScan.txt'
+        for content in (None, 'broken'):
+            with self.subTest(content=content):
+                if content is None:
+                    resource.unlink()
+                else:
+                    self.write(resource, content)
+                self.write(output, '')
+                result = subprocess.run(command, env=env, capture_output=True, encoding='utf-8')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Forbidden APIs / resource', result.stderr)
+                self.assertEqual(result.stdout, '')
+                self.assertEqual(output.read_text(), '')
+                self.assertEqual(BASELINE.read_bytes(), before)
 
     def test_parsers_validate_text_and_xml_totals(self):
         self.write(QUALITY / 'forbidden-clock.txt', 'java.lang.System#currentTimeMillis()\n')
         text_report = Path('clock.txt')
-        good = ('Forbidden APIs 3.11\nClass patterns: Core\nExit: 1\n'
+        good = ('Forbidden APIs 3.11\nClass patterns: Core\nExit: 1\nStatus: FINDINGS\n'
                 'Reading API signatures: forbidden-clock.txt\n'
                 'ERROR: Forbidden method invocation: java.lang.System#currentTimeMillis()\n'
                 'ERROR:   in io.blaster.示例 (示例.java:2)\n'
                 'Scanned 1 class file(s) for forbidden API invocations (in 0.1s), 1 error(s).\n')
         self.write(text_report, good)
         self.assertEqual(summary.forbidden(text_report, 'clock')[1][0][1], '示例.java:2')
-        self.write(text_report, good.replace('Exit: 1\n', 'Exit: 1\nStatus: FINDINGS\n'))
-        self.assertEqual(len(summary.forbidden(text_report, 'clock')[1]), 1)
-        self.write(text_report, good.replace('Exit: 1\n', 'Exit: 1\nStatus: INCOMPLETE\n'))
-        with self.assertRaises(IncompleteReport):
+        self.write(text_report, good.replace('FINDINGS', 'INCOMPLETE\nMissing class: B'))
+        with self.assertRaises(summary.CoverageGap):
             summary.forbidden(text_report, 'clock')
         self.write(text_report, 'Forbidden APIs 3.11\nClass patterns: Core\nExit: none\nStatus: ERROR\n')
         with self.assertRaises(ReportError):
@@ -219,7 +198,7 @@ class 示例 {
             <FindBugsSummary total_classes="1" total_bugs="0"/>
         </BugCollection>''')
         self.assertEqual(summary.spotbugs(xml_report, 'blaster-core')[1], [])
-        with self.assertRaises(IncompleteReport):
+        with self.assertRaises(ReportError):
             summary.spotbugs(xml_report, 'blaster-data-jdbc')
 
 

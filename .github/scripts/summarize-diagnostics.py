@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Summarize Linux diagnostic reports against the accepted diagnostic snapshot."""
+"""Summarize diagnostic reports against the accepted diagnostic snapshot."""
 
 from collections import Counter
 import html
 import os
 from pathlib import Path
 import re
+import sys
 import xml.etree.ElementTree as ET
 
-from diagnostic_pmd import IncompleteReport, PMD_SCOPES, ReportError, current_pmd_inputs, pmd, read_json, sha256
+from diagnostic_pmd import ReportError, pmd, read_json, sha256
 
 
 QUALITY = Path('gradle/quality')
@@ -22,13 +23,13 @@ def spotbugs(report, scope):
     errors = root.find('Errors')
     totals = root.find('FindBugsSummary')
     if errors is None or totals is None or int(totals.attrib['total_classes']) <= 0:
-        raise IncompleteReport('Missing SpotBugs scan totals or no classes scanned')
+        raise ReportError('Missing SpotBugs scan totals or no classes scanned')
     if int(errors.attrib['errors']) or int(errors.attrib['missingClasses']):
         raise ReportError('SpotBugs reported analysis errors or missing classes')
     project = root.find('Project')
     if project is None or not any(f'/{scope}/build/' in (jar.text or '').replace(chr(92), '/')
                                   for jar in project.findall('Jar')):
-        raise IncompleteReport(f'SpotBugs input does not match {scope}')
+        raise ReportError(f'SpotBugs input does not match {scope}')
     findings = []
     for finding in root.findall('BugInstance'):
         owner = finding.find('Class').attrib['classname']
@@ -40,9 +41,13 @@ def spotbugs(report, scope):
         location = f'{source.attrib["sourcepath"]}:{source.attrib.get("start", "?")}' if source is not None else owner
         findings.append(((finding.attrib['type'], owner, symbol), location))
     if len(findings) != int(totals.attrib['total_bugs']):
-        raise IncompleteReport('SpotBugs findings do not match reported total')
+        raise ReportError('SpotBugs findings do not match reported total')
     configuration = sha256(QUALITY / 'spotbugs-include.xml')
     return {'version': root.attrib['version'], 'configuration': configuration}, findings, []
+
+
+class CoverageGap(Exception):
+    """The scan completed with a known gap in role coverage."""
 
 
 def coverage_problem(text):
@@ -50,7 +55,7 @@ def coverage_problem(text):
         'Expected area has no classes', 'Missing class:', 'Unexpected class:',
         'Delegation outside scope:', 'Scanner processed ', 'Scan input has no classes'))]
     if not reasons:
-        return 'Forbidden APIs coverage is incomplete'
+        raise ReportError('Missing reason for incomplete coverage')
     details = ' · '.join(reasons[:HINT_LIMIT])
     return f'{len(reasons)} coverage issues · {details}'
 
@@ -58,24 +63,26 @@ def coverage_problem(text):
 def forbidden(report, scope):
     text = report.read_text(encoding='utf-8')
     header = re.match(
-        r'Forbidden APIs (\S+)\nClass patterns: ([^\n]+)\nExit: ([^\n]+)\n(?:Status: ([^\n]+)\n)?', text)
+        r'Forbidden APIs (\S+)\nClass patterns: ([^\n]+)\nExit: ([^\n]+)\nStatus: ([^\n]+)\n', text)
     if header is None:
-        raise IncompleteReport('Missing Forbidden APIs scan header')
+        raise ReportError('Missing Forbidden APIs scan header')
     status = header[4]
-    if status == 'INCOMPLETE':
-        raise IncompleteReport(coverage_problem(text))
-    if status not in (None, 'CLEAN', 'FINDINGS') or header[3] not in ('0', '1'):
+    if status not in ('CLEAN', 'FINDINGS', 'INCOMPLETE') or header[3] not in ('0', '1'):
         raise ReportError(f'Forbidden APIs failed with exit {header[3]}')
     totals = re.search(r'Scanned (\d+) class file\(s\).*?, (\d+) error\(s\)\.', text)
     if totals is None or int(totals[1]) <= 0:
-        raise IncompleteReport('Missing Forbidden APIs scan totals or no classes scanned')
+        raise ReportError('Missing Forbidden APIs scan totals or no classes scanned')
     if f'forbidden-{scope}.txt' not in text:
-        raise IncompleteReport(f'Forbidden APIs input does not match {scope}')
+        raise ReportError(f'Forbidden APIs input does not match {scope}')
     pattern = r'Forbidden method invocation: ([^\n]+)\n[^\n]*?\bin (\S+) \(([^\n]+)\)'
     findings = [((rule, owner, ''), location) for rule, owner, location in re.findall(pattern, text)]
     if (len(findings) != int(totals[2]) or bool(findings) != (header[3] == '1')
-            or (status is not None and bool(findings) != (status == 'FINDINGS'))):
+            or (status != 'INCOMPLETE' and bool(findings) != (status == 'FINDINGS'))):
         raise ReportError('Forbidden APIs scan totals do not match parsed findings')
+    if status == 'INCOMPLETE':
+        if scope not in ('clock', 'executor'):
+            raise ReportError(f'Unexpected incomplete coverage for {scope}')
+        raise CoverageGap(coverage_problem(text))
     metadata = {'version': header[1], 'patterns': header[2],
                 'configuration': sha256(QUALITY / f'forbidden-{scope}.txt')}
     if scope == 'resource':
@@ -100,7 +107,7 @@ def comparison(tool, scope, data, accepted):
         lines[0] += ' · incomplete baseline coverage'
         return lines
     checks = ('version', 'configuration', 'patterns', 'scopeDefinition', 'sourceRulesetSha256')
-    if any(metadata.get(key) != accepted[key] for key in checks if key in accepted):
+    if any(metadata.get(key) != accepted.get(key) for key in checks):
         lines[0] += ' · incompatible tool version or configuration'
         return lines
 
@@ -149,59 +156,43 @@ def comparison(tool, scope, data, accepted):
     return lines
 
 
-def summarize():
-    reports = Path('build/reports')
-    baseline = read_json(QUALITY / 'diagnostic-baseline.json')
-    lines = ['', '### Linux static diagnostics', '', '- Baseline ' + quoted(baseline['sha'])]
-    if baseline['schemaVersion'] != 2:
-        return lines + ['- **Error** · unsupported diagnostic baseline schema']
-    outcome = os.getenv('BLASTER_DIAGNOSTICS_OUTCOME')
-    if outcome == 'failure':
-        lines.append('- **Error** · diagnostic step failed. Showing available reports.')
-    elif outcome and outcome != 'success':
-        return lines + [f'- **Incomplete** · scan status {quoted(outcome)}. See the static diagnostics step.']
-
-    pmd_reports = {}
-    for scope in PMD_SCOPES:
-        suffix = '' if scope == 'production' else f'-{scope}'
-        path = reports / 'readability' / f'cognitive-20{suffix}.xml'
-        # Only production is expected in hosted diagnostics. Show locally requested scopes when present.
-        if scope == 'production' or (not outcome and path.exists()):
-            pmd_reports[scope] = path
-
-    current_inputs = {}
-    inventory_error = None
-    if any(path.is_file() for path in pmd_reports.values()):
-        try:
-            current_inputs = current_pmd_inputs()
-        except IncompleteReport as error:
-            inventory_error = error
+def summarize(inventory, level, pmd_scopes):
+    reports = inventory.parent.parent
+    baseline_path = QUALITY / 'diagnostic-baseline.json'
+    baseline = read_json(baseline_path) if baseline_path.exists() else {}
+    compatible = baseline.get('schemaVersion') == 2
+    scopes = baseline['scopes'] if compatible else {}
+    label = quoted(baseline['sha']) if compatible else 'missing or incompatible'
+    lines = ['', '### Static diagnostics', '', '- Baseline ' + label]
 
     def read_pmd(path, scope):
-        if inventory_error is not None and path.is_file():
-            raise inventory_error
-        return pmd(path, scope, current_inputs=current_inputs)
+        return pmd(path, scope, inventory / f'{scope}.txt')
 
-    inputs = [('PMD', scope, path, read_pmd) for scope, path in pmd_reports.items()]
+    inputs = []
+    for scope in pmd_scopes:
+        suffix = '' if scope == 'production' else f'-{scope}'
+        inputs.append(('PMD', scope, reports / 'readability' / f'cognitive-{level}{suffix}.xml', read_pmd))
     inputs.extend(('SpotBugs', scope, reports / 'spotbugs' / f'{scope}.xml', spotbugs)
                   for scope in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'))
     inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
                   for scope in ('clock', 'executor', 'resource'))
 
-    scopes = baseline['scopes']
     for tool, scope, path, read in inputs:
         try:
             lines.extend(comparison(tool, scope, read(path, scope), scopes.get(tool, {}).get(scope)))
-        except (FileNotFoundError, IncompleteReport) as error:
+        except CoverageGap as error:
             lines.append(f'- **{tool} / {scope}** · incomplete · {html.escape(str(error))}')
-        except (OSError, ET.ParseError, AttributeError, KeyError, ValueError) as error:
-            lines.append(f'- **{tool} / {scope}** · error · {html.escape(str(error))}')
+        except (OSError, ET.ParseError, AttributeError, KeyError, TypeError, ValueError) as error:
+            raise ReportError(f'{tool} / {scope} ({path}): {error}') from error
     return lines
 
 
 if __name__ == '__main__':
-    summary = '\n'.join(summarize()) + '\n'
-    print(summary)
+    try:
+        summary = '\n'.join(summarize(Path(sys.argv[1]), sys.argv[2], sys.argv[3:])) + '\n'
+    except (OSError, ValueError) as error:
+        sys.exit(f'Diagnostics failed: {error}')
     if path := os.getenv('GITHUB_STEP_SUMMARY'):
         with open(path, 'a', encoding='utf-8') as output:
             output.write(summary)
+    print(summary)

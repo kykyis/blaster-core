@@ -91,10 +91,16 @@ def stagedClasses = { File root ->
 def readCoverage = { File inventory, List<String> selectors, Set actual ->
     def expected = new TreeSet()
     def edges = []
+    int classCount = 0
     inventory.eachLine('UTF-8') { line ->
         def columns = line.split('\t', -1)
+        if (columns.size() < 2 || !columns[1] ||
+                (columns[0] == 'CALL' && (columns.size() != 3 || !columns[2]))) {
+            throw new GradleException("Invalid bytecode inventory row: ${line}")
+        }
         switch (columns[0]) {
             case 'CLASS':
+                classCount++
                 if (hasRole(columns[1], selectors)) {
                     expected.add(columns[1])
                 }
@@ -107,6 +113,9 @@ def readCoverage = { File inventory, List<String> selectors, Set actual ->
         }
     }
 
+    if (classCount == 0) {
+        throw new GradleException("Bytecode inventory has no classes: ${inventory}")
+    }
     def reasons = []
     if (expected.empty) {
         reasons.add('Expected area has no classes')
@@ -145,8 +154,10 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
     def report = layout.buildDirectory.file("reports/forbidden-apis/${taskName}.txt")
     tasks.register(taskName, ForbiddenScanTask) {
         description = "Scan compiled classes with Forbidden APIs and write ${taskName}.txt."
+        dependsOn roots, libraries
         inputs.files(roots).withPathSensitivity(PathSensitivity.RELATIVE)
-        inputs.files(libraries, forbiddenTool).withNormalizer(ClasspathNormalizer)
+        inputs.files(libraries).withNormalizer(ClasspathNormalizer)
+        inputs.files(forbiddenTool).withNormalizer(ClasspathNormalizer)
         inputs.files(signatures).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.property('launcher', launcher.map { it.metadata.javaRuntimeVersion })
         inputs.property('includes', includes)
@@ -167,6 +178,7 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
             def stage = new File(temporaryDir, 'classes')
             def output = report.get().asFile
             output.parentFile.mkdirs()
+            delete(output)
 
             def log = ''
             Integer exit = null
@@ -204,7 +216,7 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
                 }
                 scan = readScan(log, exit, actual, coverage.reasons)
             } catch (Exception failure) {
-                coverage.reasons.add(failure.message ?: failure.class.simpleName)
+                throw new GradleException("Forbidden APIs failed to prepare or run ${taskName}", failure)
             }
 
             def lines = ['Forbidden APIs 3.11', "Class patterns: ${includes.join(', ')}",
@@ -221,16 +233,16 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
             if (taskName == 'forbiddenResourceScan') {
                 lines.addAll(describeResourceFindings(scan.findings))
             }
-            if (scan.status in ['ERROR', 'INCOMPLETE']) {
-                log = log.readLines().findAll { !it.contains(' class file(s) for forbidden API invocations') }.join('\n')
-            }
             def body = lines.join('\n') + '\n' + log.stripTrailing() + '\n'
             output.setText(body, 'UTF-8')
             logger.lifecycle("${taskName}: ${scan.status} (see ${output})")
 
             def signaturesFound = scan.findings.collect { it[0] }
+            if (scan.status == 'ERROR') {
+                throw new GradleException("Forbidden APIs failed for ${taskName} (exit ${exit}). " +
+                        "See ${output}\n${log.readLines().takeRight(12).join('\n')}")
+            }
             if ((options.status != null && options.status != scan.status) ||
-                    (options.status == null && scan.status == 'ERROR') ||
                     (options.evidence ?: []).any { !body.contains(it) } ||
                     (expectedMethods != null && signaturesFound.countBy { it } != expectedMethods.countBy { it })) {
                 throw new GradleException("Unexpected Forbidden APIs result. See ${output}")
@@ -350,10 +362,10 @@ def coverageProbes = [
     coverageProbe('forbiddenCoverageEmpty', ["${fixturePackage}.empty.*".toString()], [asyncSignatures], [],
             [status: 'INCOMPLETE', evidence: ['Expected area has no classes']]),
     coverageProbe('forbiddenCoverageClean', ['io.blaster.architecture.fixtures.runtime.AsyncCalls$DerivedFuture'],
-            [asyncSignatures], [], [status: 'CLEAN']),
-    coverageProbe('forbiddenCoverageScannerError', before, [file('gradle/quality/fixtures/forbidden-invalid.txt')], [],
-            [status: 'ERROR', evidence: ['methodMissingFromJdk25()']])
+            [asyncSignatures], [], [status: 'CLEAN'])
 ]
+// This task is an intentionally failing technical-error probe, invoked directly.
+coverageProbe('forbiddenCoverageScannerError', before, [file('gradle/quality/fixtures/forbidden-invalid.txt')], [], [:])
 tasks.register('forbiddenApisProbe') {
     group = 'verification'
     description = 'Compare Forbidden APIs and ArchUnit against direct and indirect runtime call fixtures.'
