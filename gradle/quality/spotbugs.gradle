@@ -14,8 +14,10 @@ def reports = [':blaster-core', ':blaster-http-netty', ':blaster-data-jdbc'].col
         classpath = spotBugsTool
         mainClass = 'edu.umd.cs.findbugs.LaunchAppropriateUI'
         javaLauncher = producer.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+        dependsOn producer.tasks.named(production.classesTaskName), production.compileClasspath
         inputs.files(production.output.classesDirs).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.files(production.compileClasspath).withNormalizer(ClasspathNormalizer)
+        inputs.property('launcher', javaLauncher.map { it.metadata.javaRuntimeVersion })
         inputs.file(candidateRules).withPathSensitivity(PathSensitivity.NONE)
         outputs.file(report)
         ignoreExitValue = true
