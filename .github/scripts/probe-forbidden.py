@@ -82,7 +82,7 @@ def verify(root, added):
     assert [c for c in classes if c.startswith('independent.')] == (
         ['independent.Bridge', 'independent.Isolated', 'independent.Isolated$Nested'] if added else [])
 
-    for name, count in [('Clock', 4 if added else 0), ('Executor', 5 if added else 0), ('Resource', 9 + int(added))]:
+    for name, count in [('Clock', 4 if added else 0), ('Executor', 5 if added else 0), ('Resource', 10 + int(added))]:
         text = report(root, name)
         for label in ('Expected', 'Actual'):
             assert sorted(re.findall(f'^{label}: (.+)$', text, re.M)) == classes
@@ -130,17 +130,26 @@ tasks.named('runtimeCoverageInventory') {
     build.write_text(saved, encoding='utf-8')
     probe.unlink()
 
-    start = 'Thread.startVirtualThread(() -> {'
-    for label, replacement, reviews, missing in [
-            ('move', 'launch();\n        }\n    }\n\n    private void launch() {\n        {\n            ' + start, 1, 1),
-            ('duplicate', 'Thread.startVirtualThread(() -> {});\n            ' + start, 2, 0),
-            ('reference', 'java.util.function.Consumer<Runnable> launch = Thread::startVirtualThread;\n'
-                          '            launch.accept(() -> {', 1, 1),
-            ('remove', 'java.util.concurrent.CompletableFuture.runAsync(() -> {', 0, 1)]:
-        control.write_text(original.replace(start, replacement), encoding='utf-8')
+    start = 'Thread.startVirtualThread(publication);'
+    assert original.count(start) == 1
+    moved = original.replace(start, 'launch(publication);').replace(
+        '    private void forceStop()', '    private void launch(Runnable publication) {\n'
+        '        ' + start + '\n    }\n\n    private void forceStop()')
+    for label, changed, reviews, missing in [
+            ('move', moved, 1, 1),
+            ('duplicate', original.replace(start, 'Thread.startVirtualThread(() -> {});\n                ' + start), 2, 0),
+            ('reference', original.replace(start,
+                'java.util.function.Consumer<Runnable> launch = Thread::startVirtualThread;\n'
+                '                launch.accept(publication);'), 1, 1),
+            ('remove', original.replace(start, 'java.util.concurrent.CompletableFuture.runAsync(publication);'), 0, 1)]:
+        control.write_text(changed, encoding='utf-8')
         run(root, 'forbiddenResourceScan')
         text = report(root, 'Resource')
-        assert text.count('Ownership review:') == reviews and text.count('Missing ownership site:') == missing, label
+        fallback = ('Ownership review: io.blaster.core.internal.lifecycle.RejectedSubmission#start('
+                    'Ljava/lang/Runnable;Ljava/util/concurrent/RejectedExecutionException;)V calls '
+                    'java.lang.Thread$Builder#start(java.lang.Runnable)')
+        assert text.count(fallback) == 1
+        assert text.count('Ownership review:') == reviews + 1 and text.count('Missing ownership site:') == missing, label
         assert text.count('Documented owner:') == 8
         print(f'PASS Resource {label}', flush=True)
 

@@ -16,6 +16,7 @@ import java.util.List;
 /** Joins scanner locations to the actual instructions, including method references. */
 public final class ResourceOwnership {
     private static final String START = "java.lang.Thread#startVirtualThread(java.lang.Runnable)";
+    private static final String BUILDER_START = "java.lang.Thread$Builder#start(java.lang.Runnable)";
     private static final String UNSTARTED = "java.lang.Thread$Builder#unstarted(java.lang.Runnable)";
     private static final String TIMER = "java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)";
     private static final String THREAD_TYPE = "(Ljava/lang/Runnable;)Ljava/lang/Thread;";
@@ -128,6 +129,7 @@ public final class ResourceOwnership {
     private static boolean matchesTarget(String signature, String target) {
         return switch (signature) {
             case START -> target.equals("java/lang/Thread.startVirtualThread" + THREAD_TYPE);
+            case BUILDER_START -> target.equals("java/lang/Thread$Builder$OfPlatform.start" + THREAD_TYPE);
             case UNSTARTED -> target.equals("java/lang/Thread$Builder$OfVirtual.unstarted" + THREAD_TYPE);
             case TIMER -> target.equals("java/util/concurrent/ScheduledThreadPoolExecutor.<init>(I)V");
             default -> false;
