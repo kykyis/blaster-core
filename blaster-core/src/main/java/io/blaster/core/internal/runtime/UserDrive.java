@@ -60,7 +60,23 @@ public final class UserDrive {
     public Failure run() {
         control.wakeDriverOnStop(() -> notifications.offer(WAKE));
         try {
-            var scheduled = startUsers();
+            var settings = plan.settings();
+            ScheduledDrive scheduled = null;
+            if (!plan.schedules().isEmpty()) {
+                long end = plan.profileDuration().toNanos();
+                timer.schedule(origin + end, control::completeUserAdmission);
+                scheduled = new ScheduledDrive(this, control, plan.schedules());
+                scheduled.run(end);
+            } else if (plan.openProfile() != null) {
+                runOpen(plan.openProfile());
+            } else if (settings.scheduledClosed()) {
+                var curve = plan.closedProfile() == null
+                        ? new ClosedProfile(settings.users(), settings.users(), settings.iterations().window())
+                        : plan.closedProfile();
+                runClosed(curve);
+            } else {
+                launchFixedUsers(settings.users());
+            }
 
             control.completeUserAdmission();
 
@@ -78,29 +94,12 @@ public final class UserDrive {
         }
     }
 
-    private ScheduledDrive startUsers() {
-        var settings = plan.settings();
-        ScheduledDrive scheduled = null;
-        if (!plan.schedules().isEmpty()) {
-            long end = plan.profileDuration().toNanos();
-            timer.schedule(origin + end, control::completeUserAdmission);
-            scheduled = new ScheduledDrive(this, control, plan.schedules());
-            scheduled.run(end);
-        } else if (plan.openProfile() != null) {
-            runOpen(plan.openProfile());
-        } else if (settings.scheduledClosed()) {
-            var curve = plan.closedProfile() == null
-                    ? new ClosedProfile(settings.users(), settings.users(), settings.iterations().window())
-                    : plan.closedProfile();
-            runClosed(curve);
-        } else {
-            for (int i = 0; i < settings.users(); i++) {
-                if (launch(() -> true, i + 1 == settings.users()) != VuAdmission.Status.STARTED) {
-                    break;
-                }
+    private void launchFixedUsers(int count) {
+        for (int i = 0; i < count; i++) {
+            if (launch(() -> true, i + 1 == count) != VuAdmission.Status.STARTED) {
+                break;
             }
         }
-        return scheduled;
     }
 
     private void runClosed(ClosedProfile profile) {
