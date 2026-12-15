@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import io.blaster.api.failure.Failure;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.lifecycle.Lifecycle;
+import io.blaster.core.lifecycle.ScopeContext;
 import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.RunPlan;
@@ -70,6 +71,15 @@ class ScenarioCleanupOrderTest {
         }
 
         var outcome = RunFixtures.result(handle);
+        assertFailures(outcome, runTeardown, first, second);
+        var cleanup = assertThrows(ExecutionException.class,
+                () -> handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
+        assertSame(first, cleanup.getCause());
+        assertArrayEquals(new Throwable[]{second}, cleanup.getSuppressed());
+    }
+
+    private static void assertFailures(RunOutcome outcome, AtomicReference<ScopeResult> runTeardown, Throwable first,
+            Throwable second) {
         assertEquals(RunOutcome.Status.FAILED, outcome.status());
         assertSame(first, runTeardown.get().failure().cause());
         assertSame(first, outcome.failure().cause());
@@ -77,10 +87,6 @@ class ScenarioCleanupOrderTest {
         assertEquals(List.of(first, second), outcome.cleanupFailures().stream().map(Failure::cause).toList());
         assertSame(first, outcome.scenarios().get("short").failure().cause());
         assertSame(second, outcome.scenarios().get("long").failure().cause());
-        var cleanup = assertThrows(ExecutionException.class,
-                () -> handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
-        assertSame(first, cleanup.getCause());
-        assertArrayEquals(new Throwable[]{second}, cleanup.getSuppressed());
     }
 
     private static ScenarioPlan scenario(String id, CountDownLatch entered, CountDownLatch release,
@@ -89,8 +95,13 @@ class ScenarioCleanupOrderTest {
             entered.countDown();
             RunFixtures.await(release);
             return null;
-        }), new Lifecycle<>(scope -> scope.registerResource(resource), (scope, result) -> {
+        }), failingTeardown(failure, resource), Lifecycle.none());
+    }
+
+    private static Lifecycle<ScopeContext, ScopeResult> failingTeardown(RuntimeException failure,
+            AutoCloseable resource) {
+        return new Lifecycle<>(scope -> scope.registerResource(resource), (scope, result) -> {
             throw failure;
-        }), Lifecycle.none());
+        });
     }
 }
