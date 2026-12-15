@@ -1,6 +1,8 @@
 package io.blaster.core.run;
 
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -49,5 +51,34 @@ class RunnerFinalizationTest {
         assertSame(fault, outcome.getCause());
         assertSame(outcome, cleanup);
         assertTrue(closed.get());
+    }
+
+    @Test
+    void blockedOutcomeObserverDoesNotDelayCleanupFailure() throws Exception {
+        var handle = new RunHandle(UUID.randomUUID(), () -> {
+        });
+        var cause = new IllegalStateException("Finalization failed");
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var observer = handle.outcome().whenComplete((outcome, failure) -> {
+            entered.countDown();
+            RunFixtures.await(release);
+        });
+
+        var coordinator = Thread.startVirtualThread(() -> handle.failFinalization(cause));
+        try {
+            RunFixtures.await(entered);
+            var cleanup = assertThrows(ExecutionException.class,
+                    () -> handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
+            assertSame(cause, cleanup.getCause());
+            assertFalse(observer.toCompletableFuture().isDone());
+        } finally {
+            release.countDown();
+            assertTrue(coordinator.join(java.time.Duration.ofSeconds(5)));
+        }
+
+        var observed = assertThrows(ExecutionException.class,
+                () -> observer.toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
+        assertSame(cause, observed.getCause());
     }
 }
