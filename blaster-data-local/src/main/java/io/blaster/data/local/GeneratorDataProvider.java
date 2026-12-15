@@ -167,24 +167,10 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
                         throw new IllegalArgumentException("Invalid template token");
                     }
 
-                    var token = template.substring(i, end).split(":", -1);
-                    if (token.length != 2 || !token[1].matches("[0-9]{1,5}")) {
-                        throw new IllegalArgumentException("Invalid template token");
-                    }
-                    int count = Integer.parseInt(token[1]);
-                    if (count < 1) {
-                        throw new IllegalArgumentException("Template token length must be positive");
-                    }
-
-                    var alphabet = switch (token[0]) {
-                        case "digit" -> DIGIT;
-                        case "alpha" -> ALPHA;
-                        default -> throw new IllegalArgumentException("Unknown template token");
-                    };
-
+                    var part = parseToken(template.substring(i, end));
                     addLiteral(parts, literal);
-                    parts.add(new Part(null, alphabet, count));
-                    length += count;
+                    parts.add(part);
+                    length += part.length();
                     i = end + 1;
                 } else {
                     throw new IllegalArgumentException("Unescaped template brace");
@@ -195,6 +181,25 @@ public final class GeneratorDataProvider implements DataProvider<GeneratorDataPr
             }
             addLiteral(parts, literal);
             return List.copyOf(parts);
+        }
+
+        private static Part parseToken(String text) {
+            var token = text.split(":", -1);
+            if (token.length != 2 || !token[1].matches("[0-9]{1,5}")) {
+                throw new IllegalArgumentException("Invalid template token");
+            }
+
+            int count = Integer.parseInt(token[1]);
+            if (count < 1) {
+                throw new IllegalArgumentException("Template token length must be positive");
+            }
+
+            var alphabet = switch (token[0]) {
+                case "digit" -> DIGIT;
+                case "alpha" -> ALPHA;
+                default -> throw new IllegalArgumentException("Unknown template token");
+            };
+            return new Part(null, alphabet, count);
         }
 
         private static void addLiteral(List<Part> parts, StringBuilder literal) {
