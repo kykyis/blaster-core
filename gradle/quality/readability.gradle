@@ -45,7 +45,8 @@ def scopeDefinitions = [
         production: 'gradle-main-java-v1',
         tests: 'gradle-test-java-v1',
         standalone: 'standalone-examples-v1',
-        starter: 'cli-starter-java-v1'
+        starter: 'cli-starter-java-v1',
+        tooling: 'repository-tooling-java-v1'
 ]
 def scopeNames = scopeDefinitions.keySet().toList()
 def inventoryDirectory = layout.buildDirectory.dir('reports/readability/inputs')
@@ -58,11 +59,9 @@ def collectReadabilityInputs = {
         }
         sources[scope].addAll(entries)
     }
-    def sourceDirectories = []
     subprojects.each { module ->
         def sets = module.extensions.findByType(SourceSetContainer)
         if (sets != null) {
-            sets.each { sourceDirectories.addAll(it.java.srcDirs) }
             if (module.path != ':architecture-tests') {
                 recordTarget('production', "${module.path} main", sets.main.allJava.files)
             }
@@ -86,14 +85,17 @@ def collectReadabilityInputs = {
             }
         }
     }
-    def checkoutRoots = (subprojects.collect { it.file('src') } + sourceDirectories + file('examples')).toSet()
-    def checkoutSources = checkoutRoots.collectMany { root ->
-        fileTree(root) {
-            include '**/*.java'
-            exclude '**/build/**', '**/.gradle/**'
-        }.files
-    }.collect { relativePath(it.canonicalFile) }.toSet()
-    (checkoutSources - assigned.keySet()).each { path -> problems.add("Unregistered Java input: ${path}") }
+    def checkoutSources = fileTree(projectDir) {
+        include '**/*.java'
+        exclude '**/.git/**', '**/build/**', '**/.gradle/**'
+    }.files
+    def checkoutPaths = checkoutSources.collect { relativePath(it.canonicalFile) }.toSet()
+    sources.tooling.addAll(checkoutSources.findAll { source ->
+        relativePath(source.canonicalFile) !in assigned.keySet()
+    })
+    (assigned.keySet() - checkoutPaths).each { path ->
+        problems.add("Java input outside the checkout inventory: ${path}")
+    }
     if (!problems.empty) {
         throw new GradleException(problems.sort().join('\n'))
     }
@@ -129,7 +131,7 @@ def registerReport = { String taskName, String scope ->
         group = 'verification'
         description = "Report readability diagnostics in ${scope} Java sources."
         dependsOn inventory
-        def extraRules = scope == 'production' ? pilotRuleSets : []
+        def extraRules = scope in ['production', 'tooling'] ? pilotRuleSets : []
         classpath = extraRules ? files(pmdTool, compileRules) : pmdTool
         mainClass = 'net.sourceforge.pmd.cli.PmdCli'
         javaLauncher = pmdLauncher
