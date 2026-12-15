@@ -46,28 +46,18 @@ def hasRole = { String type, List<String> selectors ->
     }
 }
 
-def startHelper = 'java.lang.Thread#startVirtualThread(java.lang.Runnable)'
-def resourceOwnership = [
-    'io.blaster.core.internal.data.PoolCancellation$Cursor': [(startHelper): 1],
-    'io.blaster.core.internal.data.PrefetchPool': [
-        'java.lang.Thread$Builder#unstarted(java.lang.Runnable)': 1,
-        (startHelper): 1
-    ],
-    'io.blaster.core.internal.runtime.RunControl': [(startHelper): 2],
-    'io.blaster.core.internal.runtime.VuControl': [(startHelper): 1],
-    'io.blaster.core.internal.time.ScheduledDeadlineTimer': [
-        'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)': 1
-    ],
-    'io.blaster.core.run.RunHandle': [(startHelper): 1],
-    'io.blaster.core.run.Runner': [(startHelper): 1]
-]
-def describeResourceFindings = { List invocations ->
-    def counts = invocations.countBy { signature, owner, location -> [owner, signature] }
-    invocations.collect { signature, owner, location ->
-        def category = counts[[owner, signature]] == resourceOwnership[owner]?.get(signature)
-                ? 'Documented owner' : 'Ownership review'
-        "${category}: ${owner} (${location}) calls ${signature}"
-    }.sort()
+def ownershipClasspath = architecture.sourceSets.test.runtimeClasspath
+def describeResourceFindings = { ForbiddenScanTask task, File stage, List invocations ->
+    def findings = new File(task.temporaryDir, 'findings.tsv')
+    def ownership = new File(task.temporaryDir, 'ownership.txt')
+    findings.setText(invocations.collect { it.join('\t') }.join('\n'), 'UTF-8')
+    task.execOperations.javaexec { spec ->
+        spec.executable launcher.get().executablePath.asFile.absolutePath
+        spec.classpath ownershipClasspath
+        spec.mainClass = 'io.blaster.architecture.ResourceOwnership'
+        spec.args stage, findings, ownership
+    }
+    ownership.readLines('UTF-8')
 }
 
 def stagedClasses = { File root ->
@@ -174,7 +164,7 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
             inputs.files(coverageFile).withPathSensitivity(PathSensitivity.NONE)
         }
         if (taskName == 'forbiddenResourceScan') {
-            inputs.property('resourceOwnership', resourceOwnership)
+            inputs.files(ownershipClasspath).withNormalizer(ClasspathNormalizer)
         }
         outputs.file(report)
         doLast { ForbiddenScanTask scanTask ->
@@ -232,7 +222,7 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
             }
             lines.addAll(coverage.reasons)
             if (taskName == 'forbiddenResourceScan') {
-                lines.addAll(describeResourceFindings(scan.findings))
+                lines.addAll(describeResourceFindings(scanTask, stage, scan.findings))
             }
             def body = lines.join('\n') + '\n' + log.stripTrailing() + '\n'
             output.setText(body, 'UTF-8')

@@ -86,7 +86,10 @@ def forbidden(report, scope):
     metadata = {'version': header[1], 'patterns': header[2],
                 'configuration': sha256(QUALITY / f'forbidden-{scope}.txt')}
     if scope == 'resource':
-        metadata['ownership'] = Counter(re.findall(r'^(Documented owner|Ownership review):', text, re.M))
+        ownership = Counter(re.findall(r'^(Documented owner|Ownership review|Missing ownership site):', text, re.M))
+        if ownership['Documented owner'] + ownership['Ownership review'] != len(findings):
+            raise ReportError('Resource ownership count does not match findings')
+        metadata['ownership'] = ownership
     return metadata, findings, []
 
 
@@ -100,6 +103,9 @@ def comparison(tool, scope, data, accepted):
     lines = [f'- **{label}** · {len(findings) + len(ambiguous)} findings']
     for category, count in sorted(metadata.get('ownership', {}).items()):
         lines.append(f'  - {category} · {count}')
+    if scope == 'resource' and any(key != 'Documented owner' for key in metadata['ownership']):
+        lines[0] += ' · ownership changed, review required'
+        return lines
     if accepted is None:
         lines[0] += ' · baseline missing'
         return lines
