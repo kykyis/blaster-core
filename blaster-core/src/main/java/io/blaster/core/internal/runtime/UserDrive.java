@@ -161,11 +161,7 @@ public final class UserDrive {
 
             if (cursor >= dueCount) {
                 long wakeAt = cursor < profile.total() ? profile.offsetOf(cursor) : end;
-                var pending = control.nextOpenArrival();
-                if (pending != null) {
-                    wakeAt = Math.min(wakeAt, pending.expiresAt());
-                }
-                awaitAt(wakeAt);
+                awaitAt(nextWakeup(wakeAt, control.nextOpenArrival()));
                 continue;
             }
 
@@ -177,25 +173,21 @@ public final class UserDrive {
             var status = control.nextOpenArrival() == null
                     ? launchArrival(arrival, false, () -> profile.dueBy(elapsed()) == dueCount)
                     : VuAdmission.Status.AT_CAPACITY;
-            boolean retry = handleOpenAdmission(status, profile, dueCount, end, arrival, wait);
-            if (retry) {
-                continue;
+
+            if (status == VuAdmission.Status.ADMISSION_CLOSED) {
+                if (control.stopped() || elapsed() >= end || profile.dueBy(elapsed()) > dueCount) {
+                    continue;
+                }
+                control.openArrivalExpired(false);
+            } else if (status == VuAdmission.Status.AT_CAPACITY) {
+                control.openCapacityBlocked(arrival, wait);
             }
             cursor++;
         }
     }
 
-    private boolean handleOpenAdmission(VuAdmission.Status status, OpenProfile profile, long dueCount, long end,
-            Arrival arrival, ArrivalWait wait) {
-        if (status == VuAdmission.Status.ADMISSION_CLOSED) {
-            if (control.stopped() || elapsed() >= end || profile.dueBy(elapsed()) > dueCount) {
-                return true;
-            }
-            control.openArrivalExpired(false);
-        } else if (status == VuAdmission.Status.AT_CAPACITY) {
-            control.openCapacityBlocked(arrival, wait);
-        }
-        return false;
+    private static long nextWakeup(long nextArrival, Arrival pending) {
+        return pending == null ? nextArrival : Math.min(nextArrival, pending.expiresAt());
     }
 
     private static Arrival arrival(OpenProfile profile, long cursor, long end, ArrivalWait wait) {
