@@ -17,6 +17,7 @@ import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
+import io.blaster.core.internal.lifecycle.RejectedSubmission;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.UserDrive;
@@ -233,7 +234,8 @@ public final class Runner {
                     var scenario = scopes.get(id);
                     var result = control.scenarioResult(id, true);
                     earlyCleanup.put(id, CompletableFuture.runAsync(
-                            () -> closeScenario(scenario, result, control), Thread::startVirtualThread));
+                            () -> closeScenario(scenario, result, control),
+                            RejectedSubmission.withFallback(Thread::startVirtualThread)));
                 }).run();
             }
         } catch (Throwable cause) {
