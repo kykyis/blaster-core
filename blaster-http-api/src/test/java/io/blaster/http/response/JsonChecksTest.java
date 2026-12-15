@@ -53,6 +53,16 @@ class JsonChecksTest {
     }
 
     @Test
+    void comparesNestedNullWithoutTreatingMissingFieldsAsNull() throws Exception {
+        var response = raw("{\"items\":[{\"value\":null}]}");
+        var same = raw("{\"items\":[{\"value\":null}]}").asJson().body();
+        var missing = raw("{\"items\":[{\"other\":null}]}").asJson().body();
+
+        assertTrue(equalTo(jsonPointer(""), same).evaluate(response).passed());
+        assertFalse(equalTo(jsonPointer(""), missing).evaluate(response).passed());
+    }
+
+    @Test
     void snapshotsExpectedTreesAndPreservesJsonDecodingFailures() throws Exception {
         var expected = (ObjectNode) raw("{\"id\":1}").asJson().body();
         var check = equalTo(jsonPointer(""), expected);
