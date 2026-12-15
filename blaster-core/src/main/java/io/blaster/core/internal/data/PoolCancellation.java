@@ -7,6 +7,7 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import io.blaster.api.data.DataRow;
+import io.blaster.core.internal.lifecycle.RejectedSubmission;
 import io.blaster.spi.data.DataBatch;
 import io.blaster.spi.data.DataCursor;
 
@@ -78,7 +79,7 @@ public final class PoolCancellation {
                 } catch (Exception | Error failure) {
                     return failure;
                 }
-            }, Thread::startVirtualThread);
+            }, RejectedSubmission.withFallback(Thread::startVirtualThread));
         }
 
         @Override
