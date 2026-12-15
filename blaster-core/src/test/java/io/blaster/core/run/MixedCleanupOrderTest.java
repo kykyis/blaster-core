@@ -40,37 +40,11 @@ class MixedCleanupOrderTest {
         var userFailure = new IllegalArgumentException("User teardown failed");
         var runTeardown = new AtomicReference<ScopeResult>();
 
-        var shortScenario = new ScenarioPlan("short", ignored -> action("short", user -> {
-            enteredShort.countDown();
-            RunFixtures.await(releaseShort);
-            return null;
-        }), new Lifecycle<>(scope -> scope.registerResource(() -> {
-            scenarioFailed.countDown();
-            if (!userFirst) {
-                RunFixtures.await(releaseFirstCleanup);
-            }
-        }), (scope, result) -> {
-            throw scenarioFailure;
-        }), Lifecycle.none());
-        var longScenario = new ScenarioPlan("long", ignored -> action("long", user -> {
-            enteredLong.countDown();
-            RunFixtures.await(releaseLong);
-            return null;
-        }), Lifecycle.none(), new Lifecycle<>(user -> user.registerResource(() -> {
-            userFailed.countDown();
-            if (userFirst) {
-                RunFixtures.await(releaseFirstCleanup);
-            }
-        }), (user, result) -> {
-            throw userFailure;
-        }));
-        var scheduled = RunPlan.scheduled(List.of(shortScenario, longScenario), List.of(
-                ScenarioSchedule.closed("short", new ClosedProfile(1, 1, Duration.ofNanos(100))),
-                ScenarioSchedule.closed("long", new ClosedProfile(1, 1, Duration.ofNanos(1_000)))), 2);
-        var plan = new RunPlan(scheduled.scenarios(), scheduled.settings(),
-                new Lifecycle<>(scope -> {
-                }, (scope, result) -> runTeardown.set(result)),
-                null, null, null, null, scheduled.schedules());
+        var shortScenario = shortScenario(enteredShort, releaseShort, scenarioFailed, userFirst,
+                releaseFirstCleanup, scenarioFailure);
+        var longScenario = longScenario(enteredLong, releaseLong, userFailed, userFirst,
+                releaseFirstCleanup, userFailure);
+        var plan = scheduledPlan(shortScenario, longScenario, runTeardown);
 
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(plan);
@@ -102,6 +76,64 @@ class MixedCleanupOrderTest {
         var first = userFirst ? userFailure : scenarioFailure;
         var second = userFirst ? scenarioFailure : userFailure;
         var outcome = RunFixtures.result(handle);
+        assertFailures(outcome, runTeardown, first, second, scenarioFailure, userFailure);
+        assertCleanupFailures(handle, first, second);
+    }
+
+    private static RunPlan scheduledPlan(ScenarioPlan shortScenario, ScenarioPlan longScenario,
+            AtomicReference<ScopeResult> runTeardown) {
+        var scheduled = RunPlan.scheduled(List.of(shortScenario, longScenario), List.of(
+                ScenarioSchedule.closed("short", new ClosedProfile(1, 1, Duration.ofNanos(100))),
+                ScenarioSchedule.closed("long", new ClosedProfile(1, 1, Duration.ofNanos(1_000)))), 2);
+        return new RunPlan(scheduled.scenarios(), scheduled.settings(),
+                new Lifecycle<>(scope -> {
+                }, (scope, result) -> runTeardown.set(result)),
+                null, null, null, null, scheduled.schedules());
+    }
+
+    private static void assertCleanupFailures(RunHandle handle, Throwable first, Throwable second) {
+        var cleanup = assertThrows(ExecutionException.class,
+                () -> handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
+        assertSame(first, cleanup.getCause());
+        assertArrayEquals(new Throwable[]{second}, cleanup.getSuppressed());
+    }
+
+    private static ScenarioPlan shortScenario(CountDownLatch enteredShort, CountDownLatch releaseShort,
+            CountDownLatch scenarioFailed, boolean userFirst, CountDownLatch releaseFirstCleanup,
+            RuntimeException scenarioFailure) {
+        return new ScenarioPlan("short", ignored -> action("short", user -> {
+            enteredShort.countDown();
+            RunFixtures.await(releaseShort);
+            return null;
+        }), new Lifecycle<>(scope -> scope.registerResource(() -> {
+            scenarioFailed.countDown();
+            if (!userFirst) {
+                RunFixtures.await(releaseFirstCleanup);
+            }
+        }), (scope, result) -> {
+            throw scenarioFailure;
+        }), Lifecycle.none());
+    }
+
+    private static ScenarioPlan longScenario(CountDownLatch enteredLong, CountDownLatch releaseLong,
+            CountDownLatch userFailed, boolean userFirst, CountDownLatch releaseFirstCleanup,
+            RuntimeException userFailure) {
+        return new ScenarioPlan("long", ignored -> action("long", user -> {
+            enteredLong.countDown();
+            RunFixtures.await(releaseLong);
+            return null;
+        }), Lifecycle.none(), new Lifecycle<>(user -> user.registerResource(() -> {
+            userFailed.countDown();
+            if (userFirst) {
+                RunFixtures.await(releaseFirstCleanup);
+            }
+        }), (user, result) -> {
+            throw userFailure;
+        }));
+    }
+
+    private static void assertFailures(RunOutcome outcome, AtomicReference<ScopeResult> runTeardown, Throwable first,
+            Throwable second, Throwable scenarioFailure, Throwable userFailure) {
         assertEquals(RunOutcome.Status.FAILED, outcome.status());
         assertSame(first, runTeardown.get().failure().cause());
         assertSame(first, outcome.failure().cause());
@@ -113,10 +145,6 @@ class MixedCleanupOrderTest {
                 .orElseThrow();
         assertSame(userFailure, failedUser.failure().cause());
         assertSame(userFailure, failedUser.cleanupFailures().getFirst().cause());
-        var cleanup = assertThrows(ExecutionException.class,
-                () -> handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
-        assertSame(first, cleanup.getCause());
-        assertArrayEquals(new Throwable[]{second}, cleanup.getSuppressed());
     }
 
     @ParameterizedTest
