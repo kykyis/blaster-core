@@ -530,30 +530,11 @@ public final class RunYaml {
 
                 var memberPath = path + "/members";
                 var members = mapping(group.get("members"), memberPath);
-                for (var key : members.keySet()) {
-                    if (exclusions.containsKey(key)) {
-                        continue;
-                    }
-                    var itemPath = memberPath + "/" + escape(key);
-                    var entry = byName.get(key);
-                    if (entry == null || entry.model() != null || !assigned.add(key)) {
-                        throw error(Kind.SEMANTIC, itemPath,
-                                "Member must name an unassigned scenario without its own model");
-                    }
-                }
+                validateMembers(members, byName, assigned, memberPath);
 
-                var weights = new LinkedHashMap<String, Integer>();
-                for (var entry : entries) {
-                    var key = entry.name();
-                    if (members.containsKey(key)) {
-                        weights.put(key, integer(members.get(key), memberPath + "/" + escape(key), 0));
-                    }
-                }
+                var weights = groupWeights(members, entries, memberPath);
                 if (weights.isEmpty() && !members.isEmpty()) {
                     continue;
-                }
-                if (weights.values().stream().noneMatch(weight -> weight > 0)) {
-                    throw error(Kind.SEMANTIC, memberPath, "At least one weight must be positive");
                 }
 
                 groups.add(new ClosedConfig.Group(name, model(group.get("model"), path + "/model", cap, null), weights,
@@ -568,6 +549,38 @@ public final class RunYaml {
             }
         }
         return groups;
+    }
+
+    private void validateMembers(Map<String, Node> members, Map<String, ClosedConfig.Entry> byName,
+            java.util.Set<String> assigned, String memberPath) {
+        for (var key : members.keySet()) {
+            if (exclusions.containsKey(key)) {
+                continue;
+            }
+            var itemPath = memberPath + "/" + escape(key);
+            var entry = byName.get(key);
+            if (entry == null || entry.model() != null || !assigned.add(key)) {
+                throw error(Kind.SEMANTIC, itemPath,
+                        "Member must name an unassigned scenario without its own model");
+            }
+        }
+
+    }
+
+    private Map<String, Integer> groupWeights(Map<String, Node> members, List<ClosedConfig.Entry> entries,
+            String memberPath) {
+        var weights = new LinkedHashMap<String, Integer>();
+        for (var entry : entries) {
+            var key = entry.name();
+            if (members.containsKey(key)) {
+                weights.put(key, integer(members.get(key), memberPath + "/" + escape(key), 0));
+            }
+        }
+
+        if (!(weights.isEmpty() && !members.isEmpty()) && weights.values().stream().noneMatch(weight -> weight > 0)) {
+            throw error(Kind.SEMANTIC, memberPath, "At least one weight must be positive");
+        }
+        return weights;
     }
 
     private ClosedConfig.Model model(Node node, String path, int cap, BigDecimal tph) {
