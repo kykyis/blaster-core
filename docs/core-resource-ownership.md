@@ -17,12 +17,25 @@ This inventory records direct thread and executor creation in Core production co
 
 ## Creation and submission failures
 
+If the virtual thread scheduler rejects a lifecycle helper with
+`RejectedExecutionException`, `RejectedSubmission.start` starts the same
+task once on a dedicated daemon platform thread. The original owner keeps
+the same completion boundary. For example, cursor close still joins the
+cancellation future and scenario cleanup still precedes parent cleanup.
+No fallback task runs inline on the caller or under the run state lock.
+This path can create one platform thread per rejected task. It does not
+guarantee delivery under resource exhaustion.
+
+The table describes failures that propagate after this recovery attempt
+or bypass it. If the fallback launch also fails, its failure is suppressed
+on the original rejection.
+
 | Site | Failure path |
 | --- | --- |
 | Run coordinator | If handoff, `ThreadFactory.newThread` or `Thread.start` throws a runtime exception or error, `Runner.start` closes the transferred resources and then the timer. It suppresses distinct cleanup failures on the original failure, restores interrupt status when needed, and calls `failFinalization` if a handle was published. It rethrows the original failure unless the outcome helper fails to start. In that case the helper launch failure propagates instead (see Finalization failure publication below). |
 | Deadline scheduler | Timer construction failure reaches the same rollback in `Runner.start` before handle publication. `ScheduledDeadlineTimer.schedule` passes rejection to the caller. During user arming this reaches admission rollback. During stop it propagates to the stop caller. |
 | Virtual user | If construction, arming or thread start fails before launch completes, `VuAdmission.launch` invokes the start-failure callback, releases the reservation and returns `START_FAILED` with the cause to `UserDrive`. Once the thread starts, failures in the work complete its outcome exceptionally. |
-| Prefetch producer | `PoolBindings` propagates construction and start failures to the enclosing setup. Construction precedes pool registration. A failed start leaves the registered pool available for scope cleanup. Failure to launch the interrupt helper in `stopDelivery` propagates to the cancellation or close caller. |
+| Prefetch producer | `PoolBindings` propagates construction and start failures to the enclosing setup. A construction failure leaves the cursor registered for scope cleanup. A failed start leaves the registered pool available for scope cleanup. Failure to launch the interrupt helper in `stopDelivery` propagates to the cancellation or close caller. |
 | Pool read cancellation | If the cancellation hook or executor submission throws, `Cursor.requestCancel` propagates the failure before assigning the future. After submission, the future carries any source cancellation failure to `Cursor.close`, which closes the source and suppresses a distinct close failure on the cancellation failure. |
 | Early scenario cleanup | If submission throws, `Runner.coordinate` records a setup failure and the cleanup loop closes the scenario directly because it has no future to join. After submission the cleanup loop collects failures from joining the future. |
 | Stop signals and outcome publication | `RunControl.deliver`, `VuControl.cancelAndSignal` and `RunControl.publish` propagate helper launch failures to their callers. A failed launch in the delivery loop stops dispatch of the remaining signals in that batch. |
@@ -31,8 +44,9 @@ This inventory records direct thread and executor creation in Core production co
 `RunHandoffTest` verifies rollback when handoff throws. `VuAdmissionTest` exercises
 failed user startup and slot release. `DeadlineTimerTest` checks rejection after
 close, and `RunnerFinalizationTest` checks publication to both stages after
-resource cleanup. The coordinator factory and helper launch failure paths above
-follow the implementation and lack dedicated failure injection in these tests.
+resource cleanup. `RunHandoffTest` also verifies failure ordering when the
+coordinator factory rejects a handoff. `RejectedSubmissionTest` exercises
+the fallback independently of the primary scheduler.
 
 ## Ownership decisions
 
@@ -42,7 +56,8 @@ The supplied factory or executor remains responsible for allocation.
 `ResourceCalls` exercises usage through those dependencies as well as direct
 constructors, starts, method references and executor factories.
 
-All nine matches remain visible in the diagnostic output. The
+All ten matches remain visible in the diagnostic output. The platform
+thread start in `RejectedSubmission` is flagged for ownership review. The
 [ownership check](../architecture-tests/src/test/java/io/blaster/architecture/ResourceOwnership.java)
 joins each scanner location to the corresponding invocation or method handle
 in the staged class file. A documented site must match the class, JVM method
