@@ -26,7 +26,7 @@ scan readabilityFixtureReport
 python3 .github/scripts/probe-readability.py --pilot all
 check_inventory
 grep -F 'PMD / tooling**' summary.md | grep -F 'baseline missing'
-grep -F 'Forbidden APIs / clock** · incomplete' summary.md > /dev/null
+grep -F 'Forbidden APIs / clock** · 0 findings · incomplete baseline coverage' summary.md > /dev/null
 grep -F 'SpotBugs / blaster-core** · 0 findings' summary.md
 cp summary.md first.md
 scan

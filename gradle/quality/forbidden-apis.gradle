@@ -27,8 +27,7 @@ def roles = [
                      'io.blaster.core.internal.time.*'],
     poolRuntime: ['io.blaster.core.internal.data.*'],
     coordinator: ['io.blaster.core.run.Runner'],
-    actionExecution: ['io.blaster.core.internal.execution.*'],
-    profileTiming: ['io.blaster.core.run.plan.*', 'io.blaster.core.internal.measurement.*'],
+    coreProduction: ['*'],
     outcomePublication: ['io.blaster.core.run.RunHandle'],
     resourceCreation: ['*']
 ]
@@ -274,7 +273,7 @@ def productionScan = { name, roleNames, signatures ->
             [inventory: productionInventory, inventoryTask: ':architecture-tests:runtimeCoverageInventory', roles: roleNames])
 }
 def clockScan = productionScan('forbiddenClockScan',
-        ['elapsedRuntime', 'poolRuntime', 'coordinator', 'actionExecution', 'profileTiming'], timingSignatures)
+        ['coreProduction'], timingSignatures)
 def asyncScan = productionScan('forbiddenExecutorScan',
         ['elapsedRuntime', 'poolRuntime', 'coordinator', 'outcomePublication'], asyncSignatures)
 def resourceScan = productionScan('forbiddenResourceScan', ['resourceCreation'], resourceSignatures)
