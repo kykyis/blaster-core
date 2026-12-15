@@ -152,33 +152,10 @@ public final class RunYaml {
             }
 
             var modelPath = path + "/model";
-            var modelNode = scenario.get("model");
-            if (!grouped.contains(name)) {
-                var defaults = registry == null ? null : registry.defaults(registration, key.equals("path"));
-                var base = settingsNode(defaults, null, "Java defaults", modelPath);
-                modelNode = overlay(overlay(base, common, modelPath), modelNode, modelPath);
-                modelNode = overlay(modelNode, settingsNode(overrides.get(name), modelNode, "Java override", modelPath),
-                        modelPath);
-            } else if (overrides.containsKey(name)) {
-                throw error(Kind.SEMANTIC, modelPath, "Java model overrides require an independent scenario");
-            }
-
-            if (modelNode != null) {
-                validate(modelNode, schemaDefinition("model"), modelPath);
-            }
-
-            BigDecimal tph = scenario.containsKey("tph") ? decimal(scenario.get("tph"), path + "/tph") : null;
-            boolean percent = modelNode != null && mapping(modelNode, modelPath).containsKey("startPercent");
-            if (percent && (tph == null || grouped.contains(name))) {
-                throw error(Kind.SEMANTIC, path + "/tph",
-                        "A percentage model requires an independent scenario with a positive tph");
-            }
-            if (!percent && tph != null) {
-                throw error(Kind.SEMANTIC, path + "/tph", "tph requires an open percentage model");
-            }
-
-            entries.add(new ClosedConfig.Entry(name, registration,
-                    modelNode == null ? null : model(modelNode, modelPath, cap, tph), i));
+            boolean member = grouped.contains(name);
+            var modelNode = effectiveModel(scenario, common, registration, key, name, modelPath, member);
+            var resolved = resolveModel(scenario, modelNode, path, member, cap);
+            entries.add(new ClosedConfig.Entry(name, registration, resolved, i));
         }
 
         for (var override : overrides.keySet()) {
@@ -192,6 +169,42 @@ public final class RunYaml {
         }
 
         return entries;
+    }
+
+    private ClosedConfig.Model resolveModel(Map<String, Node> scenario, Node modelNode, String path, boolean grouped,
+            int cap) {
+        var modelPath = path + "/model";
+        if (modelNode != null) {
+            validate(modelNode, schemaDefinition("model"), modelPath);
+        }
+
+        BigDecimal tph = scenario.containsKey("tph") ? decimal(scenario.get("tph"), path + "/tph") : null;
+        boolean percent = modelNode != null && mapping(modelNode, modelPath).containsKey("startPercent");
+        if (percent && (tph == null || grouped)) {
+            throw error(Kind.SEMANTIC, path + "/tph",
+                    "A percentage model requires an independent scenario with a positive tph");
+        }
+        if (!percent && tph != null) {
+            throw error(Kind.SEMANTIC, path + "/tph", "tph requires an open percentage model");
+        }
+
+        return modelNode == null ? null : model(modelNode, modelPath, cap, tph);
+    }
+
+    private Node effectiveModel(Map<String, Node> scenario, Node common, String registration, String key,
+            String name, String modelPath, boolean grouped) {
+        var modelNode = scenario.get("model");
+        if (grouped) {
+            if (overrides.containsKey(name)) {
+                throw error(Kind.SEMANTIC, modelPath, "Java model overrides require an independent scenario");
+            }
+            return modelNode;
+        }
+
+        var defaults = registry == null ? null : registry.defaults(registration, key.equals("path"));
+        var base = settingsNode(defaults, null, "Java defaults", modelPath);
+        modelNode = overlay(overlay(base, common, modelPath), modelNode, modelPath);
+        return overlay(modelNode, settingsNode(overrides.get(name), modelNode, "Java override", modelPath), modelPath);
     }
 
     private java.util.Set<String> groupMembers(Node node) {
