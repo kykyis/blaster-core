@@ -64,6 +64,39 @@ exited when an outcome becomes readable. Joining publication threads during
 cleanup could block on an observer that is itself waiting for cleanup. Neither
 publication helper owns access to an open cursor or a running user.
 
-The component initiating delayed work owns its cancellation and completion.
-For work scheduled on the per-run timer it retains the ticket and cancels it
-before dependent resources close. The coordinator closes the timer.
+## Deadline and cleanup ownership
+
+`Runner.start` creates one timer per run and transfers it to the coordinator.
+The production timer uses one scheduled executor thread. A ticket cancels a
+queued callback without interrupting one already running. The following sites
+have different ticket lifetimes.
+
+| Work | Initiator and ticket | Cancellation, late delivery and completion |
+| --- | --- | --- |
+| Admission horizon | `UserDrive` schedules `RunControl.completeUserAdmission` for scheduled, open and closed profiles. It does not retain the ticket. | The driver also completes admission when its admission loop ends. The synchronized callback sets the admission boundary only once and closes the workload window only when it is still partial, drained and eligible. A late callback can run until timer shutdown. |
+| Driver wakeup | `UserDrive.awaitAt` schedules a notification and retains the ticket locally. | The driver cancels the ticket in `finally` after its wait. If delivery has already started, the notification can remain in the queue for the driver to consume. |
+| Forced stop | `RunControl.stop` schedules `forceStop` at the grace boundary. The control does not retain the ticket. Fatal abort reserves and delivers signals directly. | The callback checks `finished` and the current force boundary under the control lock, reserves signals there and delivers them outside it. A late callback after finish returns. Signals already reserved are coordinated with preparation and VU cleanup. |
+| Partial snapshot | `RunControl.scheduleSnapshot` schedules `freezeIfDue` at the result boundary. The control does not retain the ticket. | The synchronized callback checks the boundary, `finished` and the existing snapshot before publishing. A partial outcome can become readable while users or cleanup remain active. The selected snapshot is preserved through final cleanup. |
+| VU deadline | `UserDrive.prepareUser` calls `VuControl.arm`; the VU control retains the ticket. | Entering cleanup or discarding the VU marks it cleaning and cancels the ticket. A late callback checks that state before reserving a signal. Cleanup waits outside the lock for any reserved interrupt delivery. |
+| Pool lease and wait | `ExclusivePool` retains the next lease wake ticket and retains each waiting reader's wake ticket locally. | Rescheduling cancels the old lease wake; the reader cancels its ticket in `finally`. A late wake can notify waiters, and a lease callback rechecks expiry against the clock. |
+
+`Runner.runCoordinator` closes the timer after `coordinate` returns, including
+on the exceptional path. Closing the production executor drops pending delayed
+tasks and waits for an executing timer callback to finish. It does not join
+helper threads started by a callback. `DeadlineTimerTest` verifies cancellation,
+shutdown and rejection after close. The coordinator remains responsible for
+waiting for user exit and closing resources even after a partial snapshot has
+been published. `SnapshotCleanupTest` holds a user past the snapshot boundary,
+checks that cleanup remains pending, then releases the user and verifies the
+same outcome and released pool rows after cleanup.
+
+Scenario teardown can run early when a scheduled scenario reaches its end and
+has no remaining users. `Runner.coordinate` stores the submitted future in
+`earlyCleanup` and joins it during final cleanup. Scenarios without a future
+are closed directly. Scenario resources close with their scenario, while run
+teardown and run-owned resources remain under the coordinator until scenario
+cleanup has completed. `ScopedPoolsRunTest` verifies that a neighboring scenario
+can still use the run pool after early scenario teardown. `ScenarioCleanupOrderTest`
+verifies that the first teardown failure remains primary even when its scenario
+finishes cleanup last. The run cleanup stage completes after coordinator cleanup
+and timer close, and reports cleanup failures in recorded order.
