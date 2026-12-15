@@ -14,6 +14,7 @@ import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.OpenProfile;
@@ -173,21 +174,34 @@ public final class UserDrive {
             control.openSchedulerLate(cursor, newest);
             cursor = newest;
 
-            long due = profile.offsetOf(cursor);
-            var arrival = new Arrival(due, wait == null ? end : due + Math.min(end - due, wait.maxAge().toNanos()));
+            var arrival = arrival(profile, cursor, end, wait);
             var status = control.nextOpenArrival() == null
                     ? launchArrival(arrival, false, () -> profile.dueBy(elapsed()) == dueCount)
                     : VuAdmission.Status.AT_CAPACITY;
-            if (status == VuAdmission.Status.ADMISSION_CLOSED) {
-                if (control.stopped() || elapsed() >= end || profile.dueBy(elapsed()) > dueCount) {
-                    continue;
-                }
-                control.openArrivalExpired(false);
-            } else if (status == VuAdmission.Status.AT_CAPACITY) {
-                control.openCapacityBlocked(arrival, wait);
+            boolean retry = handleOpenAdmission(status, profile, dueCount, end, arrival, wait);
+            if (retry) {
+                continue;
             }
             cursor++;
         }
+    }
+
+    private boolean handleOpenAdmission(VuAdmission.Status status, OpenProfile profile, long dueCount, long end,
+            Arrival arrival, ArrivalWait wait) {
+        if (status == VuAdmission.Status.ADMISSION_CLOSED) {
+            if (control.stopped() || elapsed() >= end || profile.dueBy(elapsed()) > dueCount) {
+                return true;
+            }
+            control.openArrivalExpired(false);
+        } else if (status == VuAdmission.Status.AT_CAPACITY) {
+            control.openCapacityBlocked(arrival, wait);
+        }
+        return false;
+    }
+
+    private static Arrival arrival(OpenProfile profile, long cursor, long end, ArrivalWait wait) {
+        long offset = profile.offsetOf(cursor);
+        return new Arrival(offset, wait == null ? end : offset + Math.min(end - offset, wait.maxAge().toNanos()));
     }
 
     private void drainArrivals(long end) {
