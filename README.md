@@ -34,7 +34,18 @@ On Windows, use the same tasks with `gradlew.bat`.
 
 See the [Java code style guide](docs/CODE_STYLE.md) for formatting and review conventions.
 
-Run `./gradlew forbiddenApisReport` to inspect [Core runtime API diagnostics](docs/runtime-api-diagnostics.md).
+Run `./gradlew -PreadabilityPilot=all diagnostics` with Python 3 on PATH to compare the
+working tree with the [diagnostic baseline](gradle/quality/diagnostic-baseline.json).
+Rerun the command after edits, including new files. No commit or clean build is needed.
+Local PMD covers production, tests, standalone examples, the CLI starter and tooling.
+Linux CI adds `-PdiagnosticsPmd=production` to limit PMD to production. Both profiles
+run SpotBugs and [Forbidden APIs](docs/runtime-api-diagnostics.md).
+
+Findings are advisory. Incomplete coverage or a missing or incompatible baseline
+prevents comparison for the affected scope or rule. Tooling has no baseline yet.
+A technical error fails the command before publication. CI records the failure
+without blocking verification. For individual reports, run `readabilityReport`,
+`readabilityCalibration`, `spotBugsReport` or `forbiddenApisReport` directly.
 
 The [Core verification workflow](.github/workflows/core.yml) runs the full `check` on Linux x64 and
 `./gradlew platformCheck assemble :blaster-cli:installDist` on macOS ARM64. On Windows x64, it runs the
