@@ -105,16 +105,22 @@ public final class ResourceOwnership {
                     matches.add(new Site(owner, caller, signature, false));
                 }
             } else if (element instanceof InvokeDynamicInstruction dynamic) {
-                for (var argument : dynamic.bootstrapArgs()) {
-                    if (argument instanceof DirectMethodHandleDesc handle) {
-                        var descriptor = handle.owner().descriptorString();
-                        var target = descriptor.substring(1, descriptor.length() - 1) + "." + handle.methodName()
-                                + handle.lookupDescriptor();
-                        if (matchesTarget(signature, target)) {
-                            matches.add(new Site(owner, caller, signature, true));
-                        }
-                    }
-                }
+                collectReferences(dynamic, new Site(owner, caller, signature, true), matches);
+            }
+        }
+    }
+
+    private static void collectReferences(InvokeDynamicInstruction dynamic, Site site, List<Site> matches) {
+        for (var argument : dynamic.bootstrapArgs()) {
+            if (!(argument instanceof DirectMethodHandleDesc handle)) {
+                continue;
+            }
+
+            var descriptor = handle.owner().descriptorString();
+            var target = descriptor.substring(1, descriptor.length() - 1) + "." + handle.methodName()
+                    + handle.lookupDescriptor();
+            if (matchesTarget(site.signature(), target)) {
+                matches.add(site);
             }
         }
     }
