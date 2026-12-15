@@ -5,9 +5,11 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Function;
 
 import io.blaster.api.failure.Failure;
+import io.blaster.core.internal.lifecycle.RejectedSubmission;
 import io.blaster.core.run.plan.ClosedRevision;
 import io.blaster.core.run.result.RevisionDecision;
 import io.blaster.core.run.result.RunOutcome;
@@ -60,7 +62,11 @@ public final class RunHandle {
     void failFinalization(Throwable cause) {
         var failure = new IllegalStateException("Run finalization failed", cause);
         // Keep cleanup waiters independent of synchronous observers of the outcome.
-        Thread.startVirtualThread(() -> outcome.completeExceptionally(failure));
+        try {
+            Thread.startVirtualThread(() -> outcome.completeExceptionally(failure));
+        } catch (RejectedExecutionException rejection) {
+            RejectedSubmission.start(() -> outcome.completeExceptionally(failure), rejection);
+        }
         cleanup.completeExceptionally(failure);
     }
 
