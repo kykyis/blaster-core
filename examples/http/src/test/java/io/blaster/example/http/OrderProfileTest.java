@@ -52,27 +52,7 @@ class OrderProfileTest {
         var warmupPrefix = "blaster-vu/" + warmup.runId() + "/";
         var expected = LongStream.rangeClosed(1, OrderProfile.USERS).mapToObj(id -> prefix + id)
                 .collect(Collectors.toSet());
-        Set<String> started = new HashSet<>();
-        Set<String> ended = new HashSet<>();
-        try (var recording = new RecordingFile(result.directory().resolve("profile.jfr"))) {
-            while (recording.hasMoreEvents()) {
-                var event = recording.readEvent();
-                var type = event.getEventType().getName();
-                if (type.equals("jdk.VirtualThreadStart") || type.equals("jdk.VirtualThreadEnd")) {
-                    var thread = event.getThread().getJavaName();
-                    if (thread == null) {
-                        continue;
-                    }
-                    assertFalse(thread.startsWith(warmupPrefix));
-                    if (thread.startsWith(prefix)) {
-                        assertTrue((type.equals("jdk.VirtualThreadStart") ? started : ended).add(thread));
-                    }
-                }
-            }
-        }
-
-        assertEquals(expected, started);
-        assertEquals(expected, ended);
+        assertRecording(result.directory(), prefix, warmupPrefix, expected);
 
         assertEquals(ConsoleReport.format(measured), Files.readString(result.directory().resolve("console.txt")));
         var parameters = new Properties();
@@ -91,5 +71,30 @@ class OrderProfileTest {
         assertEquals("4", parameters.getProperty("http.maxConnectionsPerOrigin"));
         assertNotNull(parameters.getProperty("jvm.arguments.count"));
         assertNotNull(parameters.getProperty("os.arch"));
+    }
+
+    private static void assertRecording(Path directory, String prefix, String warmupPrefix, Set<String> expected)
+            throws Exception {
+        Set<String> started = new HashSet<>();
+        Set<String> ended = new HashSet<>();
+        try (var recording = new RecordingFile(directory.resolve("profile.jfr"))) {
+            while (recording.hasMoreEvents()) {
+                var event = recording.readEvent();
+                var type = event.getEventType().getName();
+                if (type.equals("jdk.VirtualThreadStart") || type.equals("jdk.VirtualThreadEnd")) {
+                    var thread = event.getThread().getJavaName();
+                    if (thread == null) {
+                        continue;
+                    }
+                    assertFalse(thread.startsWith(warmupPrefix));
+                    if (thread.startsWith(prefix)) {
+                        assertTrue((type.equals("jdk.VirtualThreadStart") ? started : ended).add(thread));
+                    }
+                }
+            }
+        }
+
+        assertEquals(expected, started);
+        assertEquals(expected, ended);
     }
 }
