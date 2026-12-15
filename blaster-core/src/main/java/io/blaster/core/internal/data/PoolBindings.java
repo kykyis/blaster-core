@@ -106,7 +106,15 @@ public final class PoolBindings {
                     yield resources.register(IndexedPool.load(pool, seed, cursor));
                 }
                 if (pool.options().prefetch() != null) {
-                    var prefetch = resources.register(new PrefetchPool(pool, cursor));
+                    PrefetchPool prefetch;
+                    try {
+                        prefetch = new PrefetchPool(pool, cursor);
+                    } catch (RuntimeException | Error failure) {
+                        resources.register(cursor);
+                        throw failure;
+                    }
+
+                    resources.register(prefetch);
                     cursor.onCancel(prefetch::stopDelivery);
                     prefetch.start();
                     yield prefetch;
