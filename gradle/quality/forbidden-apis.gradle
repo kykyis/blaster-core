@@ -208,7 +208,7 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
                 }
                 scan = readScan(log, exit, actual, coverage.reasons)
             } catch (Exception failure) {
-                throw new GradleException("Forbidden APIs failed to prepare or run ${taskName}", failure)
+                throw new GradleException("Forbidden APIs failed to prepare or run ${taskName}: ${failure.message}", failure)
             }
 
             def lines = ['Forbidden APIs 3.11', "Class patterns: ${includes.join(', ')}",
@@ -316,6 +316,73 @@ def resourceFixtureScan = registerScan('forbiddenResourceFixtureScan', fixtures,
          'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.ThreadFactory,java.util.concurrent.RejectedExecutionHandler)',
          'java.util.concurrent.ThreadPoolExecutor#<init>(**)'])
 
+def clockMatrix = [
+    'java.lang.System#currentTimeMillis()',
+    'java.time.Clock#system(java.time.ZoneId)',
+    'java.time.Clock#systemDefaultZone()',
+    'java.time.Clock#systemUTC()',
+    'java.time.Clock#tickMillis(java.time.ZoneId)',
+    'java.time.Clock#tickMinutes(java.time.ZoneId)',
+    'java.time.Clock#tickSeconds(java.time.ZoneId)',
+    'java.time.Instant#now()',
+    'java.time.InstantSource#system()',
+    'java.time.LocalDate#now()',
+    'java.time.LocalDate#now(java.time.ZoneId)',
+    'java.time.LocalDateTime#now()',
+    'java.time.LocalDateTime#now(java.time.ZoneId)',
+    'java.time.LocalTime#now()',
+    'java.time.LocalTime#now(java.time.ZoneId)',
+    'java.time.OffsetDateTime#now()',
+    'java.time.OffsetDateTime#now(java.time.ZoneId)',
+    'java.time.OffsetTime#now()',
+    'java.time.OffsetTime#now(java.time.ZoneId)',
+    'java.time.ZonedDateTime#now()',
+    'java.time.ZonedDateTime#now(java.time.ZoneId)',
+]
+
+def asyncMatrix = stageFindings + [
+    'java.util.Collection#parallelStream()',
+    'java.util.concurrent.CompletableFuture#completeAsync(java.util.function.Supplier)',
+    'java.util.concurrent.CompletableFuture#delayedExecutor(long,java.util.concurrent.TimeUnit)',
+    'java.util.concurrent.CompletableFuture#runAsync(java.lang.Runnable)',
+    'java.util.concurrent.CompletableFuture#supplyAsync(java.util.function.Supplier)',
+    'java.util.concurrent.ForkJoinPool#commonPool()',
+    'java.util.stream.BaseStream#parallel()',
+    'java.util.stream.DoubleStream#parallel()',
+    'java.util.stream.IntStream#parallel()',
+    'java.util.stream.LongStream#parallel()',
+]
+
+def resourceMatrix = [
+    *(['java.lang.Thread#<init>(**)'] * 11),
+    *(['java.lang.Thread#startVirtualThread(java.lang.Runnable)'] * 2),
+    'java.lang.Thread$Builder#start(java.lang.Runnable)',
+    'java.lang.Thread$Builder#unstarted(java.lang.Runnable)',
+    *(['java.util.concurrent.Executors#newCachedThreadPool(**)'] * 2),
+    *(['java.util.concurrent.Executors#newFixedThreadPool(**)'] * 3),
+    *(['java.util.concurrent.Executors#newScheduledThreadPool(**)'] * 2),
+    *(['java.util.concurrent.Executors#newSingleThreadExecutor(**)'] * 3),
+    *(['java.util.concurrent.Executors#newSingleThreadScheduledExecutor(**)'] * 2),
+    *(['java.util.concurrent.Executors#newThreadPerTaskExecutor(**)'] * 2),
+    *(['java.util.concurrent.Executors#newVirtualThreadPerTaskExecutor()'] * 2),
+    *(['java.util.concurrent.Executors#newWorkStealingPool(**)'] * 2),
+    *(['java.util.concurrent.ForkJoinPool#<init>(**)'] * 6),
+    *(['java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)'] * 2),
+    'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.RejectedExecutionHandler)',
+    'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.ThreadFactory)',
+    'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.ThreadFactory,java.util.concurrent.RejectedExecutionHandler)',
+    *(['java.util.concurrent.ThreadPoolExecutor#<init>(**)'] * 4),
+]
+
+def matrixProbes = [
+    registerScan('forbiddenClockMatrix', fixtures, files(fixtures),
+            ['io.blaster.architecture.fixtures.runtime.ClockMatrix'], [timingSignatures], clockMatrix * 2),
+    registerScan('forbiddenExecutorMatrix', fixtures, files(fixtures),
+            ['io.blaster.architecture.fixtures.runtime.AsyncMatrix'], [asyncSignatures], asyncMatrix),
+    registerScan('forbiddenResourceMatrix', fixtures, files(fixtures),
+            ['io.blaster.architecture.fixtures.runtime.ResourceMatrix'], [resourceSignatures], resourceMatrix)
+]
+
 def fixtureInventory = layout.buildDirectory.file('reports/forbidden-apis/fixture-inventory.tsv')
 def fixtureInventoryTask = tasks.register('forbiddenFixtureInventory', JavaExec) {
     classpath = architecture.sourceSets.test.runtimeClasspath
@@ -358,6 +425,6 @@ coverageProbe('forbiddenCoverageScannerError', before, [file('gradle/quality/fix
 tasks.register('forbiddenApisProbe') {
     group = 'verification'
     description = 'Compare Forbidden APIs and ArchUnit against direct and indirect runtime call fixtures.'
-    dependsOn fixtureScan, resourceFixtureScan, coverageProbes
+    dependsOn fixtureScan, resourceFixtureScan, matrixProbes, coverageProbes
     dependsOn ':architecture-tests:runtimeApiProbe'
 }

@@ -83,6 +83,16 @@ def forbidden(report, scope):
         if scope not in ('clock', 'executor'):
             raise ReportError(f'Unexpected incomplete coverage for {scope}')
         raise CoverageGap(coverage_problem(text))
+    expected = re.findall(r'^Expected: (.+)$', text, re.M)
+    actual = re.findall(r'^Actual: (.+)$', text, re.M)
+    staged = set(actual)
+    processed = int(totals[1])
+    if (len(expected) != processed or len(actual) != processed or len(set(expected)) != processed
+            or staged != set(expected) or f'Expected classes: {processed}\n' not in text
+            or f'Actual input classes: {processed}\n' not in text):
+        raise ReportError('Forbidden APIs class inventory does not match processed classes')
+    if any(key[1] not in staged for key, _ in findings):
+        raise ReportError('Forbidden APIs finding outside scanned classes')
     metadata = {'version': header[1], 'patterns': header[2],
                 'configuration': sha256(QUALITY / f'forbidden-{scope}.txt')}
     if scope == 'resource':
