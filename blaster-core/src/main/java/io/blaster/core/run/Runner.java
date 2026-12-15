@@ -207,15 +207,9 @@ public final class Runner {
 
         try {
             try {
-                if (control.beginPreparation()) {
-                    var pools = poolBindings.prepareRun(poolResources);
-                    if (!control.stopped()) {
-                        control.installPools(pools);
-                        var resources = new ResourceScope(pools, sharedState.run());
-                        scope = new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()),
-                                plan.lifecycle(), resources);
-                        scope.prepare();
-                    }
+                scope = createRunScope(runId, plan, control, poolBindings, poolResources, sharedState);
+                if (scope != null) {
+                    scope.prepare();
                 }
 
                 for (var scenario : plan.preparedScenarios()) {
@@ -243,14 +237,7 @@ public final class Runner {
                 }).run();
             }
         } catch (Throwable cause) {
-            var reason = cause instanceof InterruptedException && control.forceDue()
-                    ? "RUN_STOP"
-                    : ActionExecutor.exceptionReason(cause);
-            failure = new Failure(reason, SETUP, cause);
-            control.failScenario(preparingScenario, failure);
-            if (cause instanceof Error && !(cause instanceof AssertionError)) {
-                control.abort(failure, null);
-            }
+            failure = preparationFailed(control, preparingScenario, cause);
         } finally {
             Thread.interrupted();
 
@@ -261,6 +248,36 @@ public final class Runner {
             }
         }
         return control.finish();
+    }
+
+    private static LifecycleScope<ScopeContext, ScopeResult> createRunScope(UUID runId, RunPlan plan,
+            RunControl control, PoolBindings poolBindings, ResourceScope poolResources, RunSharedState sharedState)
+            throws Exception {
+        if (!control.beginPreparation()) {
+            return null;
+        }
+
+        var pools = poolBindings.prepareRun(poolResources);
+        if (control.stopped()) {
+            return null;
+        }
+
+        control.installPools(pools);
+        var resources = new ResourceScope(pools, sharedState.run());
+        return new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()),
+                plan.lifecycle(), resources);
+    }
+
+    private static Failure preparationFailed(RunControl control, String preparingScenario, Throwable cause) {
+        var reason = cause instanceof InterruptedException && control.forceDue()
+                ? "RUN_STOP"
+                : ActionExecutor.exceptionReason(cause);
+        var failure = new Failure(reason, SETUP, cause);
+        control.failScenario(preparingScenario, failure);
+        if (cause instanceof Error && !(cause instanceof AssertionError)) {
+            control.abort(failure, null);
+        }
+        return failure;
     }
 
     private static void closeScopes(RunPlan plan, RunControl control, LinkedHashMap<String, ScenarioScope> scopes,
