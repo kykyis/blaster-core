@@ -22,6 +22,7 @@ import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
 
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ConnectTimeoutException;
 import io.netty.channel.EventLoop;
@@ -175,21 +176,24 @@ public final class HttpExchange {
             }, (int) Math.min(millis, Integer.MAX_VALUE));
             channel = connect.channel();
             pool.opened(this, channel);
-            connect.addListener(connected -> onLoop(() -> {
-                connectTimer.cancel(false);
-                if (finished) {
-                    connect.channel().close();
-                } else if (now() - separateDeadline >= 0) {
-                    fail(CONNECT_TIMEOUT, connected.cause());
-                } else if (connected.isSuccess()) {
-                    connected();
-                } else {
-                    fail(connected.cause() instanceof ConnectTimeoutException ? CONNECT_TIMEOUT : CONNECT_FAILED,
-                            connected.cause());
-                }
-            }));
+            connect.addListener(connected -> onLoop(() -> connectionCompleted(connect, connected, separateDeadline)));
         } catch (RuntimeException cause) {
             fail(CONNECT_FAILED, cause);
+        }
+    }
+
+    private void connectionCompleted(ChannelFuture connection, Future<?> outcome, long connectionDeadline) {
+        connectTimer.cancel(false);
+
+        if (finished) {
+            connection.channel().close();
+        } else if (now() - connectionDeadline >= 0) {
+            fail(CONNECT_TIMEOUT, outcome.cause());
+        } else if (outcome.isSuccess()) {
+            connected();
+        } else {
+            fail(outcome.cause() instanceof ConnectTimeoutException ? CONNECT_TIMEOUT : CONNECT_FAILED,
+                    outcome.cause());
         }
     }
 
