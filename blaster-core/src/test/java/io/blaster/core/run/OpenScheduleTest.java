@@ -40,17 +40,7 @@ class OpenScheduleTest {
             var release = new CountDownLatch(1);
             var cleaning = new CountDownLatch(1);
             var cleanupRelease = new CountDownLatch(1);
-            var step = Action.measuredProtocolAction("http", "work", (user, invocation) -> {
-                entered.countDown();
-                RunFixtures.await(release);
-                return ActionOutcome.success(true);
-            });
-            var scenario = new ScenarioPlan("work", user -> step, Lifecycle.none(),
-                    new Lifecycle<>(user -> {
-                    }, (user, result) -> {
-                        cleaning.countDown();
-                        RunFixtures.await(cleanupRelease);
-                    }));
+            var scenario = openScenario(entered, release, cleaning, cleanupRelease);
 
             var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> new DeadlineTimer() {
                 public Ticket schedule(long deadline, Runnable callback) {
@@ -93,6 +83,21 @@ class OpenScheduleTest {
             assertEquals(1, metrics.total().completed());
             assertEquals(1000.0 / expectedWindow, metrics.throughput().orElseThrow(), 0.000001);
         }
+    }
+
+    private static ScenarioPlan openScenario(CountDownLatch entered, CountDownLatch release,
+            CountDownLatch cleaning, CountDownLatch cleanupRelease) {
+        var step = Action.measuredProtocolAction("http", "work", (user, invocation) -> {
+            entered.countDown();
+            RunFixtures.await(release);
+            return ActionOutcome.success(true);
+        });
+        return new ScenarioPlan("work", user -> step, Lifecycle.none(),
+                new Lifecycle<>(user -> {
+                }, (user, result) -> {
+                    cleaning.countDown();
+                    RunFixtures.await(cleanupRelease);
+                }));
     }
 
     private static long ms(long millis) {
