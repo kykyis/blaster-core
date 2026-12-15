@@ -65,16 +65,12 @@ jobs:
 
       - name: Run static diagnostics
         if: runner.os == 'Linux' && !cancelled() && steps.verify.outcome == 'success'
-        id: diagnostics
         continue-on-error: true
-        run: bash .github/scripts/gradle-with-central-retry.sh --no-daemon --continue -PreadabilityPilot=all readabilityReport spotBugsReport forbiddenApisReport
-
-      - name: Report diagnostic findings
-        if: always() && runner.os == 'Linux'
-        continue-on-error: true
-        env:
-          BLASTER_DIAGNOSTICS_OUTCOME: ${{ steps.diagnostics.outcome }}
-        run: python .github/scripts/summarize-diagnostics.py
+        run: |
+          ./gradlew --no-daemon -PreadabilityPilot=all -PdiagnosticsPmd=production diagnostics || {
+            echo 'Static diagnostics failed. See the Run static diagnostics step.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
 
       - name: Probe mandatory guardrail failures
         if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'

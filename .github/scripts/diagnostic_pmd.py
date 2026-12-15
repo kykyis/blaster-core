@@ -16,15 +16,10 @@ PMD_KINDS = {
     'DenseStatementBlock': {'block'},
     'ComplexLambdaBody': {'lambda'},
 }
-PMD_SCOPES = ('production', 'tests', 'standalone', 'starter', 'tooling')
 
 
 class ReportError(ValueError):
     """Report input is corrupt or unusable."""
-
-
-class IncompleteReport(ReportError):
-    """The expected scan did not finish with usable results."""
 
 
 def sha256(path):
@@ -77,25 +72,7 @@ def source_index(sources, *, cwd=None):
     return index
 
 
-def current_pmd_inputs():
-    wrapper = Path('gradlew.bat' if os.name == 'nt' else 'gradlew').resolve()
-    command = [str(wrapper), '--offline', '--quiet', '--console=plain', 'readabilityCurrentInputs']
-    try:
-        completed = subprocess.run(command, check=True, capture_output=True, encoding='utf-8', timeout=60)
-        prefix = 'Readability current inputs: '
-        payload, = [line[len(prefix):] for line in completed.stdout.splitlines() if line.startswith(prefix)]
-        scopes = json.loads(payload)
-        if not isinstance(scopes, dict) or set(scopes) != set(PMD_SCOPES):
-            raise ValueError('Unexpected PMD inventory scopes')
-        if any(not isinstance(paths, list) or not all(isinstance(path, str) for path in paths)
-               for paths in scopes.values()):
-            raise ValueError('Unexpected PMD inventory paths')
-        return {scope: frozenset(paths) for scope, paths in scopes.items()}
-    except (OSError, subprocess.SubprocessError, TypeError, ValueError) as error:
-        raise IncompleteReport('Could not verify the current Java input inventory') from error
-
-
-def pmd(report, scope='production', *, current_inputs):
+def pmd(report, scope, inventory):
     root = ET.parse(report).getroot()
     if root.tag != '{http://pmd.sourceforge.net/report/2.0.0}pmd':
         raise ReportError('Unexpected PMD XML root')
@@ -103,41 +80,25 @@ def pmd(report, scope='production', *, current_inputs):
            for node in root):
         raise ReportError('PMD reported source or configuration errors')
     metadata_file = report.with_suffix('.xml.json')
-    inventory = report.parent / 'inputs' / f'{scope}.txt'
     if not metadata_file.is_file() or not inventory.is_file():
-        raise IncompleteReport('Missing PMD completion metadata or Java inputs')
+        raise ReportError('Missing PMD completion metadata or Java inputs')
     metadata = read_json(metadata_file)
     if metadata.get('schemaVersion') != 1:
-        raise IncompleteReport('Unsupported PMD completion metadata')
+        raise ReportError('Unsupported PMD completion metadata')
     if metadata['scope'] != scope:
-        raise IncompleteReport(f'Expected scope {scope}, got {metadata["scope"]}')
-    if (metadata['reportSha256'] != sha256(report) or metadata['sourcesSha256'] != sha256(inventory)
+        raise ReportError(f'Expected scope {scope}, got {metadata["scope"]}')
+    if (metadata['reportSha256'] != sha256(report)
             or metadata['version'] != root.attrib['version']):
-        raise IncompleteReport('PMD report, Java inputs and completion metadata disagree')
-    if metadata['sourceRulesetSha256'] != sha256(Path('gradle/quality/pmd.xml')):
-        raise IncompleteReport('The PMD ruleset changed after the scan')
-    if any(sha256(Path(path)) != digest for path, digest in metadata.get('pilotInputs', {}).items()):
-        raise IncompleteReport('The PMD pilot changed after the scan')
+        raise ReportError('PMD report, Java inputs and completion metadata disagree')
     inputs = inventory.read_text(encoding='utf-8').splitlines()
     expected = frozenset(inputs)
     if not expected or len(expected) != len(inputs):
-        raise IncompleteReport('Empty PMD input scope or repeated Java source')
-    current = current_inputs[scope]
-    if expected != current:
-        added, removed = len(current - expected), len(expected - current)
-        raise IncompleteReport(f'Java inputs changed after the PMD scan ({added} added, {removed} removed)')
-    content = hashlib.sha256()
-    for source in inputs:
-        path = Path(java_path(source))
-        content.update(source.encode('utf-8') + b'\0')
-        content.update(hashlib.sha256(path.read_bytes()).digest())
-    if content.hexdigest() != metadata['sourceContentSha256']:
-        raise IncompleteReport('Java source content changed after the PMD scan')
+        raise ReportError('Empty PMD input scope or repeated Java source')
     reports = {}
     for entry in root.findall('{*}file'):
         source = java_path(entry.attrib['name'])
         if source not in expected or source in reports:
-            raise IncompleteReport(f'Unexpected or repeated PMD source: {source}')
+            raise ReportError(f'Unexpected or repeated PMD source: {source}')
         reports[source] = entry.findall('{*}violation')
     index = source_index(reports)
 

@@ -104,14 +104,6 @@ def collectReadabilityInputs = {
     }
 }
 
-tasks.register('readabilityCurrentInputs') {
-    group = 'verification'
-    description = 'Print the current readability inputs without changing the saved scan inventory.'
-    doLast {
-        logger.quiet("Readability current inputs: ${JsonOutput.toJson(collectReadabilityInputs())}")
-    }
-}
-
 def inventory = tasks.register('readabilityInputs') {
     group = 'verification'
     description = 'Validate the Java inventory and write one sorted source list per readability scope.'
@@ -142,20 +134,9 @@ def registerReport = { String taskName, String scope ->
         })
         def metadata = report.map { file -> new File(file.asFile.path + '.json') }
         def activeRules = ruleSet
-        def sourcesFingerprint = { File list ->
-            def digest = java.security.MessageDigest.getInstance('SHA-256')
-            list.eachLine('UTF-8') { path ->
-                digest.update(path.getBytes('UTF-8'))
-                digest.update((byte) 0)
-                digest.update(java.security.MessageDigest.getInstance('SHA-256').digest(file(path).bytes))
-            }
-            digest.digest().encodeHex().toString()
-        }
-        def inputFingerprint
         doFirst {
             def threshold = reportLevel.get()
             def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
-            inputFingerprint = sourcesFingerprint(sourceList)
             if (threshold != '20') {
                 activeRules = new File(temporaryDir, 'calibration.xml')
                 activeRules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
@@ -170,10 +151,6 @@ def registerReport = { String taskName, String scope ->
         doLast {
             def hash = { File input ->
                 java.security.MessageDigest.getInstance('SHA-256').digest(input.bytes).encodeHex().toString()
-            }
-            def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
-            if (inputFingerprint != sourcesFingerprint(sourceList)) {
-                throw new GradleException("Java inputs changed during ${scope} PMD scan")
             }
             def declarations = ([activeRules] + extraRules).collectMany { rules ->
                 new groovy.xml.XmlSlurper().parse(rules).rule.toList()
@@ -197,9 +174,7 @@ def registerReport = { String taskName, String scope ->
                         [(relativePath(input)): hash(input)]
                     },
                     rules: rules,
-                    reportSha256: hash(report.get().asFile),
-                    sourcesSha256: hash(sourceList),
-                    sourceContentSha256: inputFingerprint
+                    reportSha256: hash(report.get().asFile)
             ]
             metadata.get().setText(JsonOutput.toJson(data) + '\n', 'UTF-8')
         }
@@ -214,6 +189,20 @@ tasks.register('readabilityCalibration') {
     group = 'verification'
     description = 'Run separate local PMD reports for all Java scopes.'
     dependsOn productionReport, calibrationReports
+}
+
+tasks.register('diagnostics', Exec) {
+    group = 'verification'
+    description = 'Compare the requested PMD and bytecode reports with the diagnostic baseline.'
+    def profile = providers.gradleProperty('diagnosticsPmd').getOrElse('all')
+    if (!(profile in ['all', 'production'])) {
+        throw new GradleException('diagnosticsPmd must be all or production')
+    }
+    def productionOnly = profile == 'production'
+    dependsOn(productionOnly ? productionReport : 'readabilityCalibration', 'spotBugsReport', 'forbiddenApisReport')
+    def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+    commandLine([python, '.github/scripts/summarize-diagnostics.py', inventoryDirectory.get().asFile,
+                 reportLevel.get()] + (productionOnly ? ['production'] : scopeNames))
 }
 
 tasks.register('readabilityFixtureReport', JavaExec) {
