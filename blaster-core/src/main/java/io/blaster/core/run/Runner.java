@@ -98,26 +98,7 @@ public final class Runner {
             var timer = timers.apply(clock);
             openedTimer = timer;
 
-            var settings = plan.settings();
-            var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
-                    settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(),
-                    bindings,
-                    plan.profileDuration() != null ? 32 : Integer.MAX_VALUE);
-
-            if (plan.openProfile() != null) {
-                control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
-            }
-            if (plan.openProfile() != null) {
-                control.configureSchedules(List.of(ScenarioSchedule.open(settings.scenarioId(), plan.openProfile())));
-            } else if (settings.scheduledClosed()) {
-                var curve = plan.closedProfile() == null
-                        ? new ClosedProfile(settings.users(), settings.users(), plan.profileDuration())
-                        : plan.closedProfile();
-                control.configureSchedules(List.of(ScenarioSchedule.closed(settings.scenarioId(), curve)));
-            } else {
-                control.configureSchedules(plan.schedules());
-            }
-
+            var control = configureRun(runId, plan, timer, bindings);
             var handle = new RunHandle(runId, control::stop, control::reviseClosed);
             published = handle;
             control.attach(handle::publish);
@@ -127,31 +108,58 @@ public final class Runner {
                     .start();
             return handle;
         } catch (RuntimeException | Error failure) {
-            var cleanup = new CleanupFailures();
-            ownership.closeWith(cleanup.resourceObserver(error -> {
-            }));
-            for (var item : cleanup.all()) {
-                if (item.cause() != failure) {
-                    failure.addSuppressed(item.cause());
-                }
-            }
-
-            if (openedTimer != null) {
-                try {
-                    openedTimer.close();
-                } catch (RuntimeException | Error timerFailure) {
-                    if (timerFailure != failure) {
-                        failure.addSuppressed(timerFailure);
-                    }
-                }
-            }
-            if (cleanup.interrupted()) {
-                Thread.currentThread().interrupt();
-            }
-            if (published != null) {
-                published.failFinalization(failure);
-            }
+            rollbackStart(ownership, openedTimer, published, failure);
             throw failure;
+        }
+    }
+
+    private RunControl configureRun(UUID runId, RunPlan plan, DeadlineTimer timer, NamedClients bindings) {
+        var settings = plan.settings();
+        var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
+                settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(),
+                bindings,
+                plan.profileDuration() != null ? 32 : Integer.MAX_VALUE);
+
+        if (plan.openProfile() != null) {
+            control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
+            control.configureSchedules(List.of(ScenarioSchedule.open(settings.scenarioId(), plan.openProfile())));
+        } else if (settings.scheduledClosed()) {
+            var curve = plan.closedProfile() == null
+                    ? new ClosedProfile(settings.users(), settings.users(), plan.profileDuration())
+                    : plan.closedProfile();
+            control.configureSchedules(List.of(ScenarioSchedule.closed(settings.scenarioId(), curve)));
+        } else {
+            control.configureSchedules(plan.schedules());
+        }
+
+        return control;
+    }
+
+    private static void rollbackStart(ResourceScope.Ownership ownership, DeadlineTimer openedTimer,
+            RunHandle published, Throwable failure) {
+        var cleanup = new CleanupFailures();
+        ownership.closeWith(cleanup.resourceObserver(error -> {
+        }));
+        for (var item : cleanup.all()) {
+            if (item.cause() != failure) {
+                failure.addSuppressed(item.cause());
+            }
+        }
+
+        if (openedTimer != null) {
+            try {
+                openedTimer.close();
+            } catch (RuntimeException | Error timerFailure) {
+                if (timerFailure != failure) {
+                    failure.addSuppressed(timerFailure);
+                }
+            }
+        }
+        if (cleanup.interrupted()) {
+            Thread.currentThread().interrupt();
+        }
+        if (published != null) {
+            published.failFinalization(failure);
         }
     }
 
