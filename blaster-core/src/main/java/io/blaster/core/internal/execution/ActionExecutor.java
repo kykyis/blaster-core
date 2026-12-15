@@ -60,19 +60,7 @@ public final class ActionExecutor {
                 return cancellation(phase, interruption, null);
             }
         }, measurement::attempt);
-        ActionOutcome<T> outcome;
-        try {
-            outcome = action.evaluate(user, invocation);
-        } catch (InterruptedException exception) {
-            outcome = ActionOutcome.failed(interrupted(BODY, exception));
-        } catch (ActionFailureException exception) {
-            outcome = ActionOutcome.failed(new Failure(exception.reason(), BODY, exception));
-        } catch (Exception | AssertionError exception) {
-            outcome = ActionOutcome.failed(new Failure(exceptionReason(exception), BODY, exception));
-        } catch (Error error) {
-            recordFatal(measurement, action.name(), NanoClock.elapsed(start, clock.now()), BODY, error, null);
-            throw error;
-        }
+        var outcome = evaluateBody(action, user, invocation, start, measurement);
 
         var preliminaryFailure = outcome.failure();
         Checked<T> checked = new Checked<>(outcome, preliminaryFailure == null ? BODY : preliminaryFailure.phase(),
@@ -102,6 +90,25 @@ public final class ActionExecutor {
             var cancellation = cancellation(ON_FAILURE, interruptionOf(outcome.failure()), original);
             return record(measurement, action.name(), duration, cancellation, outcome);
         }
+    }
+
+    private <T> ActionOutcome<T> evaluateBody(Action<T> action, UserContext user, ActionInvocation invocation,
+            long start, Measurement measurement) {
+        ActionOutcome<T> outcome;
+        try {
+            outcome = action.evaluate(user, invocation);
+        } catch (InterruptedException exception) {
+            outcome = ActionOutcome.failed(interrupted(BODY, exception));
+        } catch (ActionFailureException exception) {
+            outcome = ActionOutcome.failed(new Failure(exception.reason(), BODY, exception));
+        } catch (Exception | AssertionError exception) {
+            outcome = ActionOutcome.failed(new Failure(exceptionReason(exception), BODY, exception));
+        } catch (Error error) {
+            recordFatal(measurement, action.name(), NanoClock.elapsed(start, clock.now()), BODY, error, null);
+            throw error;
+        }
+
+        return outcome;
     }
 
     private <T> Checked<T> evaluateChecks(Action<T> action, ActionOutcome<T> outcome, long start,
