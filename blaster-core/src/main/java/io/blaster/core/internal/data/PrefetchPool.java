@@ -3,12 +3,14 @@ package io.blaster.core.internal.data;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.RejectedExecutionException;
 
 import io.blaster.api.data.DataPool;
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.PoolResult;
 import io.blaster.api.data.PoolResult.Reason;
+import io.blaster.core.internal.lifecycle.RejectedSubmission;
 import io.blaster.core.run.plan.PoolOptions.Prefetch;
 import io.blaster.core.run.plan.TestPool;
 import io.blaster.spi.data.DataBatch;
@@ -146,7 +148,11 @@ public final class PrefetchPool implements DataPool, AutoCloseable {
             stopped = true;
             notifyAll();
         }
-        Thread.startVirtualThread(producer::interrupt);
+        try {
+            Thread.startVirtualThread(producer::interrupt);
+        } catch (RejectedExecutionException rejection) {
+            RejectedSubmission.start(producer::interrupt, rejection);
+        }
     }
 
     @Override
