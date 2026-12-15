@@ -113,25 +113,12 @@ public final class UserDrive {
                 return;
             }
 
-            int target = control.closedTarget(scenario, now);
-            int retained = control.retireTo(target);
-            boolean resample = false;
-            while (retained < target && active.size() < plan.settings().maxActiveUsers()) {
-                int occupied = retained;
-                var status = launch(
-                        () -> elapsed() < end && occupied < control.closedAdmissionTarget(scenario, elapsed()), false);
-                if (status != VuAdmission.Status.STARTED) {
-                    if (status == VuAdmission.Status.ADMISSION_CLOSED) {
-                        resample = true;
-                        break;
-                    }
-                    return;
-                }
-                retained++;
-            }
-
-            if (resample) {
+            var admission = fillClosed(scenario, now, end);
+            if (admission == VuAdmission.Status.ADMISSION_CLOSED) {
                 continue;
+            }
+            if (admission != VuAdmission.Status.STARTED) {
+                return;
             }
 
             var completed = awaitAt(control.nextClosedChange(scenario, now));
@@ -139,6 +126,23 @@ public final class UserDrive {
                 return;
             }
         }
+    }
+
+    private VuAdmission.Status fillClosed(String scenario, long now, long end) {
+        int target = control.closedTarget(scenario, now);
+        int retained = control.retireTo(target);
+
+        while (retained < target && active.size() < plan.settings().maxActiveUsers()) {
+            int occupied = retained;
+            var status = launch(
+                    () -> elapsed() < end && occupied < control.closedAdmissionTarget(scenario, elapsed()), false);
+            if (status != VuAdmission.Status.STARTED) {
+                return status;
+            }
+            retained++;
+        }
+
+        return VuAdmission.Status.STARTED;
     }
 
     private void runOpen(OpenProfile profile) {
