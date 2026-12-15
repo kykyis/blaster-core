@@ -201,7 +201,6 @@ public final class Runner {
         LifecycleScope<ScopeContext, ScopeResult> scope = null;
         var scopes = new LinkedHashMap<String, ScenarioScope>();
         var earlyCleanup = new LinkedHashMap<String, CompletableFuture<Void>>();
-        var cleanup = control.runCleanup();
         Failure failure = null;
         boolean windowOpened = false;
         String preparingScenario = null;
@@ -258,30 +257,38 @@ public final class Runner {
             try {
                 control.beginCleanup(failure);
             } finally {
-                java.util.function.Consumer<Error> onFatal = error -> control.abort(
-                        new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error),
-                        null);
-
-                for (var entry : scopes.reversed().entrySet()) {
-                    var id = entry.getKey();
-                    var early = earlyCleanup.get(id);
-                    if (early != null) {
-                        cleanup.closeResource(early::join, onFatal);
-                    } else {
-                        var ran = windowOpened
-                                && (!plan.schedules().isEmpty() || id.equals(plan.settings().scenarioId()));
-                        closeScenario(entry.getValue(), control.scenarioResult(id, ran), control);
-                    }
-                }
-
-                if (scope != null) {
-                    scope.close(control.runScopeResult(), cleanup, onFatal);
-                }
-                poolResources.closeWith(cleanup.resourceObserver(onFatal));
-                ownership.closeWith(cleanup.resourceObserver(onFatal));
+                closeScopes(plan, control, scopes, earlyCleanup, windowOpened, scope, poolResources, ownership);
             }
         }
         return control.finish();
+    }
+
+    private static void closeScopes(RunPlan plan, RunControl control, LinkedHashMap<String, ScenarioScope> scopes,
+            Map<String, CompletableFuture<Void>> earlyCleanup, boolean windowOpened,
+            LifecycleScope<ScopeContext, ScopeResult> scope, ResourceScope poolResources,
+            ResourceScope.Ownership ownership) {
+        var cleanup = control.runCleanup();
+        Consumer<Error> onFatal = error -> control.abort(
+                new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error),
+                null);
+
+        for (var entry : scopes.reversed().entrySet()) {
+            var id = entry.getKey();
+            var early = earlyCleanup.get(id);
+            if (early != null) {
+                cleanup.closeResource(early::join, onFatal);
+            } else {
+                var ran = windowOpened
+                        && (!plan.schedules().isEmpty() || id.equals(plan.settings().scenarioId()));
+                closeScenario(entry.getValue(), control.scenarioResult(id, ran), control);
+            }
+        }
+
+        if (scope != null) {
+            scope.close(control.runScopeResult(), cleanup, onFatal);
+        }
+        poolResources.closeWith(cleanup.resourceObserver(onFatal));
+        ownership.closeWith(cleanup.resourceObserver(onFatal));
     }
 
     private static void closeScenario(ScenarioScope scenario, ScopeResult result, RunControl control) {
