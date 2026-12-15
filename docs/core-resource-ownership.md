@@ -42,10 +42,18 @@ The supplied factory or executor remains responsible for allocation.
 `ResourceCalls` exercises usage through those dependencies as well as direct
 constructors, starts, method references and executor factories.
 
-All nine matches remain visible in the diagnostic output. A documented owner
-means the class, signature and number of calls agree with this inventory.
-An unexpected signature or count requires review. This classification does
-not suppress a finding or guarantee that a call stayed in the same method.
+All nine matches remain visible in the diagnostic output. The
+[ownership check](../architecture-tests/src/test/java/io/blaster/architecture/ResourceOwnership.java)
+joins each scanner location to the corresponding invocation or method handle
+in the staged class file. A documented site must match the class, JVM method
+name and descriptor, invocation kind and API exactly once. Source line
+numbers locate instructions within one build. They are excluded from the
+identity across builds. Synthetic lambda methods can change names after a
+refactoring and require a fresh review.
+
+An unmatched, ambiguous or repeated site requires review. A documented site
+that disappears is listed separately. Neither condition suppresses scanner
+findings.
 
 ## Helper completion boundaries
 
@@ -77,8 +85,8 @@ have different ticket lifetimes.
 | Driver wakeup | `UserDrive.awaitAt` schedules a notification and retains the ticket locally. | The driver cancels the ticket in `finally` after its wait. If delivery has already started, the notification can remain in the queue for the driver to consume. |
 | Forced stop | `RunControl.stop` schedules `forceStop` at the grace boundary. The control does not retain the ticket. Fatal abort reserves and delivers signals directly. | The callback checks `finished` and the current force boundary under the control lock, reserves signals there and delivers them outside it. A late callback after finish returns. Signals already reserved are coordinated with preparation and VU cleanup. |
 | Partial snapshot | `RunControl.scheduleSnapshot` schedules `freezeIfDue` at the result boundary. The control does not retain the ticket. | The synchronized callback checks the boundary, `finished` and the existing snapshot before publishing. A partial outcome can become readable while users or cleanup remain active. The selected snapshot is preserved through final cleanup. |
-| VU deadline | `UserDrive.prepareUser` calls `VuControl.arm`; the VU control retains the ticket. | Entering cleanup or discarding the VU marks it cleaning and cancels the ticket. A late callback checks that state before reserving a signal. Cleanup waits outside the lock for any reserved interrupt delivery. |
-| Pool lease and wait | `ExclusivePool` retains the next lease wake ticket and retains each waiting reader's wake ticket locally. | Rescheduling cancels the old lease wake; the reader cancels its ticket in `finally`. A late wake can notify waiters, and a lease callback rechecks expiry against the clock. |
+| VU deadline | `UserDrive.prepareUser` calls `VuControl.arm`. The VU control retains the ticket. | Entering cleanup or discarding the VU marks it cleaning and cancels the ticket. A late callback checks that state before reserving a signal. Cleanup waits outside the lock for any reserved interrupt delivery. |
+| Pool lease and wait | `ExclusivePool` retains the next lease wake ticket and retains each waiting reader's wake ticket locally. | Rescheduling cancels the old lease wake. The reader cancels its ticket in `finally`. A late wake can notify waiters, and a lease callback rechecks expiry against the clock. |
 
 `Runner.runCoordinator` closes the timer after `coordinate` returns, including
 on the exceptional path. Closing the production executor drops pending delayed

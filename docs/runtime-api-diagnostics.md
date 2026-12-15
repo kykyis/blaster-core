@@ -6,8 +6,7 @@ fixtures. The reports are under `build/reports/forbidden-apis`.
 
 ## Async execution
 
-The executor diagnostic covers the runtime, scheduling, time and data components,
-including subpackages, and the runner, run handle and their nested classes. It reports exact
+The executor diagnostic reports exact
 JDK signatures in [forbidden-executor.txt](../gradle/quality/forbidden-executor.txt).
 Pass the executor explicitly when composing asynchronous stages or creating a
 delayed executor. The runner and pool cancellation paths pass explicit executors.
@@ -27,12 +26,11 @@ Measure durations, pacing, pool waits and deadlines with the injected
 `NanoClock`. Its production source is `System.nanoTime()`. A test can supply
 elapsed time and deliver scheduled callbacks independently.
 
-The clock diagnostic covers runtime, scheduling, time, data pool, action
-execution, profile plan and measurement packages, their subpackages, and the runner and its nested classes.
-It reports direct system calendar sources listed in
+The clock diagnostic reports direct system calendar sources listed in
 [forbidden-clock.txt](../gradle/quality/forbidden-clock.txt). The fixtures exercise
 a calendar deadline, calendar-based pacing, an injected monotonic source and
-an absolute timestamp in a reporting helper outside the elapsed-time scope.
+an absolute timestamp in a separate reporting fixture. A matching timestamp
+source anywhere in Core production code appears in the report.
 Calendar timestamps are suitable for logs and reporting. An injected calendar
 `Clock` still represents timestamps and elapsed-time correctness depends on
 the source contract.
@@ -44,31 +42,23 @@ thread and executor creation. All nine current matches have documented
 owners. The [ownership inventory](core-resource-ownership.md) describes the
 completion boundary and failure paths for each operation.
 
-## Delegation review
-
-Profile calculations and measurements consume time offsets, so the clock
-scan includes their implementations. The executor scan includes the run
-handle because it starts a publication helper. Execution calls user code
-synchronously. Lifecycle and state calls prepare or release scopes on the
-caller. Result constructors and accessors carry observations. Calls into
-these types remain visible whenever they cross the selected scope. Review
-new outgoing calls for delegated timing or scheduling before interpreting
-a scan. Neither scan can certify the behavior of callbacks supplied by users.
-
 ## Coverage
 
-Expected classes come from the Gradle production project inventory and the
-packages and entry points assigned to each role. A new helper in a package
-assigned to the rule is selected automatically. Each report lists the expected
-classes and the actual class files staged for Forbidden APIs. The scan totals
-are checked against the number of staged files.
+All three production scans use every class directory of the Core main source
+set. This includes nested classes, helpers in new packages and classes that
+have no incoming calls. Fixture selectors apply only to the fixture tasks.
 
-An outgoing method or constructor call or reference to a Core class outside
-the role marks coverage incomplete and identifies both classes. This
-conservative check includes value and result types. It uses bytecode targets
-within Core. Dispatch to an implementation outside Core, reflection, and a
-complete interprocedural call graph are beyond this check. A coverage exception
-requires an approved boundary, owner, reason and review date.
+The architecture inventory records production classes and distinct Core
+caller/target pairs. The reader checks row counts, uniqueness and endpoints.
+Each report lists the expected classes and the actual files staged for the
+scanner. The scanner must account for the staged file count, and the parsed
+violations must agree with the exit code and error count.
+
+These checks cover compiled calls and method references. They cannot establish
+the behavior of reflective calls, external implementations or callbacks
+supplied by users. For example, the run handle returns cached stages and
+delegates stop to run control. A caller can attach its own asynchronous
+operation to a returned stage outside Core.
 
 | Report status | Meaning |
 | --- | --- |
@@ -82,4 +72,10 @@ covered package. It also checks a nested class, a lambda, a method reference
 across a scope boundary, a missing class and an empty area.
 Run `./gradlew forbiddenCoverageScannerError` separately to exercise an invalid
 signature. The task must fail and identify `methodMissingFromJdk25()`.
-Run `forbiddenApisReport` to inspect the production scans.
+The signature matrices exercise both static stage types, constructor
+overloads and method references. After caching the build dependencies, run
+`python3 .github/scripts/probe-forbidden.py` from the repository root to
+exercise the production tasks in a disposable copy. It adds and removes
+isolated classes, corrupts inventory rows and changes resource creation
+sites. The probe expects complete production coverage and the current
+documented resource inventory.
