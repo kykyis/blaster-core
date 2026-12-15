@@ -288,13 +288,7 @@ public final class HttpExchange {
 
         attempted = true;
         var write = channel.writeAndFlush(outgoing);
-        write.addListener(written -> onLoop(() -> {
-            if (!written.isSuccess()) {
-                fail(WRITE_FAILED, written.cause());
-            } else if (!finished) {
-                phase = TransportFailure.Phase.READ;
-            }
-        }));
+        write.addListener(written -> onLoop(() -> writeCompleted(written)));
 
         activeReader.whenComplete((response, error) -> onLoop(() -> {
             if (error == null) {
@@ -306,6 +300,14 @@ public final class HttpExchange {
                 fail(RESPONSE_INCOMPLETE, error);
             }
         }));
+    }
+
+    private void writeCompleted(Future<?> written) {
+        if (!written.isSuccess()) {
+            fail(WRITE_FAILED, written.cause());
+        } else if (!finished) {
+            phase = TransportFailure.Phase.READ;
+        }
     }
 
     private void fail(TransportFailure.Reason reason, Throwable cause) {
