@@ -219,19 +219,22 @@ public final class HttpExchange {
         long handshakeDeadline = started + budget;
         tlsTimer = loop.schedule(() -> fail(TLS_HANDSHAKE_TIMEOUT, null), budget, TimeUnit.NANOSECONDS);
 
-        ssl.handshakeFuture().addListener(handshake -> onLoop(() -> {
-            if (finished) {
-                return;
-            }
-            tlsTimer.cancel(false);
-            if (now() - handshakeDeadline >= 0) {
-                fail(TLS_HANDSHAKE_TIMEOUT, handshake.cause());
-            } else if (handshake.isSuccess()) {
-                write(false);
-            } else {
-                fail(TLS_HANDSHAKE_FAILED, handshake.cause());
-            }
-        }));
+        ssl.handshakeFuture().addListener(handshake -> onLoop(() -> handshakeCompleted(handshake, handshakeDeadline)));
+    }
+
+    private void handshakeCompleted(Future<?> handshake, long handshakeDeadline) {
+        if (finished) {
+            return;
+        }
+
+        tlsTimer.cancel(false);
+        if (now() - handshakeDeadline >= 0) {
+            fail(TLS_HANDSHAKE_TIMEOUT, handshake.cause());
+        } else if (handshake.isSuccess()) {
+            write(false);
+        } else {
+            fail(TLS_HANDSHAKE_FAILED, handshake.cause());
+        }
     }
 
     private void write(boolean borrowed) {
