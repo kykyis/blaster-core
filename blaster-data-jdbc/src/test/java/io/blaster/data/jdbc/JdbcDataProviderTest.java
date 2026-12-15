@@ -78,56 +78,7 @@ class JdbcDataProviderTest {
         var entered = new CountDownLatch(1);
         var unblock = new CountDownLatch(1);
         var order = new CopyOnWriteArrayList<String>();
-        var metadata = proxy(ResultSetMetaData.class, (method, args) -> switch (method) {
-            case "getColumnCount" -> 1;
-            case "getColumnLabel" -> "id";
-            default -> fail(method);
-        });
-        var rows = proxy(ResultSet.class, (method, args) -> switch (method) {
-            case "getMetaData" -> metadata;
-            case "next" -> {
-                entered.countDown();
-                try {
-                    assertTrue(unblock.await(5, TimeUnit.SECONDS));
-                } catch (InterruptedException unexpected) {
-                    throw new AssertionError(unexpected);
-                }
-                yield false;
-            }
-            case "close" -> {
-                order.add("result");
-                yield null;
-            }
-            default -> fail(method);
-        });
-        var statement = proxy(PreparedStatement.class, (method, args) -> switch (method) {
-            case "setFetchSize", "setQueryTimeout" -> null;
-            case "executeQuery" -> rows;
-            case "cancel" -> {
-                order.add("cancel");
-                yield null;
-            }
-            case "close" -> {
-                order.add("statement");
-                yield null;
-            }
-            default -> fail(method);
-        });
-
-        var connection = proxy(Connection.class, (method, args) -> switch (method) {
-            case "setReadOnly" -> {
-                assertEquals(true, args[0]);
-                yield null;
-            }
-            case "prepareStatement" -> statement;
-            case "close" -> {
-                order.add("connection");
-                yield null;
-            }
-            default -> fail(method);
-        });
-        var source = proxy(DataSource.class,
-                (method, args) -> method.equals("getConnection") ? connection : fail(method));
+        var source = blockingSource(entered, unblock, order);
         var settings = new JdbcDataProvider.Settings(source, "SELECT id FROM orders", List.of());
 
         try (var cursor = new JdbcDataProvider().open(settings, ID)) {
@@ -154,6 +105,62 @@ class JdbcDataProviderTest {
         }
 
         assertEquals(List.of("cancel", "result", "statement", "connection"), order);
+    }
+
+    private static DataSource blockingSource(CountDownLatch entered, CountDownLatch unblock, List<String> order) {
+        var metadata = proxy(ResultSetMetaData.class, (method, args) -> switch (method) {
+            case "getColumnCount" -> 1;
+            case "getColumnLabel" -> "id";
+            default -> fail(method);
+        });
+
+        var rows = proxy(ResultSet.class, (method, args) -> switch (method) {
+            case "getMetaData" -> metadata;
+            case "next" -> {
+                entered.countDown();
+                try {
+                    assertTrue(unblock.await(5, TimeUnit.SECONDS));
+                } catch (InterruptedException unexpected) {
+                    throw new AssertionError(unexpected);
+                }
+                yield false;
+            }
+            case "close" -> {
+                order.add("result");
+                yield null;
+            }
+            default -> fail(method);
+        });
+
+        var statement = proxy(PreparedStatement.class, (method, args) -> switch (method) {
+            case "setFetchSize", "setQueryTimeout" -> null;
+            case "executeQuery" -> rows;
+            case "cancel" -> {
+                order.add("cancel");
+                yield null;
+            }
+            case "close" -> {
+                order.add("statement");
+                yield null;
+            }
+            default -> fail(method);
+        });
+
+        var connection = proxy(Connection.class, (method, args) -> switch (method) {
+            case "setReadOnly" -> {
+                assertEquals(true, args[0]);
+                yield null;
+            }
+            case "prepareStatement" -> statement;
+            case "close" -> {
+                order.add("connection");
+                yield null;
+            }
+            default -> fail(method);
+        });
+
+        return proxy(DataSource.class,
+                (method, args) -> method.equals("getConnection") ? connection : fail(method));
     }
 
     private static <T> T proxy(Class<T> type, BiFunction<String, Object[], Object> dispatch) {
