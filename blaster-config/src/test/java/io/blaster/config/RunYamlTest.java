@@ -367,6 +367,19 @@ class RunYamlTest {
     }
 
     @Test
+    void reportsTheFirstUnknownNestedFieldAtItsSourcePosition() throws Exception {
+        var yaml = VALID.replace("duration: 30s", "duration: 30s, 'extra/~': 1, later: 2");
+        var file = write(yaml);
+
+        var failure = assertThrows(ConfigException.class, () -> RunYaml.read(file));
+
+        assertEquals(ConfigException.Kind.STRUCTURE, failure.kind());
+        assertEquals(file, failure.source());
+        assertEquals("/scenarios/0/model/extra~1~0", failure.pointer());
+        assertEquals(6, failure.line());
+    }
+
+    @Test
     void rejectsUnsupportedStructureWithPointers() throws Exception {
         reject(VALID.replace("schemaVersion: 1", "schemaVersion: 2"), "/schemaVersion");
         reject(VALID.replace("schemaVersion: 1", "schemaVersion: 1\nschemaVersion: 1"), "/schemaVersion");
