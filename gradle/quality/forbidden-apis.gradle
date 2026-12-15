@@ -91,16 +91,19 @@ def stagedClasses = { File root ->
 def readCoverage = { File inventory, List<String> selectors, Set actual ->
     def expected = new TreeSet()
     def edges = []
-    int classCount = 0
+    def inventoryClasses = new HashSet()
+    def totals = null
     inventory.eachLine('UTF-8') { line ->
         def columns = line.split('\t', -1)
-        if (columns.size() < 2 || !columns[1] ||
+        if (totals != null || columns.size() < 2 || !columns[1] ||
                 (columns[0] == 'CALL' && (columns.size() != 3 || !columns[2]))) {
             throw new GradleException("Invalid bytecode inventory row: ${line}")
         }
         switch (columns[0]) {
             case 'CLASS':
-                classCount++
+                if (columns.size() != 2 || !inventoryClasses.add(columns[1])) {
+                    throw new GradleException("Invalid or duplicate inventory class: ${line}")
+                }
                 if (hasRole(columns[1], selectors)) {
                     expected.add(columns[1])
                 }
@@ -108,12 +111,19 @@ def readCoverage = { File inventory, List<String> selectors, Set actual ->
             case 'CALL':
                 edges.add([columns[1], columns[2]])
                 break
+            case 'TOTAL':
+                totals = columns.drop(1)
+                break
             default:
                 throw new GradleException("Bytecode inventory failed: ${line}")
         }
     }
 
-    if (classCount == 0) {
+    if (totals != [inventoryClasses.size().toString(), edges.size().toString()] ||
+            edges.toSet().size() != edges.size()) {
+        throw new GradleException("Incomplete or duplicate bytecode inventory: ${inventory}")
+    }
+    if (inventoryClasses.empty) {
         throw new GradleException("Bytecode inventory has no classes: ${inventory}")
     }
     def reasons = []
@@ -122,6 +132,11 @@ def readCoverage = { File inventory, List<String> selectors, Set actual ->
     }
     (expected - actual).each { reasons.add("Missing class: ${it}") }
     (actual - expected).each { reasons.add("Unexpected class: ${it}") }
+    edges.each { origin, target ->
+        if (!inventoryClasses.containsAll([origin, target])) {
+            throw new GradleException("Unknown inventory endpoint: ${origin} -> ${target}")
+        }
+    }
     edges.findAll { origin, target -> expected.contains(origin) && !expected.contains(target) }.each { origin, target ->
         reasons.add("Delegation outside scope: ${origin} -> ${target}")
     }
