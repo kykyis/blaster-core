@@ -861,7 +861,13 @@ public final class RunControl {
     }
 
     private static void deliver(List<InterruptDelivery> signals) {
-        signals.forEach(signal -> Thread.startVirtualThread(signal::deliver));
+        signals.forEach(signal -> {
+            try {
+                Thread.startVirtualThread(signal::deliver);
+            } catch (RejectedExecutionException rejection) {
+                RejectedSubmission.start(signal::deliver, rejection);
+            }
+        });
     }
 
     public synchronized boolean stopped() {
