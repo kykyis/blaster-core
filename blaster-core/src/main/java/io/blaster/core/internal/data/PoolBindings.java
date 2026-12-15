@@ -79,31 +79,40 @@ public final class PoolBindings {
                 throw new IllegalArgumentException("Duplicate resolved pool: " + pool.name());
             }
 
-            var seed = owner == null ? pool.seed() : new DataSeed(pool.seed().root(), pool.name(), owner);
-            var cursor = cancellation.track(pool.cursor().open(seed));
-
-            if (!userSetup && stopped.getAsBoolean()) {
-                resources.register(cursor);
+            var instance = openPool(pool, resources, owner, userSetup);
+            if (instance == null) {
                 break;
             }
-            var instance = switch (pool.options().strategy()) {
-                case EXCLUSIVE -> resources.register(ExclusivePool.load(pool, cursor, clock, timer, forceDue));
-                default -> {
-                    if (pool.options().snapshot()) {
-                        yield resources.register(IndexedPool.load(pool, seed, cursor));
-                    }
-                    if (pool.options().prefetch() != null) {
-                        var prefetch = resources.register(new PrefetchPool(pool, cursor));
-                        cursor.onCancel(prefetch::stopDelivery);
-                        prefetch.start();
-                        yield prefetch;
-                    }
-                    yield resources.register(new SequentialPool(pool.name(), pool.schema(), cursor));
-                }
-            };
 
             bindings.put(pool.name(), instance);
         }
         return parents.with(bindings);
+    }
+
+    private DataPool openPool(TestPool pool, ResourceScope resources, String owner, boolean userSetup)
+            throws Exception {
+        var seed = owner == null ? pool.seed() : new DataSeed(pool.seed().root(), pool.name(), owner);
+        var cursor = cancellation.track(pool.cursor().open(seed));
+
+        if (!userSetup && stopped.getAsBoolean()) {
+            resources.register(cursor);
+            return null;
+        }
+
+        return switch (pool.options().strategy()) {
+            case EXCLUSIVE -> resources.register(ExclusivePool.load(pool, cursor, clock, timer, forceDue));
+            default -> {
+                if (pool.options().snapshot()) {
+                    yield resources.register(IndexedPool.load(pool, seed, cursor));
+                }
+                if (pool.options().prefetch() != null) {
+                    var prefetch = resources.register(new PrefetchPool(pool, cursor));
+                    cursor.onCancel(prefetch::stopDelivery);
+                    prefetch.start();
+                    yield prefetch;
+                }
+                yield resources.register(new SequentialPool(pool.name(), pool.schema(), cursor));
+            }
+        };
     }
 }
