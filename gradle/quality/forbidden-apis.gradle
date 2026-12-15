@@ -22,16 +22,6 @@ def timingSignatures = file('gradle/quality/forbidden-clock.txt')
 def asyncSignatures = file('gradle/quality/forbidden-executor.txt')
 def resourceSignatures = file('gradle/quality/forbidden-resource.txt')
 def launcher = core.javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-def roles = [
-    elapsedRuntime: ['io.blaster.core.internal.runtime.*', 'io.blaster.core.internal.scheduling.*',
-                     'io.blaster.core.internal.time.*'],
-    poolRuntime: ['io.blaster.core.internal.data.*'],
-    coordinator: ['io.blaster.core.run.Runner'],
-    coreProduction: ['*'],
-    outcomePublication: ['io.blaster.core.run.RunHandle'],
-    resourceCreation: ['*']
-]
-def selectorsFor = { List<String> roleNames -> roleNames.collectMany { roles[it] } }
 def classPatterns = { List<String> selectors ->
     selectors.collectMany { selector ->
         if (selector == '*') {
@@ -175,7 +165,6 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
         inputs.files(signatures).withPathSensitivity(PathSensitivity.RELATIVE)
         inputs.property('launcher', launcher.map { it.metadata.javaRuntimeVersion })
         inputs.property('includes', includes)
-        inputs.property('roles', options.roles ?: [])
         inputs.property('selectors', selectors)
         inputs.property('expectedMethods', expectedMethods ?: [])
         inputs.property('expectedStatus', options.status ?: '')
@@ -203,7 +192,6 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
                     spec.from roots
                     spec.into stage
                     spec.include includes
-                    spec.exclude '**/module-info.class'
                     spec.duplicatesStrategy = DuplicatesStrategy.FAIL
                 }
                 def actual = stagedClasses(stage)
@@ -236,7 +224,6 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
             def lines = ['Forbidden APIs 3.11', "Class patterns: ${includes.join(', ')}",
                          "Exit: ${exit == null ? 'none' : exit}", "Status: ${scan.status}"]
             if (coverageFile != null) {
-                lines.add("Roles: ${(options.roles ?: selectors).join(', ')}")
                 lines.add("Expected classes: ${coverage.expected.size()}")
                 lines.add("Actual input classes: ${coverage.actual.size()}")
                 lines.add('Coverage exceptions: 0')
@@ -268,19 +255,17 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
 def classes = architecture.ext.productionClassRoots[':blaster-core']
 def libraries = files(classes, core.sourceSets.main.compileClasspath)
 def productionInventory = architecture.layout.buildDirectory.file('reports/architecture/runtime-coverage.tsv')
-def productionScan = { name, roleNames, signatures ->
-    registerScan(name, classes, libraries, selectorsFor(roleNames), [signatures], null,
-            [inventory: productionInventory, inventoryTask: ':architecture-tests:runtimeCoverageInventory', roles: roleNames])
+def productionScan = { name, signatures ->
+    registerScan(name, classes, libraries, ['*'], [signatures], null,
+            [inventory: productionInventory, inventoryTask: ':architecture-tests:runtimeCoverageInventory'])
 }
-def clockScan = productionScan('forbiddenClockScan',
-        ['coreProduction'], timingSignatures)
-def asyncScan = productionScan('forbiddenExecutorScan',
-        ['elapsedRuntime', 'poolRuntime', 'coordinator', 'outcomePublication'], asyncSignatures)
-def resourceScan = productionScan('forbiddenResourceScan', ['resourceCreation'], resourceSignatures)
+def clockScan = productionScan('forbiddenClockScan', timingSignatures)
+def asyncScan = productionScan('forbiddenExecutorScan', asyncSignatures)
+def resourceScan = productionScan('forbiddenResourceScan', resourceSignatures)
 
 tasks.register('forbiddenApisReport') {
     group = 'verification'
-    description = 'Report scoped Core wall-clock, async execution and resource ownership calls.'
+    description = 'Report Core wall-clock, async execution and resource ownership calls.'
     dependsOn clockScan, asyncScan, resourceScan
 }
 
