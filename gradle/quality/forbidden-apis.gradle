@@ -159,6 +159,7 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
         inputs.property('expectedMethods', expectedMethods ?: [])
         inputs.property('expectedStatus', options.status ?: '')
         inputs.property('requiredEvidence', options.evidence ?: [])
+        inputs.property('signatureReplacements', options.signatureReplacements ?: [:])
         if (coverageFile != null) {
             dependsOn options.inventoryTask
             inputs.files(coverageFile).withPathSensitivity(PathSensitivity.NONE)
@@ -193,13 +194,22 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
                 }
 
                 if (!actual.empty) {
+                    def scanSignatures = signatures
+                    if (options.signatureReplacements) {
+                        def source = signatures.first().readLines('UTF-8')
+                        def expanded = source.collectMany { line -> options.signatureReplacements[line] ?: [line] }
+                        def signatureFile = new File(temporaryDir, 'signatures.txt')
+                        signatureFile.setText(expanded.join('\n') + '\n', 'UTF-8')
+                        scanSignatures = [signatureFile]
+                    }
+
                     def capture = new ByteArrayOutputStream()
                     exit = scanTask.execOperations.javaexec { spec ->
                         spec.executable launcher.get().executablePath.asFile.absolutePath
                         spec.classpath forbiddenTool
                         spec.mainClass = 'de.thetaphi.forbiddenapis.cli.CliMain'
                         spec.args '--dir', stage, '--classpath', libraries.asPath
-                        signatures.each { spec.args '--signaturesfile', it }
+                        scanSignatures.each { spec.args '--signaturesfile', it }
                         spec.standardOutput = capture
                         spec.errorOutput = capture
                         spec.ignoreExitValue = true
@@ -353,6 +363,12 @@ def asyncMatrix = stageFindings + [
     'java.util.stream.LongStream#parallel()',
 ]
 
+def threadPoolConstructors = [
+    'java.util.concurrent.ThreadPoolExecutor#<init>(int,int,long,java.util.concurrent.TimeUnit,java.util.concurrent.BlockingQueue)',
+    'java.util.concurrent.ThreadPoolExecutor#<init>(int,int,long,java.util.concurrent.TimeUnit,java.util.concurrent.BlockingQueue,java.util.concurrent.ThreadFactory)',
+    'java.util.concurrent.ThreadPoolExecutor#<init>(int,int,long,java.util.concurrent.TimeUnit,java.util.concurrent.BlockingQueue,java.util.concurrent.RejectedExecutionHandler)',
+    'java.util.concurrent.ThreadPoolExecutor#<init>(int,int,long,java.util.concurrent.TimeUnit,java.util.concurrent.BlockingQueue,java.util.concurrent.ThreadFactory,java.util.concurrent.RejectedExecutionHandler)',
+]
 def resourceMatrix = [
     *(['java.lang.Thread#<init>(**)'] * 11),
     *(['java.lang.Thread#startVirtualThread(java.lang.Runnable)'] * 2),
@@ -371,7 +387,7 @@ def resourceMatrix = [
     'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.RejectedExecutionHandler)',
     'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.ThreadFactory)',
     'java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int,java.util.concurrent.ThreadFactory,java.util.concurrent.RejectedExecutionHandler)',
-    *(['java.util.concurrent.ThreadPoolExecutor#<init>(**)'] * 4),
+    *threadPoolConstructors,
 ]
 
 def matrixProbes = [
@@ -380,7 +396,8 @@ def matrixProbes = [
     registerScan('forbiddenExecutorMatrix', fixtures, files(fixtures),
             ['io.blaster.architecture.fixtures.runtime.AsyncMatrix'], [asyncSignatures], asyncMatrix),
     registerScan('forbiddenResourceMatrix', fixtures, files(fixtures),
-            ['io.blaster.architecture.fixtures.runtime.ResourceMatrix'], [resourceSignatures], resourceMatrix)
+            ['io.blaster.architecture.fixtures.runtime.ResourceMatrix'], [resourceSignatures], resourceMatrix,
+            [signatureReplacements: [('java.util.concurrent.ThreadPoolExecutor#<init>(**)'): threadPoolConstructors]])
 ]
 
 def fixtureInventory = layout.buildDirectory.file('reports/forbidden-apis/fixture-inventory.tsv')
