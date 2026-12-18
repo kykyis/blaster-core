@@ -58,3 +58,12 @@ Use English for all project content, including code comments, Javadoc, documenta
 - For a same-repository pull request, use the completed push checks for its head SHA. Verify fork pull requests through the dedicated read-only event run.
 - Track diagnostic service runs separately from the required checks. Record the verified SHA, accepted evidence, and outstanding authorization or verification in the stage report when handing work to another session.
 - Follow the [mandatory check approval policy](docs/CODE_STYLE.md#changes-to-mandatory-checks) when changing a verification rule, its scope, or its exceptions.
+
+## Contribution workflow and reporting
+
+Read [CONTRIBUTING.md](docs/CONTRIBUTING.md), [TESTING.md](docs/TESTING.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) before implementation. Existing task-ID and FIX: commit conventions take precedence for tracked work.
+
+- Work on a branch and use a PR unless the owner explicitly authorizes a direct main update. Do not merge, publish releases, force push or perform destructive Git operations without authorization.
+- Keep agreed scope and acceptance criteria. Obtain approval before changing public contracts, architecture boundaries, mandatory checks or diagnostic baselines. Justify new dependencies. Do not remove unrelated user changes.
+- Report verification as PASS (executed successfully), FAIL (executed unsuccessfully), NOT RUN (not executed) or BLOCKED (external prerequisite unavailable). Never infer a passing result from a queued run or an inspection.
+- At each completed iteration report changes, decisions, exact verification evidence, limitations and remaining work. Preserve outstanding findings in handoff notes.
