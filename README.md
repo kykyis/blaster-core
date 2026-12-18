@@ -512,3 +512,7 @@ identity-encoded bodies, and requests advertise `Accept-Encoding: identity` by d
 ## License
 
 [Apache License 2.0](LICENSE).
+
+## Contributing
+
+See the [contribution workflow](docs/CONTRIBUTING.md), [Java code style](docs/CODE_STYLE.md), [testing guide](docs/TESTING.md), [architecture guide](docs/ARCHITECTURE.md) and [development rules](AGENTS.md).
