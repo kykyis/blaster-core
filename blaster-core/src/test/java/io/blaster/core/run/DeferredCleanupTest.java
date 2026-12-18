@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -115,17 +116,18 @@ class DeferredCleanupTest {
     void freezesBeforeConfirmingAnExitAtTheSameTime() throws Exception {
         try (var clock = new ManualDeadlineTimer()) {
             var control = new RunControl(UUID.randomUUID(), 1, clock.clock, clock, 0, 10);
-            var handle = new RunHandle(UUID.randomUUID(), control::stop);
-            control.attach(handle::publish);
+            var outcome = new CompletableFuture<RunOutcome>();
+            control.attach(outcome::complete);
             assertTrue(control.openWindow());
+
             var completed = new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), null);
             var launch = control.slots().launch("orders", user -> new VirtualUser<>(user, () -> completed));
             assertTrue(launch.user().join(Duration.ofSeconds(5)));
 
-            handle.stop();
+            control.stop();
             clock.advance(10);
             control.confirmExit(launch.id(), launch.user(), completed);
-            var result = RunFixtures.result(handle);
+            var result = outcome.get(5, TimeUnit.SECONDS);
             assertEquals(List.of(1L), result.pendingUsers());
             assertEquals(RunOutcome.Window.PARTIAL, result.window());
         }
@@ -135,8 +137,8 @@ class DeferredCleanupTest {
     void freezesHttpCountsBeforeLateWriteAndFinalizationWithTwoUsers() throws Exception {
         try (var clock = new ManualDeadlineTimer()) {
             var control = new RunControl(UUID.randomUUID(), 2, clock.clock, clock, 0, 10);
-            var handle = new RunHandle(UUID.randomUUID(), control::stop);
-            control.attach(handle::publish);
+            var outcome = new CompletableFuture<RunOutcome>();
+            control.attach(outcome::complete);
             assertTrue(control.openWindow());
 
             var completed = new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), null);
@@ -150,13 +152,13 @@ class DeferredCleanupTest {
             firstCall.finish(Status.SUCCESS, null, 5);
             control.confirmExit(first.id(), first.user(), completed);
 
-            handle.stop();
+            control.stop();
             clock.advance(15);
             secondCall.attempt();
             while (clock.runNextReady()) {
                 // Deliver the stop deadlines after the late write.
             }
-            var snapshot = RunFixtures.result(handle);
+            var snapshot = outcome.get(5, TimeUnit.SECONDS);
             var row = snapshot.httpMetrics().actions().get("create");
             assertEquals(RunOutcome.Window.PARTIAL, snapshot.window());
             assertEquals(List.of(second.id()), snapshot.pendingUsers());
@@ -170,7 +172,7 @@ class DeferredCleanupTest {
             secondCall.finish(Status.CANCELLED, "RUN_STOP", 10);
             control.confirmExit(second.id(), second.user(), completed);
             control.finish();
-            assertSame(snapshot, RunFixtures.result(handle));
+            assertSame(snapshot, outcome.get(5, TimeUnit.SECONDS));
             assertSame(row, snapshot.httpMetrics().actions().get("create"));
             assertEquals(0, row.cancelled());
         }
