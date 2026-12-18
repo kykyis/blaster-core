@@ -25,8 +25,12 @@ public final class InterruptDelivery {
     public void deliver() {
         try {
             target.interrupt();
-        } finally {
             delivered.complete(null);
+        } catch (RuntimeException failure) {
+            delivered.complete(failure);
+        } catch (Error failure) {
+            delivered.complete(failure);
+            throw failure;
         }
     }
 
