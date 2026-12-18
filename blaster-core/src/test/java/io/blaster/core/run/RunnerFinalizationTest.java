@@ -1,12 +1,16 @@
 package io.blaster.core.run;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
+import io.blaster.core.internal.ThreadStartFailures;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.lifecycle.Lifecycle;
@@ -80,5 +84,71 @@ class RunnerFinalizationTest {
         var observed = assertThrows(ExecutionException.class,
                 () -> observer.toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
         assertSame(cause, observed.getCause());
+    }
+
+    @Test
+    void rollbackKeepsTheStartupFailureWhenNeitherPublisherStarts() {
+        var startup = new IllegalStateException("Coordinator unavailable");
+        var published = new AtomicReference<RunHandle>();
+        var scenario = new ScenarioPlan("work", user -> action("pass", context -> true));
+        var plan = new RunPlan(List.of(scenario), new RunSettings("work", 1));
+        try (var failures = new ThreadStartFailures()) {
+            var runner = new Runner(NanoClock.system(), task -> {
+                failures.arm(0);
+                throw startup;
+            }, time -> new ManualDeadlineTimer());
+
+            var thrown = assertThrows(IllegalStateException.class,
+                    () -> runner.start(plan, new ResourceScope(), Map.of(), published::set));
+            assertSame(startup, thrown);
+            assertPublication(published.get(), startup, failures);
+        }
+    }
+
+    @Test
+    void coordinatorPublishesCleanupBeforeInlineOutcomeObserversWhenNeitherPublisherStarts() {
+        var snapshot = new LinkageError("Snapshot failure");
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var failClock = new AtomicBoolean();
+        var lifecycle = new Lifecycle<ScopeContext, ScopeResult>(context -> {
+        }, (context, result) -> failClock.set(true));
+        var scenario = new ScenarioPlan("work", user -> action("pass", context -> true));
+        var plan = new RunPlan(List.of(scenario), new RunSettings("work", 1), lifecycle);
+
+        try (var failures = new ThreadStartFailures()) {
+            var clock = new NanoClock(() -> {
+                if (failClock.get()) {
+                    failures.arm(0);
+                    throw snapshot;
+                }
+                return 0;
+            });
+            var runner = new Runner(clock, Thread.ofVirtual().factory(), time -> new ManualDeadlineTimer());
+            var handle = runner.start(plan, new ResourceScope(), Map.of(),
+                    published -> published.outcome().whenComplete((result, failure) -> {
+                        entered.countDown();
+                        RunFixtures.await(release);
+                    }));
+
+            RunFixtures.await(entered);
+            assertTrue(handle.cleanup().toCompletableFuture().isDone());
+            assertPublication(handle, snapshot, failures);
+        } finally {
+            release.countDown();
+        }
+    }
+
+    private static void assertPublication(RunHandle handle, Throwable cause, ThreadStartFailures failures) {
+        var cleanup = failureOf(handle.cleanup());
+        assertSame(cleanup, failureOf(handle.outcome()));
+        assertSame(cause, cleanup.getCause());
+        assertArrayEquals(new Throwable[]{failures.rejection}, cause.getSuppressed());
+        assertArrayEquals(new Throwable[]{failures.fallback}, failures.rejection.getSuppressed());
+    }
+
+    private static Throwable failureOf(CompletionStage<?> stage) {
+        return assertThrows(ExecutionException.class,
+                () -> stage.toCompletableFuture().get(2, TimeUnit.SECONDS)).getCause();
     }
 }

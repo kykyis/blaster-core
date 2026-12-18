@@ -34,7 +34,7 @@ public final class ResourceOwnership {
                     true),
             new Site("io.blaster.core.internal.time.ScheduledDeadlineTimer",
                     "<init>(Lio/blaster/core/internal/time/NanoClock;)V", TIMER, false),
-            new Site("io.blaster.core.run.RunHandle", "failFinalization(Ljava/lang/Throwable;)V", START, false),
+            new Site("io.blaster.core.run.RunHandle", "failFinalization(Ljava/lang/Throwable;)V", START, true),
             new Site("io.blaster.core.run.Runner",
                     "lambda$coordinate$0(Ljava/util/LinkedHashMap;Lio/blaster/core/internal/runtime/RunControl;"
                             + "Ljava/util/LinkedHashMap;Ljava/lang/String;)V",

@@ -5,7 +5,6 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Function;
 
 import io.blaster.api.failure.Failure;
@@ -63,9 +62,16 @@ public final class RunHandle {
         var failure = new IllegalStateException("Run finalization failed", cause);
         // Keep cleanup waiters independent of synchronous observers of the outcome.
         try {
-            Thread.startVirtualThread(() -> outcome.completeExceptionally(failure));
-        } catch (RejectedExecutionException rejection) {
-            RejectedSubmission.start(() -> outcome.completeExceptionally(failure), rejection);
+            RejectedSubmission.withFallback(Thread::startVirtualThread)
+                    .execute(() -> outcome.completeExceptionally(failure));
+        } catch (RuntimeException | Error launchFailure) {
+            if (launchFailure != cause) {
+                cause.addSuppressed(launchFailure);
+            }
+            // With no publisher thread, release cleanup waiters before running outcome observers inline.
+            cleanup.completeExceptionally(failure);
+            outcome.completeExceptionally(failure);
+            return;
         }
         cleanup.completeExceptionally(failure);
     }
