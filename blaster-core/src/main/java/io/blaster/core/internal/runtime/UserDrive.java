@@ -14,6 +14,7 @@ import io.blaster.core.internal.execution.IterationExecutor;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.OpenProfile;
@@ -74,11 +75,7 @@ public final class UserDrive {
                         : plan.closedProfile();
                 runClosed(curve);
             } else {
-                for (int i = 0; i < settings.users(); i++) {
-                    if (launch(() -> true, i + 1 == settings.users()) != VuAdmission.Status.STARTED) {
-                        break;
-                    }
-                }
+                launchFixedUsers(settings.users());
             }
 
             control.completeUserAdmission();
@@ -97,6 +94,14 @@ public final class UserDrive {
         }
     }
 
+    private void launchFixedUsers(int count) {
+        for (int i = 0; i < count; i++) {
+            if (launch(() -> true, i + 1 == count) != VuAdmission.Status.STARTED) {
+                break;
+            }
+        }
+    }
+
     private void runClosed(ClosedProfile profile) {
         long end = profile.duration().toNanos();
         var scenario = plan.settings().scenarioId();
@@ -108,25 +113,12 @@ public final class UserDrive {
                 return;
             }
 
-            int target = control.closedTarget(scenario, now);
-            int retained = control.retireTo(target);
-            boolean resample = false;
-            while (retained < target && active.size() < plan.settings().maxActiveUsers()) {
-                int occupied = retained;
-                var status = launch(
-                        () -> elapsed() < end && occupied < control.closedAdmissionTarget(scenario, elapsed()), false);
-                if (status != VuAdmission.Status.STARTED) {
-                    if (status == VuAdmission.Status.ADMISSION_CLOSED) {
-                        resample = true;
-                        break;
-                    }
-                    return;
-                }
-                retained++;
-            }
-
-            if (resample) {
+            var admission = fillClosed(scenario, now, end);
+            if (admission == VuAdmission.Status.ADMISSION_CLOSED) {
                 continue;
+            }
+            if (admission != VuAdmission.Status.STARTED) {
+                return;
             }
 
             var completed = awaitAt(control.nextClosedChange(scenario, now));
@@ -134,6 +126,23 @@ public final class UserDrive {
                 return;
             }
         }
+    }
+
+    private VuAdmission.Status fillClosed(String scenario, long now, long end) {
+        int target = control.closedTarget(scenario, now);
+        int retained = control.retireTo(target);
+
+        while (retained < target && active.size() < plan.settings().maxActiveUsers()) {
+            int occupied = retained;
+            var status = launch(
+                    () -> elapsed() < end && occupied < control.closedAdmissionTarget(scenario, elapsed()), false);
+            if (status != VuAdmission.Status.STARTED) {
+                return status;
+            }
+            retained++;
+        }
+
+        return VuAdmission.Status.STARTED;
     }
 
     private void runOpen(OpenProfile profile) {
@@ -152,11 +161,7 @@ public final class UserDrive {
 
             if (cursor >= dueCount) {
                 long wakeAt = cursor < profile.total() ? profile.offsetOf(cursor) : end;
-                var pending = control.nextOpenArrival();
-                if (pending != null) {
-                    wakeAt = Math.min(wakeAt, pending.expiresAt());
-                }
-                awaitAt(wakeAt);
+                awaitAt(nextWakeup(wakeAt, control.nextOpenArrival()));
                 continue;
             }
 
@@ -164,11 +169,11 @@ public final class UserDrive {
             control.openSchedulerLate(cursor, newest);
             cursor = newest;
 
-            long due = profile.offsetOf(cursor);
-            var arrival = new Arrival(due, wait == null ? end : due + Math.min(end - due, wait.maxAge().toNanos()));
+            var arrival = arrival(profile, cursor, end, wait);
             var status = control.nextOpenArrival() == null
                     ? launchArrival(arrival, false, () -> profile.dueBy(elapsed()) == dueCount)
                     : VuAdmission.Status.AT_CAPACITY;
+
             if (status == VuAdmission.Status.ADMISSION_CLOSED) {
                 if (control.stopped() || elapsed() >= end || profile.dueBy(elapsed()) > dueCount) {
                     continue;
@@ -179,6 +184,15 @@ public final class UserDrive {
             }
             cursor++;
         }
+    }
+
+    private static long nextWakeup(long nextArrival, Arrival pending) {
+        return pending == null ? nextArrival : Math.min(nextArrival, pending.expiresAt());
+    }
+
+    private static Arrival arrival(OpenProfile profile, long cursor, long end, ArrivalWait wait) {
+        long offset = profile.offsetOf(cursor);
+        return new Arrival(offset, wait == null ? end : offset + Math.min(end - offset, wait.maxAge().toNanos()));
     }
 
     private void drainArrivals(long end) {

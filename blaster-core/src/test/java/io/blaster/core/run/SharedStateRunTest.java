@@ -6,6 +6,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
+import io.blaster.api.context.UserContext;
 import io.blaster.api.state.StateScope;
 import io.blaster.api.state.StateType;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
@@ -31,13 +32,7 @@ class SharedStateRunTest {
         var release = new CountDownLatch(1);
         var scenarios = List.of("one", "two").stream()
                 .map(id -> new ScenarioPlan(id, context -> action("state", user -> {
-                    assertEquals(11L, user.vars().instance().variable("same", longType).get().value());
-                    assertEquals(21L, user.vars().global().variable("same", longType).get().value());
-                    assertEquals(31L, user.vars().scope(StateScope.TEST).variable("same", longType).get().value());
-                    assertEquals(id.equals("one") ? 1L : 2L,
-                            user.vars().scope(StateScope.SCENARIO).variable("owner", longType).get().value());
-                    user.vars().scope(StateScope.USER).counter("seen").increment(1);
-                    user.vars().local().put("mutable", StringBuilder.class, new StringBuilder("local"));
+                    verifyAndSetUserState(user, longType, id);
                     entered.countDown();
                     RunFixtures.await(release);
                     return null;
@@ -88,5 +83,16 @@ class SharedStateRunTest {
             assertEquals(0, outcome.actionCounts().failed());
             run.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         }
+    }
+
+    private static void verifyAndSetUserState(UserContext user, StateType<Long> longType, String id) {
+        assertEquals(11L, user.vars().instance().variable("same", longType).get().value());
+        assertEquals(21L, user.vars().global().variable("same", longType).get().value());
+        assertEquals(31L, user.vars().scope(StateScope.TEST).variable("same", longType).get().value());
+        assertEquals(id.equals("one") ? 1L : 2L,
+                user.vars().scope(StateScope.SCENARIO).variable("owner", longType).get().value());
+
+        user.vars().scope(StateScope.USER).counter("seen").increment(1);
+        user.vars().local().put("mutable", StringBuilder.class, new StringBuilder("local"));
     }
 }

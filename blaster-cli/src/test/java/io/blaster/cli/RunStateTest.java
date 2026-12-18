@@ -80,11 +80,22 @@ class RunStateTest {
         assertThrows(IOException.class, () -> RunState.requestStop(file, UUID.randomUUID()));
     }
 
+    private void verifySymbolicLinkRejection() throws IOException {
+        var target = temp.resolve("private");
+        try (var state = new RunState(target)) {
+            var link = Files.createSymbolicLink(temp.resolve("link"), target);
+
+            assertThrows(IOException.class, () -> new RunState(link));
+            assertThrows(IOException.class, () -> RunState.requestStop(link, UUID.randomUUID()));
+        }
+    }
+
     @Test
     void rejectsPathsThatCannotHoldPrivateState() throws IOException {
         var file = Files.createFile(temp.resolve("file"));
         assertThrows(IOException.class, () -> new RunState(file));
         if (Files.getFileAttributeView(temp, PosixFileAttributeView.class) != null) {
+            verifySymbolicLinkRejection();
             var open = Files.createDirectory(temp.resolve("open"),
                     PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwxr-xr-x")));
             assertThrows(IOException.class, () -> new RunState(open));

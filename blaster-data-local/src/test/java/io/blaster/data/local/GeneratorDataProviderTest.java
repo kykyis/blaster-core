@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 
@@ -63,6 +64,26 @@ class GeneratorDataProviderTest {
         }
         for (var bad : List.of("{x:2}", "{", "}", "{digit:0}", "{alpha:65537}")) {
             assertThrows(IllegalArgumentException.class, () -> new GeneratorDataProvider.Template(bad, null));
+        }
+    }
+
+    @Test
+    void templateDrawsRandomValuesLazilyInTokenOrder() {
+        var settings = new GeneratorDataProvider.Template("{digit:2}-{alpha:1}{digit:1}", null);
+        var random = new Random(42);
+        var reference = new Random(42);
+        var values = settings.values(random);
+
+        assertEquals(reference.nextInt(), random.nextInt());
+        for (int i = 0; i < 3; i++) {
+            var expected = new StringBuilder();
+            expected.append("0123456789".charAt(reference.nextInt(10)));
+            expected.append("0123456789".charAt(reference.nextInt(10)));
+            expected.append('-');
+            expected.append("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".charAt(reference.nextInt(52)));
+            expected.append("0123456789".charAt(reference.nextInt(10)));
+
+            assertEquals(expected.toString(), values.get());
         }
     }
 

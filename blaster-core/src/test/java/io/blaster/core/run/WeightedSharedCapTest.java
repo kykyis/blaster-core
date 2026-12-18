@@ -15,6 +15,7 @@ import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
+import io.blaster.core.run.result.RunOutcome;
 
 import org.junit.jupiter.api.Test;
 
@@ -71,14 +72,18 @@ class WeightedSharedCapTest {
             }
 
             var outcome = RunFixtures.result(handle);
-            var assignedFirst = outcome.scenarioMetrics().get("first").arrivals().orElseThrow();
-            var assignedSecond = outcome.scenarioMetrics().get("second").arrivals().orElseThrow();
-            assertEquals(3L, assignedFirst.plannedSlots());
-            assertEquals(1L, assignedSecond.plannedSlots());
-            assertEquals(1L, assignedFirst.started());
-            assertEquals(0L, assignedSecond.started());
-            assertEquals(Map.of(NO_VU_SLOT, 2L), assignedFirst.droppedByReason());
-            assertEquals(Map.of(NO_VU_SLOT, 1L), assignedSecond.droppedByReason());
+            assertAssignedMembers(outcome);
         }
+    }
+
+    private static void assertAssignedMembers(RunOutcome outcome) {
+        var assignedFirst = outcome.scenarioMetrics().get("first").arrivals().orElseThrow();
+        var assignedSecond = outcome.scenarioMetrics().get("second").arrivals().orElseThrow();
+        assertEquals(3L, assignedFirst.plannedSlots());
+        assertEquals(1L, assignedSecond.plannedSlots());
+        assertEquals(1L, assignedFirst.started());
+        assertEquals(0L, assignedSecond.started());
+        assertEquals(Map.of(NO_VU_SLOT, 2L), assignedFirst.droppedByReason());
+        assertEquals(Map.of(NO_VU_SLOT, 1L), assignedSecond.droppedByReason());
     }
 }

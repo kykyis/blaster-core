@@ -56,38 +56,10 @@ class ScopedPoolsRunTest {
         var commonClosed = new AtomicInteger();
         var firstPool = new AtomicReference<DataPool>();
 
-        var shortScenario = new ScenarioPlan("short", context -> action("short", user -> {
-            if (scopedPool) {
-                firstPool.set(user.pool("local"));
-            }
-            assertEquals(1L, user.pool("common").next().orThrow().getLong("id"));
-            enteredShort.countDown();
-            RunFixtures.await(releaseShort);
-            return null;
-        }), new Lifecycle<>(scope -> {
-            var counter = scope.vars().scope(StateScope.SCENARIO).counter("ready");
-            counter.increment(1);
-            shortState.set(counter);
-        }, (scope, result) -> {
-            teardownReads.set((int) scope.vars().scope(StateScope.SCENARIO).counter("ready").get());
-            teardown.countDown();
-        }), Lifecycle.none());
-        var longScenario = new ScenarioPlan("long", context -> action("long", user -> {
-            if (longRead.getCount() > 0) {
-                enteredLong.countDown();
-                RunFixtures.await(teardown);
-                assertEquals(1, teardownReads.get());
-                if (scopedPool) {
-                    RunFixtures.await(shortClosed);
-                    assertNotSame(firstPool.get(), user.pool("local"));
-                }
-                awaitClosed(shortState.get());
-                assertEquals(0, commonClosed.get());
-                assertEquals(2L, user.pool("common").next().orThrow().getLong("id"));
-                longRead.countDown();
-            }
-            return null;
-        }));
+        var shortScenario = shortScenario(scopedPool, firstPool, enteredShort, releaseShort, shortState,
+                teardownReads, teardown);
+        var longScenario = neighborScenario(scopedPool, longRead, enteredLong, teardown, teardownReads, shortClosed,
+                firstPool, shortState, commonClosed);
         var plan = RunPlan.scheduled(List.of(shortScenario, longScenario), List.of(
                 ScenarioSchedule.closed("short", new ClosedProfile(1, 1, Duration.ofNanos(100))),
                 ScenarioSchedule.closed("long", new ClosedProfile(1, 1, Duration.ofNanos(1_000)))), 2);
@@ -183,5 +155,49 @@ class ScopedPoolsRunTest {
                 close.run();
             }
         };
+    }
+
+    private static ScenarioPlan shortScenario(boolean scopedPool, AtomicReference<DataPool> firstPool,
+            CountDownLatch enteredShort, CountDownLatch releaseShort, AtomicReference<SharedState.Counter> shortState,
+            AtomicInteger teardownReads, CountDownLatch teardown) {
+        return new ScenarioPlan("short", context -> action("short", user -> {
+            if (scopedPool) {
+                firstPool.set(user.pool("local"));
+            }
+            assertEquals(1L, user.pool("common").next().orThrow().getLong("id"));
+            enteredShort.countDown();
+            RunFixtures.await(releaseShort);
+            return null;
+        }), new Lifecycle<>(scope -> {
+            var counter = scope.vars().scope(StateScope.SCENARIO).counter("ready");
+            counter.increment(1);
+            shortState.set(counter);
+        }, (scope, result) -> {
+            teardownReads.set((int) scope.vars().scope(StateScope.SCENARIO).counter("ready").get());
+            teardown.countDown();
+        }), Lifecycle.none());
+    }
+
+    private static ScenarioPlan neighborScenario(boolean scopedPool, CountDownLatch longRead,
+            CountDownLatch enteredLong,
+            CountDownLatch teardown, AtomicInteger teardownReads, CountDownLatch shortClosed,
+            AtomicReference<DataPool> firstPool, AtomicReference<SharedState.Counter> shortState,
+            AtomicInteger commonClosed) {
+        return new ScenarioPlan("long", context -> action("long", user -> {
+            if (longRead.getCount() > 0) {
+                enteredLong.countDown();
+                RunFixtures.await(teardown);
+                assertEquals(1, teardownReads.get());
+                if (scopedPool) {
+                    RunFixtures.await(shortClosed);
+                    assertNotSame(firstPool.get(), user.pool("local"));
+                }
+                awaitClosed(shortState.get());
+                assertEquals(0, commonClosed.get());
+                assertEquals(2L, user.pool("common").next().orThrow().getLong("id"));
+                longRead.countDown();
+            }
+            return null;
+        }));
     }
 }

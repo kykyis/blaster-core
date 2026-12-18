@@ -24,12 +24,7 @@ class StandaloneCliTest {
     void runsFromTheUnpackedDistributionOutsideTheSourceTree(@TempDir Path temp) throws Exception {
         var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
         var outside = Files.createDirectory(temp.resolve("outside"));
-        try (var jar = new JarFile(installation.resolve("lib/blaster-http-netty.jar").toFile())) {
-            assertNotNull(jar.getJarEntry("META-INF/services/io.blaster.spi.ProtocolProvider"));
-        }
-
-        assertTrue(Files.isRegularFile(installation.resolve("bin/blaster")));
-        assertTrue(Files.isRegularFile(installation.resolve("bin/blaster.bat")));
+        verifyDistribution(installation);
 
         try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
             var yaml = OrderCliTest.config(outside, server);
@@ -51,18 +46,7 @@ class StandaloneCliTest {
             Files.writeString(yaml, openYaml);
             assertEquals(0, launch(installation, outside, "validate", yaml).exit());
 
-            int beforeOpen = server.requests().size();
-            var open = launch(installation, outside, "run", yaml);
-            assertEquals(0, open.exit(), open.output());
-            assertTrue(open.output().contains("Run status=COMPLETED"), open.output());
-            assertTrue(open.output().contains("OPEN planned=3 due=3"), open.output());
-            assertTrue(open.output().contains("scheduled_to_iteration_end samples="), open.output());
-
-            int actualRequests = server.requests().size() - beforeOpen;
-            assertTrue(actualRequests > 0, open.output());
-            assertTrue(open.output().lines().anyMatch(line -> line.startsWith("TOTAL ")
-                    && line.contains("attempts=" + actualRequests + " successes=" + actualRequests + " ")),
-                    open.output());
+            assertOpenRun(installation, outside, yaml, server);
             Files.writeString(yaml, closedYaml);
 
             int requests = server.requests().size();
@@ -73,13 +57,7 @@ class StandaloneCliTest {
             assertEquals(2, invalid.exit(), invalid.output());
             assertTrue(invalid.output().contains("/clients/orders: Missing required client 'orders'"));
             assertEquals(invalid, launch(installation, outside, "run", yaml));
-            var anchor = validYaml.replace("maxActiveUsers: 1", "maxActiveUsers: &cap 1");
-            var scalarAlias = anchor.replace("vus: 1", "vus: *cap");
-            var collectionAlias = validYaml.replace("model: {", "model: &closed {")
-                    .replace("  orders: {protocol:", "  extra: *closed\n  orders: {protocol:");
-            assertInvalidYaml(installation, outside, yaml, anchor, "anchors");
-            assertInvalidYaml(installation, outside, yaml, scalarAlias, "aliases");
-            assertInvalidYaml(installation, outside, yaml, collectionAlias, "aliases");
+            assertUnsupportedYaml(installation, outside, yaml, validYaml);
             assertEquals(requests, server.requests().size());
         }
     }
@@ -405,6 +383,42 @@ class StandaloneCliTest {
         var invalid = launch(installation, outside, "validate", yaml);
         assertEquals(2, invalid.exit(), invalid.output());
         assertTrue(invalid.output().contains("YAML " + feature + " are unsupported"), invalid.output());
+    }
+
+    private static void assertOpenRun(Path installation, Path outside, Path yaml, OrderServer server)
+            throws Exception {
+        int beforeOpen = server.requests().size();
+        var open = launch(installation, outside, "run", yaml);
+        assertEquals(0, open.exit(), open.output());
+        assertTrue(open.output().contains("Run status=COMPLETED"), open.output());
+        assertTrue(open.output().contains("OPEN planned=3 due=3"), open.output());
+        assertTrue(open.output().contains("scheduled_to_iteration_end samples="), open.output());
+
+        int actualRequests = server.requests().size() - beforeOpen;
+        assertTrue(actualRequests > 0, open.output());
+        assertTrue(open.output().lines().anyMatch(line -> line.startsWith("TOTAL ")
+                && line.contains("attempts=" + actualRequests + " successes=" + actualRequests + " ")),
+                open.output());
+    }
+
+    private static void assertUnsupportedYaml(Path installation, Path outside, Path yaml, String validYaml)
+            throws Exception {
+        var anchor = validYaml.replace("maxActiveUsers: 1", "maxActiveUsers: &cap 1");
+        var scalarAlias = anchor.replace("vus: 1", "vus: *cap");
+        var collectionAlias = validYaml.replace("model: {", "model: &closed {")
+                .replace("  orders: {protocol:", "  extra: *closed\n  orders: {protocol:");
+        assertInvalidYaml(installation, outside, yaml, anchor, "anchors");
+        assertInvalidYaml(installation, outside, yaml, scalarAlias, "aliases");
+        assertInvalidYaml(installation, outside, yaml, collectionAlias, "aliases");
+    }
+
+    private static void verifyDistribution(Path installation) throws IOException {
+        try (var jar = new JarFile(installation.resolve("lib/blaster-http-netty.jar").toFile())) {
+            assertNotNull(jar.getJarEntry("META-INF/services/io.blaster.spi.ProtocolProvider"));
+        }
+
+        assertTrue(Files.isRegularFile(installation.resolve("bin/blaster")));
+        assertTrue(Files.isRegularFile(installation.resolve("bin/blaster.bat")));
     }
 
     private static Path unpack(Path archive, Path directory) throws Exception {

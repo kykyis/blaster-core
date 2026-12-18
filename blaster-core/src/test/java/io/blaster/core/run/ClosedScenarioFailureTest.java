@@ -16,6 +16,7 @@ import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
+import io.blaster.core.run.result.RunOutcome;
 
 import org.junit.jupiter.api.Test;
 
@@ -29,25 +30,11 @@ class ClosedScenarioFailureTest {
             var scheduled = new LinkedBlockingQueue<Long>();
             var failedSetups = new AtomicInteger();
             var setupFailure = new IllegalStateException("Closed user setup failed");
-            var failed = new ScenarioPlan("failed", ignored -> fail("Setup must prevent iteration admission"),
-                    Lifecycle.none(), new Lifecycle<>(user -> {
-                        failedSetups.incrementAndGet();
-                        throw setupFailure;
-                    }, (user, result) -> fail("The failed setup must skip teardown")));
-            var neighborCalls = new AtomicInteger();
-            var firstUser = new AtomicLong();
+            var failed = failedScenario(failedSetups, setupFailure);
             var secondEntered = new CountDownLatch(1);
             var release = new CountDownLatch(1);
-            var neighbor = new ScenarioPlan("neighbor", ignored -> action("work", user -> {
-                if (neighborCalls.incrementAndGet() == 1) {
-                    firstUser.set(user.vuId());
-                    throw new IllegalStateException("One iteration failed");
-                }
-                assertEquals(firstUser.get(), user.vuId());
-                secondEntered.countDown();
-                RunFixtures.await(release);
-                return true;
-            }));
+            var neighbor = neighborScenario(secondEntered, release);
+
             var shortWindow = Duration.ofMillis(20);
             var longWindow = Duration.ofMillis(100);
 
@@ -94,11 +81,40 @@ class ClosedScenarioFailureTest {
             var outcome = RunFixtures.result(handle);
             assertEquals(1, failedSetups.get());
             assertSame(setupFailure, outcome.scenarios().get(failed.id()).failure().cause());
-            assertEquals(ScopeResult.Status.COMPLETED, outcome.scenarios().get(neighbor.id()).status());
-            var neighborMetrics = outcome.scenarioMetrics().get(neighbor.id());
-            assertEquals(1, neighborMetrics.startedUsers());
-            assertEquals(1, neighborMetrics.iterations().failed());
-            assertEquals(1, neighborMetrics.iterations().succeeded());
+            assertNeighborCompleted(outcome, neighbor.id());
         }
+    }
+
+    private static ScenarioPlan failedScenario(AtomicInteger failedSetups, IllegalStateException setupFailure) {
+        return new ScenarioPlan("failed", ignored -> fail("Setup must prevent iteration admission"),
+                Lifecycle.none(), new Lifecycle<>(user -> {
+                    failedSetups.incrementAndGet();
+                    throw setupFailure;
+                }, (user, result) -> fail("The failed setup must skip teardown")));
+    }
+
+    private static ScenarioPlan neighborScenario(CountDownLatch secondEntered, CountDownLatch release) {
+        var neighborCalls = new AtomicInteger();
+        var firstUser = new AtomicLong();
+        return new ScenarioPlan("neighbor", ignored -> action("work", user -> {
+            if (neighborCalls.incrementAndGet() == 1) {
+                firstUser.set(user.vuId());
+                throw new IllegalStateException("One iteration failed");
+            }
+
+            assertEquals(firstUser.get(), user.vuId());
+
+            secondEntered.countDown();
+            RunFixtures.await(release);
+            return true;
+        }));
+    }
+
+    private static void assertNeighborCompleted(RunOutcome outcome, String neighborId) {
+        assertEquals(ScopeResult.Status.COMPLETED, outcome.scenarios().get(neighborId).status());
+        var neighborMetrics = outcome.scenarioMetrics().get(neighborId);
+        assertEquals(1, neighborMetrics.startedUsers());
+        assertEquals(1, neighborMetrics.iterations().failed());
+        assertEquals(1, neighborMetrics.iterations().succeeded());
     }
 }

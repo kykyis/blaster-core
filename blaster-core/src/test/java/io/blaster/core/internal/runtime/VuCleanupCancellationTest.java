@@ -51,11 +51,7 @@ class VuCleanupCancellationTest {
             assertTrue(release.await(5, TimeUnit.SECONDS));
             return null;
         }), user, hooks, IterationPolicy.ONCE, clock, 0, run, state);
-        var vu = new VirtualUser<>(user, () -> {
-            var result = work.run();
-            interruptedAtExit.set(Thread.currentThread().isInterrupted());
-            return result;
-        });
+        var vu = observeInterrupt(user, work, interruptedAtExit);
 
         try (var timer = new ManualDeadlineTimer()) {
             state.arm(vu.thread(), timer);
@@ -78,5 +74,14 @@ class VuCleanupCancellationTest {
             assertEquals(0, teardown.getCount());
             assertTrue(interruptedAtExit.get());
         }
+    }
+
+    private static VirtualUser<VuResult> observeInterrupt(UserContext user, VuWork work,
+            AtomicBoolean interruptedAtExit) {
+        return new VirtualUser<>(user, () -> {
+            var result = work.run();
+            interruptedAtExit.set(Thread.currentThread().isInterrupted());
+            return result;
+        });
     }
 }

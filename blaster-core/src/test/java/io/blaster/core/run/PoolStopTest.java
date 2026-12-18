@@ -45,40 +45,9 @@ class PoolStopTest {
         var closes = new AtomicInteger();
         var held = new AtomicReference<DataLease>();
         var acquiring = new CountDownLatch(1);
-        var source = new DataCursor() {
-            public Optional<DataRow> read() {
-                reading.incrementAndGet();
-                entered.countDown();
-                try {
-                    while (true) {
-                        try {
-                            assertTrue(release.await(5, TimeUnit.SECONDS));
-                            return Optional.empty();
-                        } catch (InterruptedException retry) {
-                            interrupted.countDown();
-                        }
-                    }
-                } finally {
-                    reading.decrementAndGet();
-                }
-            }
-
-            public void requestCancel() {
-                cancelled.countDown();
-            }
-
-            public void close() {
-                assertEquals(0, reading.get());
-                closes.incrementAndGet();
-            }
-        };
+        var source = blockingSource(entered, cancelled, interrupted, release, reading, closes);
         var settings = new RunSettings("orders", 1, 1, IterationPolicy.ONCE, null, Duration.ZERO, Duration.ofNanos(10));
-        var prefetched = new PoolOptions(Strategy.SEQUENTIAL, 10, 100, null, null, false, null, null,
-                new PoolOptions.Prefetch(1, 1, 8, 8));
-        var exclusive = new PoolOptions(Strategy.EXCLUSIVE, 10, 100, null, null, false,
-                new PoolOptions.Wait(1, Duration.ofNanos(1_000)), Duration.ofNanos(10_000));
-        var pools = List.of(new TestPool("rows", SCHEMA, () -> source, prefetched, new DataSeed(0, "rows", "TEST")),
-                new TestPool("ids", SCHEMA, PoolStopTest::oneRow, exclusive, new DataSeed(0, "ids", "TEST")));
+        var pools = pools(source);
         var scenario = new ScenarioPlan("orders", context -> action("acquire", user -> {
             held.set(user.acquire("ids").orThrow());
             acquiring.countDown();
@@ -115,6 +84,15 @@ class PoolStopTest {
         assertSame(partial, RunFixtures.result(handle));
     }
 
+    private static List<TestPool> pools(DataCursor source) {
+        var prefetched = new PoolOptions(Strategy.SEQUENTIAL, 10, 100, null, null, false, null, null,
+                new PoolOptions.Prefetch(1, 1, 8, 8));
+        var exclusive = new PoolOptions(Strategy.EXCLUSIVE, 10, 100, null, null, false,
+                new PoolOptions.Wait(1, Duration.ofNanos(1_000)), Duration.ofNanos(10_000));
+        return List.of(new TestPool("rows", SCHEMA, () -> source, prefetched, new DataSeed(0, "rows", "TEST")),
+                new TestPool("ids", SCHEMA, PoolStopTest::oneRow, exclusive, new DataSeed(0, "ids", "TEST")));
+    }
+
     private static DataCursor oneRow() {
         return new DataCursor() {
             private boolean eof;
@@ -128,6 +106,37 @@ class PoolStopTest {
             }
 
             public void close() {
+            }
+        };
+    }
+
+    private static DataCursor blockingSource(CountDownLatch entered, CountDownLatch cancelled,
+            CountDownLatch interrupted, CountDownLatch release, AtomicInteger reading, AtomicInteger closes) {
+        return new DataCursor() {
+            public Optional<DataRow> read() {
+                reading.incrementAndGet();
+                entered.countDown();
+                try {
+                    while (true) {
+                        try {
+                            assertTrue(release.await(5, TimeUnit.SECONDS));
+                            return Optional.empty();
+                        } catch (InterruptedException retry) {
+                            interrupted.countDown();
+                        }
+                    }
+                } finally {
+                    reading.decrementAndGet();
+                }
+            }
+
+            public void requestCancel() {
+                cancelled.countDown();
+            }
+
+            public void close() {
+                assertEquals(0, reading.get());
+                closes.incrementAndGet();
             }
         };
     }

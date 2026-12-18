@@ -152,33 +152,10 @@ public final class RunYaml {
             }
 
             var modelPath = path + "/model";
-            var modelNode = scenario.get("model");
-            if (!grouped.contains(name)) {
-                var defaults = registry == null ? null : registry.defaults(registration, key.equals("path"));
-                var base = settingsNode(defaults, null, "Java defaults", modelPath);
-                modelNode = overlay(overlay(base, common, modelPath), modelNode, modelPath);
-                modelNode = overlay(modelNode, settingsNode(overrides.get(name), modelNode, "Java override", modelPath),
-                        modelPath);
-            } else if (overrides.containsKey(name)) {
-                throw error(Kind.SEMANTIC, modelPath, "Java model overrides require an independent scenario");
-            }
-
-            if (modelNode != null) {
-                validate(modelNode, schemaDefinition("model"), modelPath);
-            }
-
-            BigDecimal tph = scenario.containsKey("tph") ? decimal(scenario.get("tph"), path + "/tph") : null;
-            boolean percent = modelNode != null && mapping(modelNode, modelPath).containsKey("startPercent");
-            if (percent && (tph == null || grouped.contains(name))) {
-                throw error(Kind.SEMANTIC, path + "/tph",
-                        "A percentage model requires an independent scenario with a positive tph");
-            }
-            if (!percent && tph != null) {
-                throw error(Kind.SEMANTIC, path + "/tph", "tph requires an open percentage model");
-            }
-
-            entries.add(new ClosedConfig.Entry(name, registration,
-                    modelNode == null ? null : model(modelNode, modelPath, cap, tph), i));
+            boolean member = grouped.contains(name);
+            var modelNode = effectiveModel(scenario, common, registration, key, name, modelPath, member);
+            var resolved = resolveModel(scenario, modelNode, path, member, cap);
+            entries.add(new ClosedConfig.Entry(name, registration, resolved, i));
         }
 
         for (var override : overrides.keySet()) {
@@ -192,6 +169,42 @@ public final class RunYaml {
         }
 
         return entries;
+    }
+
+    private ClosedConfig.Model resolveModel(Map<String, Node> scenario, Node modelNode, String path, boolean grouped,
+            int cap) {
+        var modelPath = path + "/model";
+        if (modelNode != null) {
+            validate(modelNode, schemaDefinition("model"), modelPath);
+        }
+
+        BigDecimal tph = scenario.containsKey("tph") ? decimal(scenario.get("tph"), path + "/tph") : null;
+        boolean percent = modelNode != null && mapping(modelNode, modelPath).containsKey("startPercent");
+        if (percent && (tph == null || grouped)) {
+            throw error(Kind.SEMANTIC, path + "/tph",
+                    "A percentage model requires an independent scenario with a positive tph");
+        }
+        if (!percent && tph != null) {
+            throw error(Kind.SEMANTIC, path + "/tph", "tph requires an open percentage model");
+        }
+
+        return modelNode == null ? null : model(modelNode, modelPath, cap, tph);
+    }
+
+    private Node effectiveModel(Map<String, Node> scenario, Node common, String registration, String key,
+            String name, String modelPath, boolean grouped) {
+        var modelNode = scenario.get("model");
+        if (grouped) {
+            if (overrides.containsKey(name)) {
+                throw error(Kind.SEMANTIC, modelPath, "Java model overrides require an independent scenario");
+            }
+            return modelNode;
+        }
+
+        var defaults = registry == null ? null : registry.defaults(registration, key.equals("path"));
+        var base = settingsNode(defaults, null, "Java defaults", modelPath);
+        modelNode = overlay(overlay(base, common, modelPath), modelNode, modelPath);
+        return overlay(modelNode, settingsNode(overrides.get(name), modelNode, "Java override", modelPath), modelPath);
     }
 
     private java.util.Set<String> groupMembers(Node node) {
@@ -517,25 +530,9 @@ public final class RunYaml {
 
                 var memberPath = path + "/members";
                 var members = mapping(group.get("members"), memberPath);
-                for (var key : members.keySet()) {
-                    if (exclusions.containsKey(key)) {
-                        continue;
-                    }
-                    var itemPath = memberPath + "/" + escape(key);
-                    var entry = byName.get(key);
-                    if (entry == null || entry.model() != null || !assigned.add(key)) {
-                        throw error(Kind.SEMANTIC, itemPath,
-                                "Member must name an unassigned scenario without its own model");
-                    }
-                }
+                validateMembers(members, byName, assigned, memberPath);
 
-                var weights = new LinkedHashMap<String, Integer>();
-                for (var entry : entries) {
-                    var key = entry.name();
-                    if (members.containsKey(key)) {
-                        weights.put(key, integer(members.get(key), memberPath + "/" + escape(key), 0));
-                    }
-                }
+                var weights = groupWeights(members, entries, memberPath);
                 if (weights.isEmpty() && !members.isEmpty()) {
                     continue;
                 }
@@ -555,6 +552,35 @@ public final class RunYaml {
             }
         }
         return groups;
+    }
+
+    private void validateMembers(Map<String, Node> members, Map<String, ClosedConfig.Entry> byName,
+            java.util.Set<String> assigned, String memberPath) {
+        for (var key : members.keySet()) {
+            if (exclusions.containsKey(key)) {
+                continue;
+            }
+            var itemPath = memberPath + "/" + escape(key);
+            var entry = byName.get(key);
+            if (entry == null || entry.model() != null || !assigned.add(key)) {
+                throw error(Kind.SEMANTIC, itemPath,
+                        "Member must name an unassigned scenario without its own model");
+            }
+        }
+
+    }
+
+    private Map<String, Integer> groupWeights(Map<String, Node> members, List<ClosedConfig.Entry> entries,
+            String memberPath) {
+        var weights = new LinkedHashMap<String, Integer>();
+        for (var entry : entries) {
+            var key = entry.name();
+            if (members.containsKey(key)) {
+                weights.put(key, integer(members.get(key), memberPath + "/" + escape(key), 0));
+            }
+        }
+
+        return weights;
     }
 
     private ClosedConfig.Model model(Node node, String path, int cap, BigDecimal tph) {
@@ -764,22 +790,7 @@ public final class RunYaml {
         }
         Object value = switch ((String) schema.get("type")) {
             case "object" -> validateMapping(node, schema, path);
-            case "array" -> {
-                if (!(node instanceof SequenceNode sequence) || !Tag.SEQ.equals(node.getTag())) {
-                    throw error(Kind.STRUCTURE, path, "Expected an array");
-                }
-                var entries = sequence.getValue();
-                if (entries.size() < (int) schema.get("minItems")) {
-                    throw error(Kind.STRUCTURE, path, "Expected at least one entry");
-                }
-                if (schema.get("maxItems") instanceof Integer limit && entries.size() > limit) {
-                    throw error(Kind.STRUCTURE, path, "Too many entries");
-                }
-                for (int i = 0; i < entries.size(); i++) {
-                    validate(entries.get(i), (Map<?, ?>) schema.get("items"), path + "/" + i);
-                }
-                yield entries;
-            }
+            case "array" -> validateArray(node, schema, path);
             case "number" -> {
                 var number = decimal(node, path);
                 if (number.signum() < 0 || schema.containsKey("exclusiveMinimum") && number.signum() == 0) {
@@ -800,6 +811,23 @@ public final class RunYaml {
         if (schema.containsKey("const") && !schema.get("const").equals(value)) {
             throw error(Kind.STRUCTURE, path, "Expected " + schema.get("const"));
         }
+    }
+
+    private List<Node> validateArray(Node node, Map<?, ?> schema, String path) {
+        if (!(node instanceof SequenceNode sequence) || !Tag.SEQ.equals(node.getTag())) {
+            throw error(Kind.STRUCTURE, path, "Expected an array");
+        }
+        var entries = sequence.getValue();
+        if (entries.size() < (int) schema.get("minItems")) {
+            throw error(Kind.STRUCTURE, path, "Expected at least one entry");
+        }
+        if (schema.get("maxItems") instanceof Integer limit && entries.size() > limit) {
+            throw error(Kind.STRUCTURE, path, "Too many entries");
+        }
+        for (int i = 0; i < entries.size(); i++) {
+            validate(entries.get(i), (Map<?, ?>) schema.get("items"), path + "/" + i);
+        }
+        return entries;
     }
 
     private Map<String, Node> validateMapping(Node node, Map<?, ?> schema, String path) {

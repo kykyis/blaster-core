@@ -103,18 +103,31 @@ class SnapshotCleanupTest {
                 }
             }
 
-            outcome = RunFixtures.result(handle);
-            assertEquals(deferred ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.COMPLETED, outcome.status());
-            if (deferred) {
-                assertFalse(handle.cleanup().toCompletableFuture().isDone());
-                assertFalse(loaded.get().refersTo(null));
-            }
+            outcome = assertPublishedOutcome(handle, deferred, loaded);
         } finally {
             release.countDown();
         }
 
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertSame(outcome, RunFixtures.result(handle));
+        assertRowsReleased(strategy, savedPool, queue, loaded, handle);
+    }
+
+    private static RunOutcome assertPublishedOutcome(RunHandle handle, boolean deferred,
+            AtomicReference<WeakReference<DataRow>> loaded) throws Exception {
+        var outcome = RunFixtures.result(handle);
+        assertEquals(deferred ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.COMPLETED, outcome.status());
+        if (deferred) {
+            assertFalse(handle.cleanup().toCompletableFuture().isDone());
+            assertFalse(loaded.get().refersTo(null));
+        }
+
+        return outcome;
+    }
+
+    private static void assertRowsReleased(Strategy strategy, AtomicReference<DataPool> savedPool,
+            ReferenceQueue<DataRow> queue, AtomicReference<WeakReference<DataRow>> loaded, RunHandle handle)
+            throws InterruptedException {
         if (strategy == Strategy.RANDOM) {
             assertEquals(new PoolResult.Unavailable("ids", PoolResult.Reason.CLOSED), savedPool.get().next());
         }

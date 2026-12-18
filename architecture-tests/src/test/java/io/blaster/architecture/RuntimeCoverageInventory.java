@@ -52,6 +52,8 @@ public final class RuntimeCoverageInventory {
         var lines = new ArrayList<String>();
         lines.addAll(classes);
         lines.addAll(accesses);
+        lines.add("TOTAL\t" + classes.size() + "\t" + accesses.size());
+
         var output = options.outputFile();
         var parent = output.getParent();
         if (parent != null) {

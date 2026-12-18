@@ -2,6 +2,7 @@ package io.blaster.cli;
 
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
+import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.AclEntry;
@@ -12,6 +13,7 @@ import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.nio.file.attribute.UserPrincipal;
 import java.util.EnumSet;
@@ -46,14 +48,7 @@ final class StateDirectory {
                 return path;
             }
 
-            var store = Files.getFileStore(parent);
-            var fsType = store.type().toLowerCase(Locale.ROOT);
-            if (!(WINDOWS ? WINDOWS_LOCAL : POSIX_LOCAL).contains(fsType)) {
-                throw new IOException("Unsupported state filesystem: " + fsType);
-            }
-            if (WINDOWS) {
-                requireLocalDrive(parent);
-            }
+            var store = localStore(parent);
 
             var owner = path.getFileSystem().getUserPrincipalLookupService()
                     .lookupPrincipalByName(System.getProperty("user.name"));
@@ -63,51 +58,74 @@ final class StateDirectory {
                     .setFlags(AclEntryFlag.FILE_INHERIT, AclEntryFlag.DIRECTORY_INHERIT).build();
 
             if (create) {
-                boolean created = false;
-                try {
-                    Files.createDirectory(path,
-                            WINDOWS ? initialAcl(acl) : PosixFilePermissions.asFileAttribute(permissions));
-                    created = true;
-                } catch (FileAlreadyExistsException existing) {
-                    // Existing state directories must already have private permissions.
-                }
-
-                if (created && WINDOWS) {
-                    secureWindowsDirectory(path, owner);
-                }
+                createDirectory(path, owner, permissions, acl);
             }
 
-            var initial = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
-            if (!initial.isDirectory() || !Files.getFileStore(path).equals(store)) {
-                throw new IOException("State path must be a directory on the same local filesystem as its parent");
-            }
-
-            var view = WINDOWS
-                    ? Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS)
-                    : Files.getFileAttributeView(path, PosixFileAttributeView.class, NOFOLLOW_LINKS);
-            if (view == null || !owner.equals(view.getOwner())) {
-                throw new IOException("State directory must be owned by the current user");
-            }
-            boolean privateAccess = view instanceof AclFileAttributeView aclView
-                    ? ownerOnly(aclView.getAcl(), owner)
-                    : ((PosixFileAttributeView) view).readAttributes().permissions().equals(permissions);
-            if (!privateAccess) {
-                throw new IOException("State directory must be private to the current user");
-            }
-
-            if (MACOS) {
-                if (!MacStateAcl.ownerOnly(path)) {
-                    throw new IOException("State directory ACL must grant access only to the current user");
-                }
-                var checked = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
-                if (!checked.isDirectory() || !Objects.equals(initial.fileKey(), checked.fileKey())) {
-                    throw new IOException("State directory changed during ACL verification");
-                }
-            }
+            verifyPrivateDirectory(path, store, owner, permissions);
 
             return path;
         } catch (UnsupportedOperationException | SecurityException unsupported) {
             throw new IOException("Cannot verify state directory ownership and access", unsupported);
+        }
+    }
+
+    private static FileStore localStore(Path parent) throws IOException {
+        var store = Files.getFileStore(parent);
+        var fsType = store.type().toLowerCase(Locale.ROOT);
+        if (!(WINDOWS ? WINDOWS_LOCAL : POSIX_LOCAL).contains(fsType)) {
+            throw new IOException("Unsupported state filesystem: " + fsType);
+        }
+        if (WINDOWS) {
+            requireLocalDrive(parent);
+        }
+
+        return store;
+    }
+
+    private static void createDirectory(Path path, UserPrincipal owner, Set<PosixFilePermission> permissions,
+            AclEntry acl) throws IOException {
+        boolean created = false;
+        try {
+            Files.createDirectory(path,
+                    WINDOWS ? initialAcl(acl) : PosixFilePermissions.asFileAttribute(permissions));
+            created = true;
+        } catch (FileAlreadyExistsException existing) {
+            // Existing state directories must already have private permissions.
+        }
+
+        if (created && WINDOWS) {
+            secureWindowsDirectory(path, owner);
+        }
+    }
+
+    private static void verifyPrivateDirectory(Path path, FileStore store, UserPrincipal owner,
+            Set<PosixFilePermission> permissions) throws IOException {
+        var initial = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
+        if (!initial.isDirectory() || !Files.getFileStore(path).equals(store)) {
+            throw new IOException("State path must be a directory on the same local filesystem as its parent");
+        }
+
+        var view = WINDOWS
+                ? Files.getFileAttributeView(path, AclFileAttributeView.class, NOFOLLOW_LINKS)
+                : Files.getFileAttributeView(path, PosixFileAttributeView.class, NOFOLLOW_LINKS);
+        if (view == null || !owner.equals(view.getOwner())) {
+            throw new IOException("State directory must be owned by the current user");
+        }
+        boolean privateAccess = view instanceof AclFileAttributeView aclView
+                ? ownerOnly(aclView.getAcl(), owner)
+                : ((PosixFileAttributeView) view).readAttributes().permissions().equals(permissions);
+        if (!privateAccess) {
+            throw new IOException("State directory must be private to the current user");
+        }
+
+        if (MACOS) {
+            if (!MacStateAcl.ownerOnly(path)) {
+                throw new IOException("State directory ACL must grant access only to the current user");
+            }
+            var checked = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
+            if (!checked.isDirectory() || !Objects.equals(initial.fileKey(), checked.fileKey())) {
+                throw new IOException("State directory changed during ACL verification");
+            }
         }
     }
 

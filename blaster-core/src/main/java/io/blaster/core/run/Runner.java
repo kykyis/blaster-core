@@ -17,6 +17,7 @@ import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.internal.execution.ActionExecutor;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
 import io.blaster.core.internal.lifecycle.LifecycleScope;
+import io.blaster.core.internal.lifecycle.RejectedSubmission;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.UserDrive;
@@ -98,26 +99,7 @@ public final class Runner {
             var timer = timers.apply(clock);
             openedTimer = timer;
 
-            var settings = plan.settings();
-            var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
-                    settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(),
-                    bindings,
-                    plan.profileDuration() != null ? 32 : Integer.MAX_VALUE);
-
-            if (plan.openProfile() != null) {
-                control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
-            }
-            if (plan.openProfile() != null) {
-                control.configureSchedules(List.of(ScenarioSchedule.open(settings.scenarioId(), plan.openProfile())));
-            } else if (settings.scheduledClosed()) {
-                var curve = plan.closedProfile() == null
-                        ? new ClosedProfile(settings.users(), settings.users(), plan.profileDuration())
-                        : plan.closedProfile();
-                control.configureSchedules(List.of(ScenarioSchedule.closed(settings.scenarioId(), curve)));
-            } else {
-                control.configureSchedules(plan.schedules());
-            }
-
+            var control = configureRun(runId, plan, timer, bindings);
             var handle = new RunHandle(runId, control::stop, control::reviseClosed);
             published = handle;
             control.attach(handle::publish);
@@ -127,31 +109,58 @@ public final class Runner {
                     .start();
             return handle;
         } catch (RuntimeException | Error failure) {
-            var cleanup = new CleanupFailures();
-            ownership.closeWith(cleanup.resourceObserver(error -> {
-            }));
-            for (var item : cleanup.all()) {
-                if (item.cause() != failure) {
-                    failure.addSuppressed(item.cause());
-                }
-            }
-
-            if (openedTimer != null) {
-                try {
-                    openedTimer.close();
-                } catch (RuntimeException | Error timerFailure) {
-                    if (timerFailure != failure) {
-                        failure.addSuppressed(timerFailure);
-                    }
-                }
-            }
-            if (cleanup.interrupted()) {
-                Thread.currentThread().interrupt();
-            }
-            if (published != null) {
-                published.failFinalization(failure);
-            }
+            rollbackStart(ownership, openedTimer, published, failure);
             throw failure;
+        }
+    }
+
+    private RunControl configureRun(UUID runId, RunPlan plan, DeadlineTimer timer, NamedClients bindings) {
+        var settings = plan.settings();
+        var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
+                settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(),
+                bindings,
+                plan.profileDuration() != null ? 32 : Integer.MAX_VALUE);
+
+        if (plan.openProfile() != null) {
+            control.configureOpen(plan.openProfile(), plan.startDelayThreshold());
+            control.configureSchedules(List.of(ScenarioSchedule.open(settings.scenarioId(), plan.openProfile())));
+        } else if (settings.scheduledClosed()) {
+            var curve = plan.closedProfile() == null
+                    ? new ClosedProfile(settings.users(), settings.users(), plan.profileDuration())
+                    : plan.closedProfile();
+            control.configureSchedules(List.of(ScenarioSchedule.closed(settings.scenarioId(), curve)));
+        } else {
+            control.configureSchedules(plan.schedules());
+        }
+
+        return control;
+    }
+
+    private static void rollbackStart(ResourceScope.Ownership ownership, DeadlineTimer openedTimer,
+            RunHandle published, Throwable failure) {
+        var cleanup = new CleanupFailures();
+        ownership.closeWith(cleanup.resourceObserver(error -> {
+        }));
+        for (var item : cleanup.all()) {
+            if (item.cause() != failure) {
+                failure.addSuppressed(item.cause());
+            }
+        }
+
+        if (openedTimer != null) {
+            try {
+                openedTimer.close();
+            } catch (RuntimeException | Error timerFailure) {
+                if (timerFailure != failure) {
+                    failure.addSuppressed(timerFailure);
+                }
+            }
+        }
+        if (cleanup.interrupted()) {
+            Thread.currentThread().interrupt();
+        }
+        if (published != null) {
+            published.failFinalization(failure);
         }
     }
 
@@ -193,22 +202,15 @@ public final class Runner {
         LifecycleScope<ScopeContext, ScopeResult> scope = null;
         var scopes = new LinkedHashMap<String, ScenarioScope>();
         var earlyCleanup = new LinkedHashMap<String, CompletableFuture<Void>>();
-        var cleanup = control.runCleanup();
         Failure failure = null;
         boolean windowOpened = false;
         String preparingScenario = null;
 
         try {
             try {
-                if (control.beginPreparation()) {
-                    var pools = poolBindings.prepareRun(poolResources);
-                    if (!control.stopped()) {
-                        control.installPools(pools);
-                        var resources = new ResourceScope(pools, sharedState.run());
-                        scope = new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()),
-                                plan.lifecycle(), resources);
-                        scope.prepare();
-                    }
+                scope = createRunScope(runId, plan, control, poolBindings, poolResources, sharedState);
+                if (scope != null) {
+                    scope.prepare();
                 }
 
                 for (var scenario : plan.preparedScenarios()) {
@@ -232,48 +234,80 @@ public final class Runner {
                     var scenario = scopes.get(id);
                     var result = control.scenarioResult(id, true);
                     earlyCleanup.put(id, CompletableFuture.runAsync(
-                            () -> closeScenario(scenario, result, control), Thread::startVirtualThread));
+                            () -> closeScenario(scenario, result, control),
+                            RejectedSubmission.withFallback(Thread::startVirtualThread)));
                 }).run();
             }
         } catch (Throwable cause) {
-            var reason = cause instanceof InterruptedException && control.forceDue()
-                    ? "RUN_STOP"
-                    : ActionExecutor.exceptionReason(cause);
-            failure = new Failure(reason, SETUP, cause);
-            control.failScenario(preparingScenario, failure);
-            if (cause instanceof Error && !(cause instanceof AssertionError)) {
-                control.abort(failure, null);
-            }
+            failure = preparationFailed(control, preparingScenario, cause);
         } finally {
             Thread.interrupted();
 
             try {
                 control.beginCleanup(failure);
             } finally {
-                java.util.function.Consumer<Error> onFatal = error -> control.abort(
-                        new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error),
-                        null);
-
-                for (var entry : scopes.reversed().entrySet()) {
-                    var id = entry.getKey();
-                    var early = earlyCleanup.get(id);
-                    if (early != null) {
-                        cleanup.closeResource(early::join, onFatal);
-                    } else {
-                        var ran = windowOpened
-                                && (!plan.schedules().isEmpty() || id.equals(plan.settings().scenarioId()));
-                        closeScenario(entry.getValue(), control.scenarioResult(id, ran), control);
-                    }
-                }
-
-                if (scope != null) {
-                    scope.close(control.runScopeResult(), cleanup, onFatal);
-                }
-                poolResources.closeWith(cleanup.resourceObserver(onFatal));
-                ownership.closeWith(cleanup.resourceObserver(onFatal));
+                closeScopes(plan, control, scopes, earlyCleanup, windowOpened, scope, poolResources, ownership);
             }
         }
         return control.finish();
+    }
+
+    private static LifecycleScope<ScopeContext, ScopeResult> createRunScope(UUID runId, RunPlan plan,
+            RunControl control, PoolBindings poolBindings, ResourceScope poolResources, RunSharedState sharedState)
+            throws Exception {
+        if (!control.beginPreparation()) {
+            return null;
+        }
+
+        var pools = poolBindings.prepareRun(poolResources);
+        if (control.stopped()) {
+            return null;
+        }
+
+        control.installPools(pools);
+        var resources = new ResourceScope(pools, sharedState.run());
+        return new LifecycleScope<>(new ScopeContext(runId, null, resources, control.clients()),
+                plan.lifecycle(), resources);
+    }
+
+    private static Failure preparationFailed(RunControl control, String preparingScenario, Throwable cause) {
+        var reason = cause instanceof InterruptedException && control.forceDue()
+                ? "RUN_STOP"
+                : ActionExecutor.exceptionReason(cause);
+        var failure = new Failure(reason, SETUP, cause);
+        control.failScenario(preparingScenario, failure);
+        if (cause instanceof Error && !(cause instanceof AssertionError)) {
+            control.abort(failure, null);
+        }
+        return failure;
+    }
+
+    private static void closeScopes(RunPlan plan, RunControl control, LinkedHashMap<String, ScenarioScope> scopes,
+            Map<String, CompletableFuture<Void>> earlyCleanup, boolean windowOpened,
+            LifecycleScope<ScopeContext, ScopeResult> scope, ResourceScope poolResources,
+            ResourceScope.Ownership ownership) {
+        var cleanup = control.runCleanup();
+        Consumer<Error> onFatal = error -> control.abort(
+                new Failure(ActionExecutor.exceptionReason(error), cleanup.all().getLast().phase(), error),
+                null);
+
+        for (var entry : scopes.reversed().entrySet()) {
+            var id = entry.getKey();
+            var early = earlyCleanup.get(id);
+            if (early != null) {
+                cleanup.closeResource(early::join, onFatal);
+            } else {
+                var ran = windowOpened
+                        && (!plan.schedules().isEmpty() || id.equals(plan.settings().scenarioId()));
+                closeScenario(entry.getValue(), control.scenarioResult(id, ran), control);
+            }
+        }
+
+        if (scope != null) {
+            scope.close(control.runScopeResult(), cleanup, onFatal);
+        }
+        poolResources.closeWith(cleanup.resourceObserver(onFatal));
+        ownership.closeWith(cleanup.resourceObserver(onFatal));
     }
 
     private static void closeScenario(ScenarioScope scenario, ScopeResult result, RunControl control) {

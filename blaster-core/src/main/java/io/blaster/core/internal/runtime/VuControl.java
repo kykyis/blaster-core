@@ -58,7 +58,7 @@ public final class VuControl {
     void cancelAndSignal(String reason) {
         InterruptDelivery signal = reserveSignal(reason);
         if (signal != null) {
-            Thread.startVirtualThread(signal::deliver);
+            signal.submit(Thread::startVirtualThread);
         }
     }
 
@@ -118,7 +118,10 @@ public final class VuControl {
             signal = pendingSignal;
         }
         if (signal != null) {
-            signal.await();
+            var failure = signal.await();
+            if (failure != null && lock instanceof RunControl run) {
+                run.interruptFailed(failure, true);
+            }
         }
         return reason;
     }

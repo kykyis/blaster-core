@@ -268,6 +268,36 @@ class RunYamlTest {
     }
 
     @Test
+    void distinguishesEmptyGroupsFromGroupsWithOnlyDisabledMembers() throws Exception {
+        var yaml = """
+                schemaVersion: 1
+                maxActiveUsers: 4
+                scenarios:
+                  - {name: inactive, scenario: inactive}
+                  - {name: active, scenario: active, model: {type: closed, vus: 1, duration: 1s}}
+                groups:
+                  - name: skipped
+                    model: {type: closed, vus: 99, duration: 1s}
+                    members: {inactive: 0}
+                """;
+        var registry = ScenarioRegistry.registered(
+                new ScenarioRegistry.Registration(new ScenarioPlan("inactive", user -> fail()), List.of(),
+                        DisabledExample.class),
+                new ScenarioRegistry.Registration(new ScenarioPlan("active", user -> fail()), List.of(),
+                        RunYamlTest.class));
+        var bootstrap = new Bootstrap();
+        var plan = RunConfiguration.prepare(write(yaml), registry, bootstrap).plan();
+
+        assertEquals(Map.of("inactive", "Maintenance"), plan.excludedScenarios());
+        assertEquals("active", plan.selectedScenario().id());
+
+        var empty = assertThrows(ConfigException.class,
+                () -> RunConfiguration.prepare(write(yaml.replace("{inactive: 0}", "{}")), registry, bootstrap));
+        assertEquals("/groups/0/members", empty.pointer());
+        assertTrue(empty.getMessage().contains("At least one weight must be positive"));
+    }
+
+    @Test
     void bindsDistinctInstancesOfOneRegistrationAndLocatesErrors() throws Exception {
         var yaml = VALID + """
                   - name: browsing
@@ -364,6 +394,19 @@ class RunYamlTest {
         var failure = assertThrows(ConfigException.class, () -> RunYaml.read(missing));
         assertEquals(missing, failure.source());
         assertEquals("", failure.pointer());
+    }
+
+    @Test
+    void reportsTheFirstUnknownNestedFieldAtItsSourcePosition() throws Exception {
+        var yaml = VALID.replace("duration: 30s", "duration: 30s, 'extra/~': 1, later: 2");
+        var file = write(yaml);
+
+        var failure = assertThrows(ConfigException.class, () -> RunYaml.read(file));
+
+        assertEquals(ConfigException.Kind.STRUCTURE, failure.kind());
+        assertEquals(file, failure.source());
+        assertEquals("/scenarios/0/model/extra~1~0", failure.pointer());
+        assertEquals(6, failure.line());
     }
 
     @Test

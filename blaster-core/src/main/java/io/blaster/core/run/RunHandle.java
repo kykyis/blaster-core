@@ -8,6 +8,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 
 import io.blaster.api.failure.Failure;
+import io.blaster.core.internal.lifecycle.RejectedSubmission;
 import io.blaster.core.run.plan.ClosedRevision;
 import io.blaster.core.run.result.RevisionDecision;
 import io.blaster.core.run.result.RunOutcome;
@@ -18,6 +19,7 @@ public final class RunHandle {
     private final CompletableFuture<Void> cleanup = new CompletableFuture<>();
     private final CompletionStage<Void> publicCleanup = cleanup.minimalCompletionStage();
 
+    private final CompletableFuture<Throwable> reserve;
     private final UUID runId;
     private final Runnable requestStop;
     private final Function<ClosedRevision, RevisionDecision> revisions;
@@ -30,6 +32,19 @@ public final class RunHandle {
         this.runId = runId;
         this.requestStop = requestStop;
         this.revisions = revisions;
+        reserve = reservePublisher(outcome);
+    }
+
+    // Before handoff, guarantee a second publisher even if no more threads can start at rollback.
+    private static CompletableFuture<Throwable> reservePublisher(CompletableFuture<RunOutcome> outcome) {
+        var request = new CompletableFuture<Throwable>();
+        Thread.ofVirtual().inheritInheritableThreadLocals(false).name("blaster-outcome-reserve").start(() -> {
+            var failure = request.join();
+            if (failure != null) {
+                outcome.completeExceptionally(failure);
+            }
+        });
+        return request;
     }
 
     public RevisionDecision reviseClosed(ClosedRevision command) {
@@ -60,11 +75,21 @@ public final class RunHandle {
     void failFinalization(Throwable cause) {
         var failure = new IllegalStateException("Run finalization failed", cause);
         // Keep cleanup waiters independent of synchronous observers of the outcome.
-        Thread.startVirtualThread(() -> outcome.completeExceptionally(failure));
+        try {
+            RejectedSubmission.withFallback(Thread::startVirtualThread)
+                    .execute(() -> outcome.completeExceptionally(failure));
+            reserve.complete(null);
+        } catch (RuntimeException | Error launchFailure) {
+            if (launchFailure != cause) {
+                cause.addSuppressed(launchFailure);
+            }
+            reserve.complete(failure);
+        }
         cleanup.completeExceptionally(failure);
     }
 
     void finishCleanup(List<Failure> failures) {
+        reserve.complete(null);
         if (failures.isEmpty()) {
             cleanup.complete(null);
         } else {

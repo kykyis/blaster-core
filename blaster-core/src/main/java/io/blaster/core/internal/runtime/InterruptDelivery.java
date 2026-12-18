@@ -1,24 +1,40 @@
 package io.blaster.core.internal.runtime;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+
+import io.blaster.core.internal.lifecycle.RejectedSubmission;
 
 public final class InterruptDelivery {
     private final Thread target;
-    private final CompletableFuture<Void> delivered = new CompletableFuture<>();
+    private final CompletableFuture<Throwable> delivered = new CompletableFuture<>();
 
     InterruptDelivery(Thread target) {
         this.target = target;
     }
 
-    public void deliver() {
+    void submit(Executor primary) {
         try {
-            target.interrupt();
-        } finally {
-            delivered.complete(null);
+            RejectedSubmission.withFallback(primary).execute(this::deliver);
+        } catch (RuntimeException | Error failure) {
+            // Neither helper started. There can be no late interrupt during teardown.
+            delivered.complete(failure);
         }
     }
 
-    void await() {
-        delivered.join();
+    public void deliver() {
+        try {
+            target.interrupt();
+            delivered.complete(null);
+        } catch (RuntimeException failure) {
+            delivered.complete(failure);
+        } catch (Error failure) {
+            delivered.complete(failure);
+            throw failure;
+        }
+    }
+
+    Throwable await() {
+        return delivered.join();
     }
 }

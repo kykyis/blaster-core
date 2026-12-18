@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.UnaryOperator;
@@ -21,6 +22,7 @@ import io.blaster.core.internal.data.PoolBindings;
 import io.blaster.core.internal.data.PoolCancellation;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.internal.lifecycle.CleanupFailures;
+import io.blaster.core.internal.lifecycle.RejectedSubmission;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
@@ -744,7 +746,10 @@ public final class RunControl {
             preparationSignal = null;
         }
         if (signal != null) {
-            signal.await();
+            var failure = signal.await();
+            if (failure != null) {
+                interruptFailed(failure, false);
+            }
         }
     }
 
@@ -812,13 +817,19 @@ public final class RunControl {
     private void publish(RunOutcome result) {
         snapshot = result;
         if (publisher != null) {
-            Thread.startVirtualThread(() -> {
+            Runnable publication = () -> {
                 RunOutcome selected;
                 synchronized (this) {
                     selected = snapshot;
                 }
                 publisher.accept(selected);
-            });
+            };
+
+            try {
+                Thread.startVirtualThread(publication);
+            } catch (RejectedExecutionException rejection) {
+                RejectedSubmission.start(publication, rejection);
+            }
         }
     }
 
@@ -853,7 +864,13 @@ public final class RunControl {
     }
 
     private static void deliver(List<InterruptDelivery> signals) {
-        signals.forEach(signal -> Thread.startVirtualThread(signal::deliver));
+        for (var signal : signals) {
+            signal.submit(Thread::startVirtualThread);
+        }
+    }
+
+    void interruptFailed(Throwable failure, boolean virtualUser) {
+        registerCleanup(new Failure("INTERRUPT_DELIVERY_FAILED", Failure.Phase.RESOURCE_CLOSE, failure), virtualUser);
     }
 
     public synchronized boolean stopped() {

@@ -16,12 +16,14 @@ import io.blaster.http.netty.internal.wire.ReadFailure;
 import io.blaster.http.netty.internal.wire.RequestWriter;
 import io.blaster.http.netty.internal.wire.ResponseReader;
 import io.blaster.http.request.HttpRequestSpec;
+import io.blaster.http.response.RawResponse;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
 
 import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.ConnectTimeoutException;
 import io.netty.channel.EventLoop;
@@ -75,6 +77,7 @@ public final class HttpExchange {
         this.connector = connector;
         this.tls = tls;
         this.publisher = publisher;
+
         this.responseLimit = settings.maxResponseBodyBytes();
         this.connectTimeoutNanos = settings.connectTimeout().toNanos();
         this.tlsTimeoutNanos = settings.tlsHandshakeTimeout().toNanos();
@@ -124,19 +127,22 @@ public final class HttpExchange {
             phase = TransportFailure.Phase.DNS;
             try {
                 resolving = lookup.resolve(loop, origin);
-                resolving.addListener(future -> onLoop(() -> {
-                    if (finished) {
-                        return;
-                    }
-                    if (future.isSuccess()) {
-                        connect(resolving.getNow());
-                    } else {
-                        fail(DNS_FAILED, future.cause());
-                    }
-                }));
+                resolving.addListener(future -> onLoop(() -> resolved(future)));
             } catch (RuntimeException cause) {
                 fail(DNS_FAILED, cause);
             }
+        }
+    }
+
+    private void resolved(Future<?> future) {
+        if (finished) {
+            return;
+        }
+
+        if (future.isSuccess()) {
+            connect(resolving.getNow());
+        } else {
+            fail(DNS_FAILED, future.cause());
         }
     }
 
@@ -171,21 +177,24 @@ public final class HttpExchange {
             }, (int) Math.min(millis, Integer.MAX_VALUE));
             channel = connect.channel();
             pool.opened(this, channel);
-            connect.addListener(connected -> onLoop(() -> {
-                connectTimer.cancel(false);
-                if (finished) {
-                    connect.channel().close();
-                } else if (now() - separateDeadline >= 0) {
-                    fail(CONNECT_TIMEOUT, connected.cause());
-                } else if (connected.isSuccess()) {
-                    connected();
-                } else {
-                    fail(connected.cause() instanceof ConnectTimeoutException ? CONNECT_TIMEOUT : CONNECT_FAILED,
-                            connected.cause());
-                }
-            }));
+            connect.addListener(connected -> onLoop(() -> connectionCompleted(connect, connected, separateDeadline)));
         } catch (RuntimeException cause) {
             fail(CONNECT_FAILED, cause);
+        }
+    }
+
+    private void connectionCompleted(ChannelFuture connection, Future<?> outcome, long connectionDeadline) {
+        connectTimer.cancel(false);
+
+        if (finished) {
+            connection.channel().close();
+        } else if (now() - connectionDeadline >= 0) {
+            fail(CONNECT_TIMEOUT, outcome.cause());
+        } else if (outcome.isSuccess()) {
+            connected();
+        } else {
+            fail(outcome.cause() instanceof ConnectTimeoutException ? CONNECT_TIMEOUT : CONNECT_FAILED,
+                    outcome.cause());
         }
     }
 
@@ -211,19 +220,22 @@ public final class HttpExchange {
         long handshakeDeadline = started + budget;
         tlsTimer = loop.schedule(() -> fail(TLS_HANDSHAKE_TIMEOUT, null), budget, TimeUnit.NANOSECONDS);
 
-        ssl.handshakeFuture().addListener(handshake -> onLoop(() -> {
-            if (finished) {
-                return;
-            }
-            tlsTimer.cancel(false);
-            if (now() - handshakeDeadline >= 0) {
-                fail(TLS_HANDSHAKE_TIMEOUT, handshake.cause());
-            } else if (handshake.isSuccess()) {
-                write(false);
-            } else {
-                fail(TLS_HANDSHAKE_FAILED, handshake.cause());
-            }
-        }));
+        ssl.handshakeFuture().addListener(handshake -> onLoop(() -> handshakeCompleted(handshake, handshakeDeadline)));
+    }
+
+    private void handshakeCompleted(Future<?> handshake, long handshakeDeadline) {
+        if (finished) {
+            return;
+        }
+
+        tlsTimer.cancel(false);
+        if (now() - handshakeDeadline >= 0) {
+            fail(TLS_HANDSHAKE_TIMEOUT, handshake.cause());
+        } else if (handshake.isSuccess()) {
+            write(false);
+        } else {
+            fail(TLS_HANDSHAKE_FAILED, handshake.cause());
+        }
     }
 
     private void write(boolean borrowed) {
@@ -277,24 +289,27 @@ public final class HttpExchange {
 
         attempted = true;
         var write = channel.writeAndFlush(outgoing);
-        write.addListener(written -> onLoop(() -> {
-            if (!written.isSuccess()) {
-                fail(WRITE_FAILED, written.cause());
-            } else if (!finished) {
-                phase = TransportFailure.Phase.READ;
-            }
-        }));
+        write.addListener(written -> onLoop(() -> writeCompleted(written)));
+        activeReader.whenComplete((response, error) -> onLoop(() -> responseCompleted(response, error)));
+    }
 
-        activeReader.whenComplete((response, error) -> onLoop(() -> {
-            if (error == null) {
-                finish(new ExchangeResult.Success(response));
-            } else if (error instanceof ReadFailure failure) {
-                finish(new ExchangeResult.Failed(new TransportFailure(failure.reason(), TransportFailure.Phase.READ,
-                        failure.getCause(), failure.bodyLimit())));
-            } else {
-                fail(RESPONSE_INCOMPLETE, error);
-            }
-        }));
+    private void writeCompleted(Future<?> written) {
+        if (!written.isSuccess()) {
+            fail(WRITE_FAILED, written.cause());
+        } else if (!finished) {
+            phase = TransportFailure.Phase.READ;
+        }
+    }
+
+    private void responseCompleted(RawResponse response, Throwable error) {
+        if (error == null) {
+            finish(new ExchangeResult.Success(response));
+        } else if (error instanceof ReadFailure failure) {
+            finish(new ExchangeResult.Failed(new TransportFailure(failure.reason(), TransportFailure.Phase.READ,
+                    failure.getCause(), failure.bodyLimit())));
+        } else {
+            fail(RESPONSE_INCOMPLETE, error);
+        }
     }
 
     private void fail(TransportFailure.Reason reason, Throwable cause) {

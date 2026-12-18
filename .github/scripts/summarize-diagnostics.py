@@ -83,10 +83,23 @@ def forbidden(report, scope):
         if scope not in ('clock', 'executor'):
             raise ReportError(f'Unexpected incomplete coverage for {scope}')
         raise CoverageGap(coverage_problem(text))
+    expected = re.findall(r'^Expected: (.+)$', text, re.M)
+    actual = re.findall(r'^Actual: (.+)$', text, re.M)
+    staged = set(actual)
+    processed = int(totals[1])
+    if (len(expected) != processed or len(actual) != processed or len(set(expected)) != processed
+            or staged != set(expected) or f'Expected classes: {processed}\n' not in text
+            or f'Actual input classes: {processed}\n' not in text):
+        raise ReportError('Forbidden APIs class inventory does not match processed classes')
+    if any(key[1] not in staged for key, _ in findings):
+        raise ReportError('Forbidden APIs finding outside scanned classes')
     metadata = {'version': header[1], 'patterns': header[2],
                 'configuration': sha256(QUALITY / f'forbidden-{scope}.txt')}
     if scope == 'resource':
-        metadata['ownership'] = Counter(re.findall(r'^(Documented owner|Ownership review):', text, re.M))
+        ownership = Counter(re.findall(r'^(Documented owner|Ownership review|Missing ownership site):', text, re.M))
+        if ownership['Documented owner'] + ownership['Ownership review'] != len(findings):
+            raise ReportError('Resource ownership count does not match findings')
+        metadata['ownership'] = ownership
     return metadata, findings, []
 
 
@@ -100,6 +113,9 @@ def comparison(tool, scope, data, accepted):
     lines = [f'- **{label}** · {len(findings) + len(ambiguous)} findings']
     for category, count in sorted(metadata.get('ownership', {}).items()):
         lines.append(f'  - {category} · {count}')
+    if scope == 'resource' and any(key != 'Documented owner' for key in metadata['ownership']):
+        lines[0] += ' · ownership changed, review required'
+        return lines
     if accepted is None:
         lines[0] += ' · baseline missing'
         return lines

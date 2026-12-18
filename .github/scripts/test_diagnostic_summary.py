@@ -141,6 +141,7 @@ class 示例 {
             status = 'CLEAN' if scope == 'resource' else 'INCOMPLETE\nDelegation outside scope: A -> B'
             report = reports / f'forbidden{scope.capitalize()}Scan.txt'
             self.write(report, f'Forbidden APIs 3.11\nClass patterns: Core\nExit: 0\nStatus: {status}\n'
+                       'Expected classes: 1\nActual input classes: 1\nExpected: A\nActual: A\n'
                        f'Reading API signatures: forbidden-{scope}.txt\n'
                        'Scanned 1 class file(s) for forbidden API invocations (in 0.1s), 0 error(s).\n')
 
@@ -174,12 +175,17 @@ class 示例 {
         self.write(QUALITY / 'forbidden-clock.txt', 'java.lang.System#currentTimeMillis()\n')
         text_report = Path('clock.txt')
         good = ('Forbidden APIs 3.11\nClass patterns: Core\nExit: 1\nStatus: FINDINGS\n'
+                'Expected classes: 1\nActual input classes: 1\nExpected: io.blaster.示例\nActual: io.blaster.示例\n'
                 'Reading API signatures: forbidden-clock.txt\n'
                 'ERROR: Forbidden method invocation: java.lang.System#currentTimeMillis()\n'
                 'ERROR:   in io.blaster.示例 (示例.java:2)\n'
                 'Scanned 1 class file(s) for forbidden API invocations (in 0.1s), 1 error(s).\n')
         self.write(text_report, good)
         self.assertEqual(summary.forbidden(text_report, 'clock')[1][0][1], '示例.java:2')
+        for record in ('Actual: io.blaster.示例', 'Expected: io.blaster.示例', 'Actual input classes: 1'):
+            self.write(text_report, good.replace(record, ''))
+            with self.assertRaises(ReportError):
+                summary.forbidden(text_report, 'clock')
         self.write(text_report, good.replace('FINDINGS', 'INCOMPLETE\nMissing class: B'))
         with self.assertRaises(summary.CoverageGap):
             summary.forbidden(text_report, 'clock')

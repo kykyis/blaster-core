@@ -85,39 +85,48 @@ public final class HttpActionExecution {
 
         try {
             for (var named : checks) {
-                var diagnostic = new Failure.CheckDiagnostic(named.name(), null);
-                var cancelled = invocation.cancellation(Failure.Phase.CHECK, diagnostic, null);
-                if (cancelled != null) {
-                    return ActionOutcome.failed(cancelled);
-                }
-                try {
-                    var result = named.check().evaluate(raw);
-                    cancelled = invocation.cancellation(Failure.Phase.CHECK, diagnostic, null);
-                    if (cancelled != null) {
-                        return ActionOutcome.failed(cancelled);
-                    }
-                    if (result == null || !result.passed()) {
-                        return checkFailure(raw, named.name(), result == null ? "INVALID_CHECK_RESULT" : "CHECK_FAILED",
-                                result == null ? null : result.detail(), null);
-                    }
-                } catch (InterruptedException failure) {
-                    return ActionOutcome.failed(invocation.cancellation(Failure.Phase.CHECK, diagnostic, failure));
-                } catch (ResponseException failure) {
-                    var cancellation = invocation.cancellation(Failure.Phase.CHECK, diagnostic, null);
-                    if (cancellation != null) {
-                        return ActionOutcome.failed(cancellation);
-                    }
-                    return responseFailure(raw, failure, diagnostic);
-                } catch (Exception | AssertionError failure) {
-                    String name = failure.getClass().getSimpleName();
-                    return checkFailure(raw, named.name(), name.isEmpty() ? failure.getClass().getName() : name,
-                            null, failure);
+                ActionOutcome<T> failure = evaluateCheck(raw, named, invocation);
+                if (failure != null) {
+                    return failure;
                 }
             }
             var cancelled = invocation.cancellation(phase, null, null);
             return cancelled == null ? ActionOutcome.success(read.apply(raw)) : ActionOutcome.failed(cancelled);
         } catch (ResponseException failure) {
             return responseFailure(raw, failure, null);
+        }
+    }
+
+    private static <T> ActionOutcome<T> evaluateCheck(RawResponse raw, Action.NamedCheck<RawResponse> named,
+            ActionInvocation invocation) {
+        var diagnostic = new Failure.CheckDiagnostic(named.name(), null);
+        var cancelled = invocation.cancellation(Failure.Phase.CHECK, diagnostic, null);
+        if (cancelled != null) {
+            return ActionOutcome.failed(cancelled);
+        }
+
+        try {
+            var result = named.check().evaluate(raw);
+            cancelled = invocation.cancellation(Failure.Phase.CHECK, diagnostic, null);
+            if (cancelled != null) {
+                return ActionOutcome.failed(cancelled);
+            }
+            if (result == null || !result.passed()) {
+                return checkFailure(raw, named.name(), result == null ? "INVALID_CHECK_RESULT" : "CHECK_FAILED",
+                        result == null ? null : result.detail(), null);
+            }
+            return null;
+        } catch (InterruptedException failure) {
+            return ActionOutcome.failed(invocation.cancellation(Failure.Phase.CHECK, diagnostic, failure));
+        } catch (ResponseException failure) {
+            var cancellation = invocation.cancellation(Failure.Phase.CHECK, diagnostic, null);
+            return cancellation == null
+                    ? responseFailure(raw, failure, diagnostic)
+                    : ActionOutcome.failed(cancellation);
+        } catch (Exception | AssertionError failure) {
+            String name = failure.getClass().getSimpleName();
+            return checkFailure(raw, named.name(), name.isEmpty() ? failure.getClass().getName() : name,
+                    null, failure);
         }
     }
 

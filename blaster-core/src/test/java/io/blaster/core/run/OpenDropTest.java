@@ -12,6 +12,8 @@ import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.LatencySummary;
+import io.blaster.core.run.result.SchedulingSnapshot;
 import io.blaster.core.run.result.SchedulingSnapshot.DropReason;
 
 import org.junit.jupiter.api.Test;
@@ -71,20 +73,26 @@ class OpenDropTest {
             }
 
             var result = RunFixtures.result(handle).scheduling().orElseThrow();
-            assertEquals(4, result.dueSlots());
-            assertEquals(1, result.started());
-            assertEquals(2, result.droppedByReason().get(DropReason.SCHEDULER_LATE));
-            assertEquals(1, result.droppedByReason().get(DropReason.NO_VU_SLOT));
-            assertEquals(0, result.pending());
-            assertEquals(1, visits.get());
-            var pressure = result.recentPressure().getFirst();
-            assertEquals(1, pressure.capacityBlocked());
-            assertEquals(2, pressure.schedulerLate());
-            assertEquals(1, pressure.delayedStarts());
-            var timing = result.scheduledToIterationEnd();
-            assertEquals(1, timing.observed());
-            assertEquals(0, timing.withoutTimestamp());
-            assertInstanceOf(io.blaster.core.run.result.LatencySummary.Value.class, timing.latency().p95());
+            assertMetrics(result, visits);
         }
+    }
+
+    private static void assertMetrics(SchedulingSnapshot result, AtomicInteger visits) {
+        assertEquals(4, result.dueSlots());
+        assertEquals(1, result.started());
+        assertEquals(2, result.droppedByReason().get(DropReason.SCHEDULER_LATE));
+        assertEquals(1, result.droppedByReason().get(DropReason.NO_VU_SLOT));
+        assertEquals(0, result.pending());
+        assertEquals(1, visits.get());
+
+        var pressure = result.recentPressure().getFirst();
+        assertEquals(1, pressure.capacityBlocked());
+        assertEquals(2, pressure.schedulerLate());
+        assertEquals(1, pressure.delayedStarts());
+
+        var timing = result.scheduledToIterationEnd();
+        assertEquals(1, timing.observed());
+        assertEquals(0, timing.withoutTimestamp());
+        assertInstanceOf(LatencySummary.Value.class, timing.latency().p95());
     }
 }
