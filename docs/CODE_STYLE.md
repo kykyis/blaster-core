@@ -181,3 +181,33 @@ owner's approval. An approved exception belongs in the check configuration.
 Give it a rule, a specific scope, an owner, and an expiry or removal condition.
 Keep Spotless inline disable markers inactive. Verify an analyzer's inline and
 configuration-based suppression paths before making it mandatory.
+
+## Design and naming
+
+Use names that express intent, cohesive methods and classes, explicit dependencies and meaningful constants for thresholds and protocol values. Prefer early returns when they clarify control flow without changing failure order. Extract shared behavior only when its semantics match; avoid speculative abstractions and catch-all utility classes. Do not split cohesive operations mechanically to satisfy length or complexity metrics.
+
+Prefer immutable values where practical and make ownership of mutable state explicit. Validate nullability at contract boundaries; distinguish absent values from explicit null where the contract requires it. Preserve exception causes and first-failure ordering; do not silently swallow errors or expose secrets. Comments and Javadoc explain constraints, public contracts and non-obvious invariants rather than restating code.
+
+### Example: meaningful names and constants
+
+**Unacceptable**
+
+```java
+boolean ok(int n) {
+    return n <= 32;
+}
+```
+
+**Acceptable when 32 is the intended sample limit**
+
+```java
+private static final int MAX_SAMPLES = 32;
+
+boolean isWithinSampleLimit(int sampleCount) {
+    return sampleCount <= MAX_SAMPLES;
+}
+```
+
+## Test readability
+
+Use descriptive scenario names and visible arrange, act and assert phases. Extract fixtures without hiding important scenario data. Test observable behavior and invariants, not incidental implementation details. Follow [TESTING.md](TESTING.md) for test scope and runtime verification.
