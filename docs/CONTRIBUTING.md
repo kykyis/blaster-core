@@ -16,7 +16,7 @@ Do not push directly to main unless the owner explicitly authorizes an exception
 
 ## Commits
 
-Use English, imperative descriptions and atomic, buildable commits. Prefer Conventional Commits (feat, fix, refactor, test, docs, build, ci, chore) for new standalone work. Preserve existing task-ID-first and FIX: conventions for tracked implementation and review fixes as required by AGENTS.md. Keep approved quality-rule changes in separate commits.
+Use English, imperative descriptions and atomic, buildable commits. Use Conventional Commits for all new commits: `type(scope): description` or `type: description`. Supported types include feat, fix, refactor, test, docs, build, ci and chore. Include a task ID in the description or commit body when applicable, not before the type. Review fixes use the appropriate conventional type, not a separate FIX: prefix. Keep approved quality-rule changes in separate commits.
 
 ## Local verification
 
@@ -36,7 +36,7 @@ Describe purpose, implementation, rationale, contract impact, tests and exact re
 
 ## Releases
 
-Proposed version convention: Semantic Versioning, stable vX.Y.Z tags and vX.Y.Z-rc.N candidates. Before publishing, verify the actual release workflow, changelog, exact commit and distribution acceptance. Do not overwrite published versions or publish without owner authorization. These conventions do not establish an automated release pipeline.
+Use Semantic Versioning, stable `vX.Y.Z` tags and `vX.Y.Z-rc.N` candidates. Legacy numeric tags remain historical; use the v-prefixed format for new releases. Before publishing, verify the actual release workflow, changelog, exact commit and distribution acceptance. Do not overwrite published versions or publish without owner authorization. These conventions do not establish an automated release pipeline.
 
 ## Definition of done
 
