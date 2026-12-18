@@ -31,8 +31,8 @@ Use English for all project content, including code comments, Javadoc, documenta
 
 - Apply the current global delegation policy in `~/.codex/AGENTS.md` for information-intensive work and subagent coordination.
 - Read the current specification, acceptance criteria, and open review notes before changing behavior. Treat reports about an earlier commit as evidence and verify the current implementation.
-- Keep each planned task in its own buildable commit. Put the task ID first when one exists. Put each independent review fix in a separate commit prefixed with `FIX:`. Keep documentation-only changes separate.
-- Keep commits local by default. Push commits, branches, or tags to a remote only when the user explicitly asks for a push.
+- Keep each planned task in its own buildable commit. Use the Conventional Commits format defined in [CONTRIBUTING.md](docs/CONTRIBUTING.md#commits), including for tracked tasks and independent review fixes. Keep independent review fixes in separate commits. Keep documentation-only changes separate.
+- Follow the contribution workflow. For agents, authorization to implement and submit a PR includes pushing its working branch; otherwise keep commits local until authorized. Direct main updates and release tags require explicit authorization.
 - Preserve existing callers and lifecycle behavior while adding new entry points. Confirm behavior at the entry point users actually invoke.
 - Keep public documentation self-contained. Describe available behavior, commands, and verified results. Keep references to private planning material out of public project files.
 
@@ -61,9 +61,9 @@ Use English for all project content, including code comments, Javadoc, documenta
 
 ## Contribution workflow and reporting
 
-Read [CONTRIBUTING.md](docs/CONTRIBUTING.md), [TESTING.md](docs/TESTING.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) before implementation. Existing task-ID and FIX: commit conventions take precedence for tracked work.
+Read [CONTRIBUTING.md](docs/CONTRIBUTING.md), [TESTING.md](docs/TESTING.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) before implementation. The contribution guide is the source of truth for branch naming, commit naming, PR workflow and release conventions.
 
-- Work on a branch and use a PR unless the owner explicitly authorizes a direct main update. Do not merge, publish releases, force push or perform destructive Git operations without authorization.
+- Follow the branch and PR workflow in CONTRIBUTING.md. Do not merge, publish releases, force push or perform destructive Git operations without authorization.
 - Keep agreed scope and acceptance criteria. Obtain approval before changing public contracts, architecture boundaries, mandatory checks or diagnostic baselines. Justify new dependencies. Do not remove unrelated user changes.
 - Report verification as PASS (executed successfully), FAIL (executed unsuccessfully), NOT RUN (not executed) or BLOCKED (external prerequisite unavailable). Never infer a passing result from a queued run or an inspection.
 - At each completed iteration report changes, decisions, exact verification evidence, limitations and remaining work. Preserve outstanding findings in handoff notes.
