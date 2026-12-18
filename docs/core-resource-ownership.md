@@ -13,6 +13,7 @@ This inventory records direct thread and executor creation in Core production co
 | Pool read cancellation | `PoolCancellation.Cursor.requestCancel` schedules `DataCursor.requestCancel` with an explicit `Thread::startVirtualThread` executor. `RunControl` owns the cancellation coordinator. | `Cursor.close` waits for the cancellation future before closing the source. `PoolStopTest` exercises this path through run stop. This test supplies integration coverage for the cancellation coordinator. |
 | Early scenario cleanup | `Runner.coordinate` schedules scenario teardown with `CompletableFuture.runAsync` and the explicit `Thread::startVirtualThread` executor. | The coordinator joins the cleanup future before closing its enclosing scopes and resources. `DeferredCleanupTest.delayedCleanupKeepsACompleteWindow` verifies that cleanup is awaited. |
 | Stop signals and outcome publication | `RunControl` starts helper virtual threads for interrupt delivery and outcome publication. `VuControl.cancelAndSignal` starts a helper for a VU deadline signal. | These helpers deliver a signal or publish a result. `DeferredCleanupTest` and `PoolStopTest` exercise cancellation and resource closure. See the completion boundaries below. |
+| Reserve outcome publisher | `RunHandle.reservePublisher` starts one virtual thread per handle before handoff, without inheriting thread locals. | The thread waits on a private future. Normal cleanup or successful helper launch releases it with no work. A failed launch hands it the exceptional outcome. |
 | Finalization failure publication | `RunHandle.failFinalization` starts a helper virtual thread to complete the outcome exceptionally. | Cleanup completion is published synchronously. `RunnerFinalizationTest` verifies both stages and resource closure. See the completion boundaries below. |
 
 ## Creation and submission failures
@@ -22,7 +23,7 @@ If the virtual thread scheduler rejects a lifecycle helper with
 task once on a dedicated daemon platform thread. The original owner keeps
 the same completion boundary. For example, cursor close still joins the
 cancellation future and scenario cleanup still precedes parent cleanup.
-The platform fallback runs outside the run state lock. If neither helper starts, finalization failure publication can run inline as described below.
+The platform fallback runs outside the run state lock. The reserve publisher needs no new thread at the point of failure.
 This path can create one platform thread per rejected task. It does not
 guarantee delivery under resource exhaustion.
 
@@ -38,8 +39,8 @@ on the original rejection.
 | Prefetch producer | `PoolBindings` propagates construction and start failures to the enclosing setup. A construction failure leaves the cursor registered for scope cleanup. A failed start leaves the registered pool available for scope cleanup. Failure to launch the interrupt helper in `stopDelivery` propagates to the cancellation or close caller. |
 | Pool read cancellation | If the cancellation hook or executor submission throws, `Cursor.requestCancel` propagates the failure before assigning the future. After submission, the future carries any source cancellation failure to `Cursor.close`, which closes the source and suppresses a distinct close failure on the cancellation failure. |
 | Early scenario cleanup | If submission throws, `Runner.coordinate` records a setup failure and the cleanup loop closes the scenario directly because it has no future to join. After submission the cleanup loop collects failures from joining the future. |
-| Stop signals and outcome publication | If no interrupt helper starts, the reservation completes with the launch failure. The waiting VU or preparation owner records `INTERRUPT_DELIVERY_FAILED` during cleanup. Dispatch continues through the remaining signals and pool cancellation. A target that needs an interrupt to exit may still require external intervention. `RunControl.publish` propagates a launch failure to its caller. |
-| Finalization failure publication | If neither publisher starts, the original cause retains the launch failure as a suppressed exception. The caller completes cleanup exceptionally before publishing the same failure to outcome inline. Synchronous observers can delay the caller, but an outcome observer cannot delay cleanup publication. |
+| Stop signals and outcome publication | The reservation reports a failed helper launch or an exception from the interrupt attempt. An `Error` from the attempt also reaches the helper’s uncaught exception handler. The waiting VU or preparation owner records `INTERRUPT_DELIVERY_FAILED` during cleanup. Dispatch continues through the remaining signals and pool cancellation. A target that needs an interrupt to exit may still require external intervention. `RunControl.publish` propagates a launch failure to its caller. |
+| Finalization failure publication | If the reserve cannot start, run startup rolls back before handoff. If both later publisher launches fail, the original cause retains the launch failure as a suppressed exception. The reserve publishes the exceptional outcome while the caller completes cleanup with the same failure. A synchronous observer on either stage may wait for the other stage. A blocking cleanup observer can still delay the caller’s return. |
 
 `RunHandoffTest` verifies rollback when handoff throws. `VuAdmissionTest` exercises
 failed user startup and slot release. `DeadlineTimerTest` checks rejection after
@@ -56,7 +57,7 @@ The supplied factory or executor remains responsible for allocation.
 `ResourceCalls` exercises usage through those dependencies as well as direct
 constructors, starts, method references and executor factories.
 
-All ten matches remain visible in the diagnostic output. The platform
+All eleven matches remain visible in the diagnostic output. The platform
 thread start in `RejectedSubmission` is flagged for ownership review. The
 [ownership check](../architecture-tests/src/test/java/io/blaster/architecture/ResourceOwnership.java)
 joins each scanner location to the corresponding invocation or method handle
@@ -76,10 +77,10 @@ findings.
 | --- | --- | --- |
 | `PoolCancellation.Cursor.requestCancel` | Cursor | Close joins the cancellation result before closing the source. A cancellation failure precedes any close failure. See `PoolStopTest`. |
 | `RunControl.publish` | Run control | The helper reads the selected snapshot under the lock and publishes outside it. Cleanup may complete while synchronous observers are running. See `DeferredCleanupTest`. |
-| `RunControl.deliver` | Run control | Preparation waits for the reserved interrupt in `endPreparation`. A user waits in `enterCleanup`. A started helper completes delivery in a finally block after the interrupt attempt. See `InterruptSubmissionTest`, `PoolPreparationStopTest` and `VuCleanupCancellationTest`. |
+| `RunControl.deliver` | Run control | Preparation waits for the reserved interrupt in `endPreparation`. A user waits in `enterCleanup`. A started helper reports the result once the interrupt attempt returns or throws. See `InterruptDeliveryTest`, `InterruptSubmissionTest`, `PoolPreparationStopTest` and `VuCleanupCancellationTest`. |
 | `VuControl.cancelAndSignal` | Virtual user control | Only a live owner can reserve a deadline signal. Cleanup disarms the timer and waits for delivery outside the lock. See `VuCleanupCancellationTest`. |
 | `PrefetchPool.stopDelivery` | Prefetch pool | The helper only interrupts the producer. Close joins the producer before clearing the buffer and closing the cursor. A late interrupt targets the terminated producer. See `PrefetchPoolTest` and `PoolStopTest`. |
-| `RunHandle.failFinalization` | Run handle | The caller completes cleanup independently of a started helper or before inline outcome publication. See `RunnerFinalizationTest`. |
+| `RunHandle.failFinalization` | Run handle | The caller completes cleanup independently of the helper or reserve publisher. See `RunnerFinalizationTest`. |
 | Early cleanup in `Runner.coordinate` | Coordinator | The coordinator joins the scenario future before closing enclosing resources. See `DeferredCleanupTest`. |
 
 These are operation boundaries. They do not promise that a helper thread has
