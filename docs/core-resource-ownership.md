@@ -22,7 +22,7 @@ If the virtual thread scheduler rejects a lifecycle helper with
 task once on a dedicated daemon platform thread. The original owner keeps
 the same completion boundary. For example, cursor close still joins the
 cancellation future and scenario cleanup still precedes parent cleanup.
-No fallback task runs inline on the caller or under the run state lock.
+The platform fallback runs outside the run state lock. If neither helper starts, finalization failure publication can run inline as described below.
 This path can create one platform thread per rejected task. It does not
 guarantee delivery under resource exhaustion.
 
@@ -32,14 +32,14 @@ on the original rejection.
 
 | Site | Failure path |
 | --- | --- |
-| Run coordinator | If handoff, `ThreadFactory.newThread` or `Thread.start` throws a runtime exception or error, `Runner.start` closes the transferred resources and then the timer. It suppresses distinct cleanup failures on the original failure, restores interrupt status when needed, and calls `failFinalization` if a handle was published. It rethrows the original failure unless the outcome helper fails to start. In that case the helper launch failure propagates instead (see Finalization failure publication below). |
+| Run coordinator | If handoff, `ThreadFactory.newThread` or `Thread.start` throws a runtime exception or error, `Runner.start` closes the transferred resources and then the timer. It suppresses distinct cleanup failures on the original failure, restores interrupt status when needed, and calls `failFinalization` if a handle was published. It rethrows the original failure even if both attempts to start the outcome publisher fail. |
 | Deadline scheduler | Timer construction failure reaches the same rollback in `Runner.start` before handle publication. `ScheduledDeadlineTimer.schedule` passes rejection to the caller. During user arming this reaches admission rollback. During stop it propagates to the stop caller. |
 | Virtual user | If construction, arming or thread start fails before launch completes, `VuAdmission.launch` invokes the start-failure callback, releases the reservation and returns `START_FAILED` with the cause to `UserDrive`. Once the thread starts, failures in the work complete its outcome exceptionally. |
 | Prefetch producer | `PoolBindings` propagates construction and start failures to the enclosing setup. A construction failure leaves the cursor registered for scope cleanup. A failed start leaves the registered pool available for scope cleanup. Failure to launch the interrupt helper in `stopDelivery` propagates to the cancellation or close caller. |
 | Pool read cancellation | If the cancellation hook or executor submission throws, `Cursor.requestCancel` propagates the failure before assigning the future. After submission, the future carries any source cancellation failure to `Cursor.close`, which closes the source and suppresses a distinct close failure on the cancellation failure. |
 | Early scenario cleanup | If submission throws, `Runner.coordinate` records a setup failure and the cleanup loop closes the scenario directly because it has no future to join. After submission the cleanup loop collects failures from joining the future. |
-| Stop signals and outcome publication | `RunControl.deliver`, `VuControl.cancelAndSignal` and `RunControl.publish` propagate helper launch failures to their callers. A failed launch in the delivery loop stops dispatch of the remaining signals in that batch. |
-| Finalization failure publication | If the outcome helper fails to start, `RunHandle.failFinalization` throws back to `Runner.start` or `Runner.runCoordinator` before it can complete the cleanup stage exceptionally. |
+| Stop signals and outcome publication | If no interrupt helper starts, the reservation completes with the launch failure. The waiting VU or preparation owner records `INTERRUPT_DELIVERY_FAILED` during cleanup. Dispatch continues through the remaining signals and pool cancellation. A target that needs an interrupt to exit may still require external intervention. `RunControl.publish` propagates a launch failure to its caller. |
+| Finalization failure publication | If neither publisher starts, the original cause retains the launch failure as a suppressed exception. The caller completes cleanup exceptionally before publishing the same failure to outcome inline. Synchronous observers can delay the caller, but an outcome observer cannot delay cleanup publication. |
 
 `RunHandoffTest` verifies rollback when handoff throws. `VuAdmissionTest` exercises
 failed user startup and slot release. `DeadlineTimerTest` checks rejection after
@@ -76,10 +76,10 @@ findings.
 | --- | --- | --- |
 | `PoolCancellation.Cursor.requestCancel` | Cursor | Close joins the cancellation result before closing the source. A cancellation failure precedes any close failure. See `PoolStopTest`. |
 | `RunControl.publish` | Run control | The helper reads the selected snapshot under the lock and publishes outside it. Cleanup may complete while synchronous observers are running. See `DeferredCleanupTest`. |
-| `RunControl.deliver` | Run control | Preparation waits for the reserved interrupt in `endPreparation`. A user waits in `enterCleanup`. Delivery completes in a finally block. See `PoolPreparationStopTest` and `VuCleanupCancellationTest`. |
+| `RunControl.deliver` | Run control | Preparation waits for the reserved interrupt in `endPreparation`. A user waits in `enterCleanup`. A started helper completes delivery in a finally block after the interrupt attempt. See `InterruptSubmissionTest`, `PoolPreparationStopTest` and `VuCleanupCancellationTest`. |
 | `VuControl.cancelAndSignal` | Virtual user control | Only a live owner can reserve a deadline signal. Cleanup disarms the timer and waits for delivery outside the lock. See `VuCleanupCancellationTest`. |
 | `PrefetchPool.stopDelivery` | Prefetch pool | The helper only interrupts the producer. Close joins the producer before clearing the buffer and closing the cursor. A late interrupt targets the terminated producer. See `PrefetchPoolTest` and `PoolStopTest`. |
-| `RunHandle.failFinalization` | Run handle | The helper publishes the exceptional outcome. The caller completes cleanup independently. See `RunnerFinalizationTest`. |
+| `RunHandle.failFinalization` | Run handle | The caller completes cleanup independently of a started helper or before inline outcome publication. See `RunnerFinalizationTest`. |
 | Early cleanup in `Runner.coordinate` | Coordinator | The coordinator joins the scenario future before closing enclosing resources. See `DeferredCleanupTest`. |
 
 These are operation boundaries. They do not promise that a helper thread has
