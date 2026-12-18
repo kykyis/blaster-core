@@ -71,8 +71,8 @@ Core job is intentionally skipped to avoid duplicating the push checks. Match th
 The [Dependency Review workflow](.github/workflows/dependency-review.yml) runs for pull requests
 targeting `main`, including fork pull requests, with a read-only token. Pushes to `main` also run the
 same review after the dependency submission attempt, comparing the previous and new branch heads.
-This includes direct commits to `main` as well as merge and fast-forward updates; the review still
-runs if dependency submission fails, and explicitly reports incomplete dependency evidence.
+This covers merge and fast-forward updates as well as explicitly authorized direct updates to `main`;
+the review still runs if dependency submission fails, and explicitly reports incomplete dependency evidence.
 A successful review job indicates that the diagnostic completed, not necessarily that dependency evidence is complete.
 Job Summary records the
 compared commits, dependency changes returned by GitHub, and known vulnerabilities of severity
@@ -86,8 +86,9 @@ licenses of added or updated dependencies manually, including missing or ambiguo
 
 The [Sonar diagnostic workflow](.github/workflows/sonar.yml) uses the aggregate JaCoCo report.
 Maintainers can run it manually on `main` before releasing. Manual analysis uses the nearest reachable
-release tag as the project version. Pushing a numeric release tag (`0.4.0` or `v0.4.0`, for example)
-automatically analyzes the tagged commit, which must belong to `main` history. Analyze and review
+release tag as the project version. Pushing a stable release tag (`v0.4.0`, for example)
+automatically analyzes the tagged commit, which must belong to `main` history. The workflow also recognizes
+legacy unprefixed numeric tags; use the v-prefixed convention for new releases. Analyze and review
 accumulated changes before pushing the next release tag; the release analysis establishes the next
 Sonar Previous version period. Check the server Quality Gate and analysis SHA separately from the
 workflow result. The local `check` and Core verification matrix run independently.
@@ -515,4 +516,6 @@ identity-encoded bodies, and requests advertise `Accept-Encoding: identity` by d
 
 ## Contributing
 
-See the [contribution workflow](docs/CONTRIBUTING.md), [Java code style](docs/CODE_STYLE.md), [testing guide](docs/TESTING.md), [architecture guide](docs/ARCHITECTURE.md) and [development rules](AGENTS.md).
+All contributions follow the [contribution workflow](docs/CONTRIBUTING.md), including Conventional Commits, feature branches and pull requests. Direct updates to `main` require explicit owner authorization.
+
+See the [Java code style](docs/CODE_STYLE.md), [testing guide](docs/TESTING.md), [architecture guide](docs/ARCHITECTURE.md) and [development rules](AGENTS.md).
