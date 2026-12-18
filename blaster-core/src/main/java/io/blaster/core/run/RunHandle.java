@@ -19,6 +19,7 @@ public final class RunHandle {
     private final CompletableFuture<Void> cleanup = new CompletableFuture<>();
     private final CompletionStage<Void> publicCleanup = cleanup.minimalCompletionStage();
 
+    private final CompletableFuture<Throwable> reserve;
     private final UUID runId;
     private final Runnable requestStop;
     private final Function<ClosedRevision, RevisionDecision> revisions;
@@ -31,6 +32,19 @@ public final class RunHandle {
         this.runId = runId;
         this.requestStop = requestStop;
         this.revisions = revisions;
+        reserve = reservePublisher(outcome);
+    }
+
+    // Before handoff, guarantee a second publisher even if no more threads can start at rollback.
+    private static CompletableFuture<Throwable> reservePublisher(CompletableFuture<RunOutcome> outcome) {
+        var request = new CompletableFuture<Throwable>();
+        Thread.ofVirtual().inheritInheritableThreadLocals(false).name("blaster-outcome-reserve").start(() -> {
+            var failure = request.join();
+            if (failure != null) {
+                outcome.completeExceptionally(failure);
+            }
+        });
+        return request;
     }
 
     public RevisionDecision reviseClosed(ClosedRevision command) {
@@ -64,19 +78,18 @@ public final class RunHandle {
         try {
             RejectedSubmission.withFallback(Thread::startVirtualThread)
                     .execute(() -> outcome.completeExceptionally(failure));
+            reserve.complete(null);
         } catch (RuntimeException | Error launchFailure) {
             if (launchFailure != cause) {
                 cause.addSuppressed(launchFailure);
             }
-            // With no publisher thread, release cleanup waiters before running outcome observers inline.
-            cleanup.completeExceptionally(failure);
-            outcome.completeExceptionally(failure);
-            return;
+            reserve.complete(failure);
         }
         cleanup.completeExceptionally(failure);
     }
 
     void finishCleanup(List<Failure> failures) {
+        reserve.complete(null);
         if (failures.isEmpty()) {
             cleanup.complete(null);
         } else {

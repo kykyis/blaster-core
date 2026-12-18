@@ -34,6 +34,9 @@ public final class ResourceOwnership {
                     true),
             new Site("io.blaster.core.internal.time.ScheduledDeadlineTimer",
                     "<init>(Lio/blaster/core/internal/time/NanoClock;)V", TIMER, false),
+            new Site("io.blaster.core.run.RunHandle",
+                    "reservePublisher(Ljava/util/concurrent/CompletableFuture;)Ljava/util/concurrent/CompletableFuture;",
+                    BUILDER_START, false),
             new Site("io.blaster.core.run.RunHandle", "failFinalization(Ljava/lang/Throwable;)V", START, true),
             new Site("io.blaster.core.run.Runner",
                     "lambda$coordinate$0(Ljava/util/LinkedHashMap;Lio/blaster/core/internal/runtime/RunControl;"
@@ -102,7 +105,7 @@ public final class ResourceOwnership {
             if (element instanceof InvokeInstruction call) {
                 var target = call.owner().asInternalName() + "." + call.name().stringValue()
                         + call.type().stringValue();
-                if (matchesTarget(signature, target)) {
+                if (matchesTarget(owner, signature, target)) {
                     matches.add(new Site(owner, caller, signature, false));
                 }
             } else if (element instanceof InvokeDynamicInstruction dynamic) {
@@ -120,16 +123,18 @@ public final class ResourceOwnership {
             var descriptor = handle.owner().descriptorString();
             var target = descriptor.substring(1, descriptor.length() - 1) + "." + handle.methodName()
                     + handle.lookupDescriptor();
-            if (matchesTarget(site.signature(), target)) {
+            if (matchesTarget(site.owner(), site.signature(), target)) {
                 matches.add(site);
             }
         }
     }
 
-    private static boolean matchesTarget(String signature, String target) {
+    private static boolean matchesTarget(String owner, String signature, String target) {
         return switch (signature) {
             case START -> target.equals("java/lang/Thread.startVirtualThread" + THREAD_TYPE);
-            case BUILDER_START -> target.equals("java/lang/Thread$Builder$OfPlatform.start" + THREAD_TYPE);
+            case BUILDER_START -> owner.equals("io.blaster.core.run.RunHandle")
+                    ? target.equals("java/lang/Thread$Builder$OfVirtual.start" + THREAD_TYPE)
+                    : target.equals("java/lang/Thread$Builder$OfPlatform.start" + THREAD_TYPE);
             case UNSTARTED -> target.equals("java/lang/Thread$Builder$OfVirtual.unstarted" + THREAD_TYPE);
             case TIMER -> target.equals("java/util/concurrent/ScheduledThreadPoolExecutor.<init>(I)V");
             default -> false;

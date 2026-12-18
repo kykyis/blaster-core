@@ -3,6 +3,7 @@ package io.blaster.core.run;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -22,6 +23,8 @@ import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static io.blaster.api.action.Action.action;
 import static org.junit.jupiter.api.Assertions.*;
@@ -57,8 +60,9 @@ class RunnerFinalizationTest {
         assertTrue(closed.get());
     }
 
-    @Test
-    void blockedOutcomeObserverDoesNotDelayCleanupFailure() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void blockedOutcomeObserverDoesNotDelayCleanupFailure(boolean rejectBoth) throws Exception {
         var handle = new RunHandle(UUID.randomUUID(), () -> {
         });
         var cause = new IllegalStateException("Finalization failed");
@@ -69,7 +73,14 @@ class RunnerFinalizationTest {
             RunFixtures.await(release);
         });
 
-        var coordinator = Thread.startVirtualThread(() -> handle.failFinalization(cause));
+        var coordinator = Thread.startVirtualThread(() -> {
+            try (var failures = new ThreadStartFailures()) {
+                if (rejectBoth) {
+                    failures.arm(0);
+                }
+                handle.failFinalization(cause);
+            }
+        });
         try {
             RunFixtures.await(entered);
             var cleanup = assertThrows(ExecutionException.class,
@@ -90,6 +101,7 @@ class RunnerFinalizationTest {
     void rollbackKeepsTheStartupFailureWhenNeitherPublisherStarts() {
         var startup = new IllegalStateException("Coordinator unavailable");
         var published = new AtomicReference<RunHandle>();
+        var observers = new StageObservers();
         var scenario = new ScenarioPlan("work", user -> action("pass", context -> true));
         var plan = new RunPlan(List.of(scenario), new RunSettings("work", 1));
         try (var failures = new ThreadStartFailures()) {
@@ -99,17 +111,20 @@ class RunnerFinalizationTest {
             }, time -> new ManualDeadlineTimer());
 
             var thrown = assertThrows(IllegalStateException.class,
-                    () -> runner.start(plan, new ResourceScope(), Map.of(), published::set));
+                    () -> runner.start(plan, new ResourceScope(), Map.of(), handle -> {
+                        published.set(handle);
+                        observers.attach(handle);
+                    }));
             assertSame(startup, thrown);
             assertPublication(published.get(), startup, failures);
+            observers.assertObserved(startup);
         }
     }
 
     @Test
-    void coordinatorPublishesCleanupBeforeInlineOutcomeObserversWhenNeitherPublisherStarts() {
+    void coordinatorPublishesBothStagesWhenNeitherPublisherStarts() {
         var snapshot = new LinkageError("Snapshot failure");
-        var entered = new CountDownLatch(1);
-        var release = new CountDownLatch(1);
+        var observers = new StageObservers();
         var failClock = new AtomicBoolean();
         var lifecycle = new Lifecycle<ScopeContext, ScopeResult>(context -> {
         }, (context, result) -> failClock.set(true));
@@ -125,17 +140,36 @@ class RunnerFinalizationTest {
                 return 0;
             });
             var runner = new Runner(clock, Thread.ofVirtual().factory(), time -> new ManualDeadlineTimer());
-            var handle = runner.start(plan, new ResourceScope(), Map.of(),
-                    published -> published.outcome().whenComplete((result, failure) -> {
-                        entered.countDown();
-                        RunFixtures.await(release);
-                    }));
+            var handle = runner.start(plan, new ResourceScope(), Map.of(), observers::attach);
 
-            RunFixtures.await(entered);
-            assertTrue(handle.cleanup().toCompletableFuture().isDone());
             assertPublication(handle, snapshot, failures);
-        } finally {
-            release.countDown();
+            observers.assertObserved(snapshot);
+        }
+    }
+
+    private static final class StageObservers {
+        private final CompletableFuture<Throwable> fromCleanup = new CompletableFuture<>();
+        private final CompletableFuture<Throwable> fromOutcome = new CompletableFuture<>();
+
+        void attach(RunHandle handle) {
+            handle.cleanup().whenComplete((value, error) -> observe(handle.outcome(), fromCleanup));
+            handle.outcome().whenComplete((value, error) -> observe(handle.cleanup(), fromOutcome));
+        }
+
+        private static void observe(CompletionStage<?> other, CompletableFuture<Throwable> observed) {
+            try {
+                other.toCompletableFuture().get(2, TimeUnit.SECONDS);
+                observed.completeExceptionally(new AssertionError("Expected exceptional completion"));
+            } catch (ExecutionException expected) {
+                observed.complete(expected.getCause().getCause());
+            } catch (Exception failure) {
+                observed.completeExceptionally(failure);
+            }
+        }
+
+        void assertObserved(Throwable cause) {
+            assertSame(cause, assertDoesNotThrow(() -> fromCleanup.get(5, TimeUnit.SECONDS)));
+            assertSame(cause, assertDoesNotThrow(() -> fromOutcome.get(5, TimeUnit.SECONDS)));
         }
     }
 
