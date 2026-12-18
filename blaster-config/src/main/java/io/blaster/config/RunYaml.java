@@ -536,6 +536,9 @@ public final class RunYaml {
                 if (weights.isEmpty() && !members.isEmpty()) {
                     continue;
                 }
+                if (weights.values().stream().noneMatch(weight -> weight > 0)) {
+                    throw error(Kind.SEMANTIC, memberPath, "At least one weight must be positive");
+                }
 
                 groups.add(new ClosedConfig.Group(name, model(group.get("model"), path + "/model", cap, null), weights,
                         i));
@@ -577,9 +580,6 @@ public final class RunYaml {
             }
         }
 
-        if (!(weights.isEmpty() && !members.isEmpty()) && weights.values().stream().noneMatch(weight -> weight > 0)) {
-            throw error(Kind.SEMANTIC, memberPath, "At least one weight must be positive");
-        }
         return weights;
     }
 
