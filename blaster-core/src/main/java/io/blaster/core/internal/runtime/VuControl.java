@@ -3,9 +3,7 @@ package io.blaster.core.internal.runtime;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.RejectedExecutionException;
 
-import io.blaster.core.internal.lifecycle.RejectedSubmission;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
 
@@ -60,11 +58,7 @@ public final class VuControl {
     void cancelAndSignal(String reason) {
         InterruptDelivery signal = reserveSignal(reason);
         if (signal != null) {
-            try {
-                Thread.startVirtualThread(signal::deliver);
-            } catch (RejectedExecutionException rejection) {
-                RejectedSubmission.start(signal::deliver, rejection);
-            }
+            signal.submit(Thread::startVirtualThread);
         }
     }
 
@@ -124,7 +118,10 @@ public final class VuControl {
             signal = pendingSignal;
         }
         if (signal != null) {
-            signal.await();
+            var failure = signal.await();
+            if (failure != null && lock instanceof RunControl run) {
+                run.interruptFailed(failure, true);
+            }
         }
         return reason;
     }

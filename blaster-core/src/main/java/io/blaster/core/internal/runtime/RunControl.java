@@ -746,7 +746,10 @@ public final class RunControl {
             preparationSignal = null;
         }
         if (signal != null) {
-            signal.await();
+            var failure = signal.await();
+            if (failure != null) {
+                interruptFailed(failure, false);
+            }
         }
     }
 
@@ -861,13 +864,13 @@ public final class RunControl {
     }
 
     private static void deliver(List<InterruptDelivery> signals) {
-        signals.forEach(signal -> {
-            try {
-                Thread.startVirtualThread(signal::deliver);
-            } catch (RejectedExecutionException rejection) {
-                RejectedSubmission.start(signal::deliver, rejection);
-            }
-        });
+        for (var signal : signals) {
+            signal.submit(Thread::startVirtualThread);
+        }
+    }
+
+    void interruptFailed(Throwable failure, boolean virtualUser) {
+        registerCleanup(new Failure("INTERRUPT_DELIVERY_FAILED", Failure.Phase.RESOURCE_CLOSE, failure), virtualUser);
     }
 
     public synchronized boolean stopped() {
