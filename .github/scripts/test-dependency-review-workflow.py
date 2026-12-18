@@ -106,6 +106,36 @@ class DependencyReviewTest(unittest.TestCase):
         self.assertNotIn('INCOMPLETE', summary)
         self.assertEqual(len(calls), 2)
 
+    def test_unknown_license_is_diagnostic(self):
+        for fields in ({}, {'license': None}, {'license': ''}, {'license': '  '}):
+            with self.subTest(fields=fields):
+                summary, _ = self.run_workflow([([self.item(**fields)], {})])
+                self.assertIn(' | License: unknown\n', summary)
+                self.assertNotIn('INCOMPLETE', summary)
+
+    def test_partial_graph_preserves_escaped_license_and_advisory(self):
+        item = self.item(license='MIT\n</pre> & "test"')
+        summary, _ = self.run_workflow([([item, {}], {})])
+        self.assertIn('INCOMPLETE', summary)
+        self.assertIn('API or schema failure', summary)
+        self.assertIn('License: MIT &lt;/pre&gt; &amp; &quot;test&quot;', summary)
+        self.assertIn('GHSA-test', summary)
+
+    def test_malformed_and_truncated_licenses(self):
+        items = [self.item(license=[]), self.item(license='&' * 1100)]
+        summary, _ = self.run_workflow([(items, {})])
+        self.assertIn('INCOMPLETE', summary)
+        self.assertIn('Unexpected Maven license format', summary)
+        self.assertIn('License: unknown', summary)
+        self.assertIn('truncated fields: 1', summary)
+
+    def test_push_review_condition_allows_failed_submission(self):
+        workflow = DEFAULT_WORKFLOW.with_name('dependency-submission.yml').read_text(encoding='utf-8')
+        review = workflow.split('  review-dependency-changes:\n', 1)[1]
+        self.assertIn('    needs: submit-dependency-graph\n', review)
+        self.assertIn("    if: ${{ !cancelled() && needs.submit-dependency-graph.result != 'skipped' }}\n", review)
+        self.assertIn('    uses: ./.github/workflows/dependency-review.yml\n', review)
+
     def test_missing_head_and_gradle_fallback(self):
         diff = "@@ -1 +1 @@\n-    implementation 'org.yaml:snakeyaml:2.4'\n+    implementation 'org.yaml:snakeyaml:2.7'"
         warning = base64.b64encode(b'No head snapshot').decode('ascii')
@@ -116,11 +146,13 @@ class DependencyReviewTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
     def test_large_response_has_bounded_summary(self):
-        entries = [self.item(name='dependency-' + str(i) + 'x' * 250) for i in range(5000)]
+        entries = [self.item(name='dependency-' + str(i) + 'x' * 250, license='MIT & ISC') for i in range(5000)]
         self.assertGreater(len(json.dumps(entries).encode()), 1024 * 1024)
         summary, calls = self.run_workflow([(entries, {})])
         self.assertIn('INCOMPLETE', summary)
         self.assertNotIn('Omitted rows: 0', summary)
+        shown = summary.count('GRAPH added') + summary.count('INTRODUCED VULNERABILITY')
+        self.assertIn(f'Omitted rows: {2 * len(entries) - shown};', summary)
         self.assertEqual(len(calls), 2)
 
     def test_api_error(self):
@@ -151,9 +183,13 @@ class DependencyReviewTest(unittest.TestCase):
         diff = "@@ -1 +1 @@\n-    implementation 'org.yaml:snakeyaml:2.4'\n+    implementation 'org.yaml:snakeyaml:2.7'"
         comparison = {'files': [{'filename': 'blaster-config/build.gradle', 'patch': diff,
                                  'additions': 1, 'deletions': 1}]}
-        removed = self.item(manifest='settings.gradle', change_type='removed', version='2.4', vulnerabilities=[])
-        added = self.item(manifest='settings.gradle', version='2.7', vulnerabilities=[])
+        removed = self.item(manifest='settings.gradle', change_type='removed', version='2.4', license='MIT', vulnerabilities=[])
+        added = self.item(manifest='settings.gradle', version='2.7', license='Apache-2.0', vulnerabilities=[])
         summary, _ = self.run_workflow([([removed, added], {})], comparison)
+        self.assertEqual([line for line in summary.splitlines() if line.startswith('GRAPH ')], [
+            'GRAPH removed | settings.gradle | maven | org.yaml:snakeyaml | 2.4 | unknown | License: MIT',
+            'GRAPH added | settings.gradle | maven | org.yaml:snakeyaml | 2.7 | unknown | License: Apache-2.0',
+        ])
         self.assertNotIn('INCOMPLETE', summary)
         self.assertNotIn('DECLARED (unverified)', summary)
         self.assertIn('Returned graph only: 1 introduced graph entries checked; 0 advisories', summary)

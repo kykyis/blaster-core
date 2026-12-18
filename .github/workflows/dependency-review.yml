@@ -213,7 +213,14 @@ jobs:
               if scope is not None and not isinstance(scope, str):
                   incomplete.append('Unexpected dependency scope')
                   scope = 'unknown'
-              rows.append('GRAPH ' + ' | '.join(safe(x) for x in (item['change_type'], item['manifest'], item['ecosystem'], item['name'], item['version'], scope or 'unknown')))
+              fields = [item['change_type'], item['manifest'], item['ecosystem'], item['name'], item['version'], scope or 'unknown']
+              if item['ecosystem'].lower() == 'maven':
+                  license_name = item.get('license')
+                  if license_name is not None and not isinstance(license_name, str):
+                      incomplete.append('Unexpected Maven license format')
+                      license_name = None
+                  fields.append('License: ' + ((license_name or '').strip() or 'unknown'))
+              rows.append('GRAPH ' + ' | '.join(safe(x) for x in fields))
               for vuln in item['vulnerabilities']:
                   severity = vuln['severity'].lower()
                   if severity not in ('low', 'moderate', 'medium', 'high', 'critical'):
