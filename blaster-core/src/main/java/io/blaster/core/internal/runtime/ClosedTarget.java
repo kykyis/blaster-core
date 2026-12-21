@@ -19,10 +19,19 @@ final class ClosedTarget {
     private AppliedRevision applied;
     private int peak;
 
-    ClosedTarget(ScenarioSchedule schedule) {
+    static ClosedTarget forSchedule(ScenarioSchedule schedule) {
+        var profile = schedule.closed();
+        if (profile == null) {
+            return null;
+        }
+
+        return new ClosedTarget(schedule, profile.duration().toNanos(), schedule.peakTarget());
+    }
+
+    private ClosedTarget(ScenarioSchedule schedule, long horizon, int peak) {
         this.schedule = schedule;
-        horizon = schedule.duration().toNanos();
-        peak = schedule.peakTarget();
+        this.horizon = horizon;
+        this.peak = peak;
     }
 
     RevisionDecision accept(ClosedRevision command, int cap, long now) {

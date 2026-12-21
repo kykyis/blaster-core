@@ -27,7 +27,7 @@ final class ScenarioMeasurements {
     ScenarioMeasurements(ScenarioSchedule schedule, Object lock, BooleanSupplier measuring,
             OpenMeasurements sharedArrivals) {
         this.schedule = schedule;
-        closed = schedule.closed() == null ? null : new ClosedTarget(schedule);
+        closed = ClosedTarget.forSchedule(schedule);
         arrivals = sharedArrivals != null || schedule.open() == null
                 ? sharedArrivals
                 : new OpenMeasurements(schedule.arrivals());
