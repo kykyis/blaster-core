@@ -24,7 +24,7 @@ def verify(report, pilot):
 
     if pilot in ('dense', 'all'):
         dense = Counter((filename, method) for filename, rule, method in findings
-                        if rule == 'DenseStatementBlock' and filename != 'NcssFixture.java')
+                        if rule == 'DenseStatementBlock')
         expected = Counter({
             ('CrLfFixture.java', 'nine'): 1,
             ('DenseEdgeFixtures.java', 'DenseEdgeFixtures'): 1,
