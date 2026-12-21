@@ -13,6 +13,10 @@ apply plugin: org.sonarqube.gradle.SonarQubePlugin
 def coverageXml = layout.buildDirectory.file('reports/jacoco/aggregate/coverage.xml').get().asFile.absolutePath
 sonar {
     properties {
+        // DiagnosticIdentity.java uses jdk.compiler, which the scanner runtime lacks.
+        def core = project(':blaster-core')
+        def compiler = core.javaToolchains.compilerFor(core.java.toolchain).get()
+        property 'sonar.java.jdkHome', compiler.metadata.installationPath.asFile.absolutePath
         property 'sonar.coverage.jacoco.xmlReportPaths', coverageXml
         property 'sonar.qualitygate.wait', 'false'
         // JaCoCo measures product Java coverage; CI scripts remain statically analyzed.
