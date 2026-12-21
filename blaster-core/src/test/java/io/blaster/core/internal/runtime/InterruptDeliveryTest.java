@@ -64,6 +64,7 @@ class InterruptDeliveryTest {
 
                 assertEquals("RUN_STOP", cleanup.get(5, TimeUnit.SECONDS));
                 assertTrue(helper.get().join(Duration.ofSeconds(5)));
+                assertSame(helper.get(), channel.closeStarted.getNow(null));
                 assertNull(user.reserveSignal("RUN_STOP"));
                 assertEquals(1, attempts.get());
 
@@ -83,19 +84,20 @@ class InterruptDeliveryTest {
     private static final class FailingChannel extends AbstractInterruptibleChannel {
         private final Throwable failure;
         private final AtomicInteger attempts;
+        private final CompletableFuture<Thread> closeStarted = new CompletableFuture<>();
 
         private FailingChannel(Throwable failure, AtomicInteger attempts) {
             this.failure = failure;
             this.attempts = attempts;
         }
 
-        private void block(CountDownLatch entered) throws IOException, InterruptedException {
+        private void block(CountDownLatch entered) throws IOException {
             begin();
             try {
                 entered.countDown();
-                if (!new CountDownLatch(1).await(10, TimeUnit.SECONDS)) {
-                    throw new AssertionError("Channel was not interrupted");
-                }
+
+                // An interruptible wait can exit and unregister the channel before the helper closes it.
+                closeStarted.orTimeout(10, TimeUnit.SECONDS).join();
             } finally {
                 end(false);
             }
@@ -104,6 +106,8 @@ class InterruptDeliveryTest {
         @Override
         protected void implCloseChannel() {
             attempts.incrementAndGet();
+            closeStarted.complete(Thread.currentThread());
+
             if (failure instanceof Error error) {
                 throw error;
             }
