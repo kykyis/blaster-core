@@ -38,7 +38,7 @@ the source contract.
 ## Resource creation
 
 The resource diagnostic scans every Core production class. It reports direct
-thread and executor creation. All nine current matches have documented
+thread and executor creation. All eleven current matches have documented
 owners. The [ownership inventory](core-resource-ownership.md) describes the
 completion boundary and failure paths for each operation.
 

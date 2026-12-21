@@ -4,25 +4,25 @@ Use JDK 25 and run the commands from the repository root.
 
 ```sh
 ./gradlew readabilityReport readabilityFixtureReport
-python3 .github/scripts/probe-readability.py
+python3 .github/scripts/probe-readability.py --pilot all
 
 ./gradlew readabilityReport readabilityFixtureReport -PreadabilityPilot=dense
 python3 .github/scripts/probe-readability.py --pilot dense
 ```
 
-The default production report applies Cognitive Complexity 20 and method NCSS
-40. The fixture checks that NCSS 39 passes, NCSS 40 reports, and a single
+The default profile applies Cognitive Complexity 20, method NCSS 40,
+DenseStatementBlock and ComplexLambdaBody. The fixture checks that NCSS 39 passes, NCSS 40 reports, and a single
 method can report both rules. The production XML and its completion metadata
 are under `build/reports/readability/`. Use `readabilityCalibration` for the
 separate test, standalone, starter and tooling reports. Tooling includes the
 custom rules, Java fixtures and other Java files outside the first four scopes.
-The selected pilot applies to production and tooling.
+The selected rules apply to every scope.
 
-The optional DenseStatementBlock profile reports one finding per block with
+The DenseStatementBlock rule reports one finding per block with
 more than eight consecutive direct statements. A blank physical line between
 statements resets the run. Comments, multiline invocations, and text blocks
 keep their source boundaries. The CRLF case is materialized by the fixture
-task. CI runs both pilots alongside the standard production rules.
+task. Linux CI runs both rules across all five scopes.
 
 On the 195-file production scope, the pilot found 54 blocks across 28 files.
 `DataPreflight.resolvePools` and `Runner.start` show places to examine phase

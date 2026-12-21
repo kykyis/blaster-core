@@ -34,12 +34,20 @@ On Windows, use the same tasks with `gradlew.bat`.
 
 See the [Java code style guide](docs/CODE_STYLE.md) for formatting and review conventions.
 
-Run `./gradlew -PreadabilityPilot=all diagnostics` with Python 3 on PATH to compare the
-working tree with the [diagnostic baseline](gradle/quality/diagnostic-baseline.json).
+Run `./gradlew diagnostics` with Python 3 on PATH to compare the
+working tree with the [historical baseline](gradle/quality/diagnostic-baseline.json)
+and the [Forbidden APIs snapshot](gradle/quality/forbidden-baseline.json).
 Rerun the command after edits, including new files. No commit or clean build is needed.
-Local PMD covers production, tests, standalone examples, the CLI starter and tooling.
-Linux CI adds `-PdiagnosticsPmd=production` to limit PMD to production. Both profiles
-run SpotBugs and [Forbidden APIs](docs/runtime-api-diagnostics.md).
+Locally and on Linux CI, PMD applies all four rules to production, tests,
+standalone examples, the CLI starter and tooling. The same command runs
+SpotBugs and [Forbidden APIs](docs/runtime-api-diagnostics.md).
+
+[PMD approvals](gradle/quality/pmd-approvals.json) are separate from historical
+counts. Each approved site must occur exactly once in its scope, module, file,
+class and symbol. A missing or duplicate match, changed fixture or changed rule
+requires review. The analyzer continues to report approved sites. Run
+`bash .github/scripts/test-diagnostics.sh` with dependencies cached to exercise
+inventory changes and failure handling in a temporary checkout.
 
 Findings are advisory. Incomplete coverage or a missing or incompatible baseline
 prevents comparison for the affected scope or rule. Tooling has no baseline yet.
