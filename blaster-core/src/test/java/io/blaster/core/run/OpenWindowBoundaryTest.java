@@ -85,7 +85,9 @@ class OpenWindowBoundaryTest {
             run.deliverAt(875);
             run.expectTimer(1000);
             run.deliverAt(1000);
+
             var result = run.finish();
+
             assertEquals(1, result.started());
             assertEquals(0, result.pending());
             assertEquals(Map.of(QUEUE_FULL, 1L, QUEUE_EXPIRED, 1L, WINDOW_ENDED, 1L), result.droppedByReason());
@@ -101,10 +103,13 @@ class OpenWindowBoundaryTest {
             run.advanceTo(1000);
             run.release.countDown();
             RunFixtures.await(run.second);
+
             var result = run.stopAt(1000);
+
             assertEquals(2, result.started());
             var delay = assertInstanceOf(Value.class, result.startDelay().p95());
             assertTrue(delay.micros() >= 625_000 && delay.micros() < 626_000, () -> "Unexpected delay: " + delay);
+
             assertEquals(4, result.recentPressure().getFirst().plannedDue());
             assertEquals(1, result.recentPressure().getFirst().started());
             assertEquals(0, result.recentPressure().getLast().plannedDue());
@@ -182,9 +187,12 @@ class OpenWindowBoundaryTest {
         SchedulingSnapshot finish() throws Exception {
             release.countDown();
             releaseSecond.countDown();
+
             var outcome = RunFixtures.result(handle);
             var result = outcome.scheduling().orElseThrow();
+
             handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+
             assertEquals(result.started(), starts.get());
             assertSame(outcome, RunFixtures.result(handle));
             assertEquals(result.dueSlots(), result.started() + result.dropped() + result.startFailed()

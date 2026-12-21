@@ -35,12 +35,7 @@ class SequentialPoolTest {
                 results.add(threads.submit(() -> {
                     ready.countDown();
                     assertTrue(ready.await(5, TimeUnit.SECONDS));
-                    var ids = new java.util.ArrayList<Long>();
-                    for (var row = first.next(); row instanceof PoolResult.Delivered; row = first.next()) {
-                        ids.add(row.orThrow().getLong("id"));
-                    }
-                    assertEquals(ids.stream().sorted().toList(), ids);
-                    return ids;
+                    return readSortedIds(first);
                 }));
             }
             var combined = new java.util.ArrayList<Long>();
@@ -52,6 +47,16 @@ class SequentialPoolTest {
             assertEquals(new PoolResult.Unavailable("first", Reason.EXHAUSTED), first.next());
         }
         assertEquals(2, closes.get());
+    }
+
+    private static List<Long> readSortedIds(SequentialPool pool) throws InterruptedException {
+        var ids = new java.util.ArrayList<Long>();
+        for (var row = pool.next(); row instanceof PoolResult.Delivered; row = pool.next()) {
+            ids.add(row.orThrow().getLong("id"));
+        }
+
+        assertEquals(ids.stream().sorted().toList(), ids);
+        return ids;
     }
 
     @Test

@@ -76,14 +76,8 @@ class SnapshotCleanupTest {
         var scenario = new ScenarioPlan("work", context -> action("hold", user -> {
             savedPool.set(user.pool("ids"));
             entered.countDown();
-            while (true) {
-                try {
-                    assertTrue(release.await(5, TimeUnit.SECONDS));
-                    return null;
-                } catch (InterruptedException stopped) {
-                    // Hold the user until the test observes the partial result.
-                }
-            }
+            awaitRelease(release);
+            return null;
         }));
         var settings = new RunSettings("work", 1, 1, IterationPolicy.ONCE, null, Duration.ZERO, Duration.ofNanos(10));
 
@@ -111,6 +105,17 @@ class SnapshotCleanupTest {
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertSame(outcome, RunFixtures.result(handle));
         assertRowsReleased(strategy, savedPool, queue, loaded, handle);
+    }
+
+    private static void awaitRelease(CountDownLatch release) {
+        while (true) {
+            try {
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+                return;
+            } catch (InterruptedException stopped) {
+                // Hold the user until the test observes the partial result.
+            }
+        }
     }
 
     private static RunOutcome assertPublishedOutcome(RunHandle handle, boolean deferred,

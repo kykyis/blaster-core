@@ -1,6 +1,7 @@
 package io.blaster.core.run;
 
 import java.time.Duration;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +28,7 @@ class ClosedRampTest {
             var entered = new CountDownLatch(1);
             var cleaning = new CountDownLatch(1);
             var calls = new AtomicInteger();
+
             var scenario = new ScenarioPlan("work", user -> action("work", context -> {
                 calls.incrementAndGet();
                 entered.countDown();
@@ -34,17 +36,9 @@ class ClosedRampTest {
                 return true;
             }), Lifecycle.none(), new Lifecycle<>(user -> {
             }, (user, result) -> cleaning.countDown()));
-            var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> new DeadlineTimer() {
-                public Ticket schedule(long deadline, Runnable callback) {
-                    var ticket = clock.schedule(deadline, callback);
-                    scheduled.add(deadline);
-                    return ticket;
-                }
 
-                public void close() {
-                    clock.close();
-                }
-            });
+            var runner = new Runner(clock.clock, Thread.ofVirtual().factory(),
+                    time -> recordingTimer(clock, scheduled));
             var handle = runner.start(RunPlan.closed(scenario, 1, new ClosedProfile(1, 0, Duration.ofNanos(100))));
             try {
                 RunFixtures.await(entered);
@@ -57,11 +51,13 @@ class ClosedRampTest {
             } finally {
                 release.countDown();
             }
+
             RunFixtures.await(cleaning);
             clock.advance(109);
             while (clock.runNextReady()) {
                 // Both the admission boundary and the driver can observe the end.
             }
+
             var result = RunFixtures.result(handle);
             assertEquals(Duration.ofNanos(100), result.httpMetrics().windowDuration().orElseThrow());
             assertTrue(
@@ -70,5 +66,19 @@ class ClosedRampTest {
             assertEquals(1, result.iterationCounts().succeeded());
             handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         }
+    }
+
+    private static DeadlineTimer recordingTimer(ManualDeadlineTimer clock, BlockingQueue<Long> scheduled) {
+        return new DeadlineTimer() {
+            public Ticket schedule(long deadline, Runnable callback) {
+                var ticket = clock.schedule(deadline, callback);
+                scheduled.add(deadline);
+                return ticket;
+            }
+
+            public void close() {
+                clock.close();
+            }
+        };
     }
 }

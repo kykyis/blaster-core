@@ -42,17 +42,8 @@ class OpenScheduleTest {
             var cleanupRelease = new CountDownLatch(1);
             var scenario = openScenario(entered, release, cleaning, cleanupRelease);
 
-            var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> new DeadlineTimer() {
-                public Ticket schedule(long deadline, Runnable callback) {
-                    var ticket = clock.schedule(deadline, callback);
-                    scheduled.add(deadline);
-                    return ticket;
-                }
-
-                public void close() {
-                    clock.close();
-                }
-            });
+            var runner = new Runner(clock.clock, Thread.ofVirtual().factory(),
+                    time -> recordingTimer(clock, scheduled));
 
             var handle = runner
                     .start(RunPlan.open(scenario, 1, new OpenProfile(BigDecimal.ONE, Duration.ofSeconds(1))));
@@ -104,6 +95,20 @@ class OpenScheduleTest {
         return Duration.ofMillis(millis).toNanos();
     }
 
+    private static DeadlineTimer recordingTimer(ManualDeadlineTimer clock, LinkedBlockingQueue<Long> scheduled) {
+        return new DeadlineTimer() {
+            public Ticket schedule(long deadline, Runnable callback) {
+                var ticket = clock.schedule(deadline, callback);
+                scheduled.add(deadline);
+                return ticket;
+            }
+
+            public void close() {
+                clock.close();
+            }
+        };
+    }
+
     @Test
     void opensTwoDistinctUsersAndEachRunsOnlyOneIteration() throws Exception {
         try (var clock = new ManualDeadlineTimer()) {
@@ -115,21 +120,14 @@ class OpenScheduleTest {
                 calls.add(context.vuId());
                 return true;
             }));
-            var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> new DeadlineTimer() {
-                public Ticket schedule(long deadline, Runnable callback) {
-                    var ticket = clock.schedule(deadline, callback);
-                    scheduled.add(deadline);
-                    return ticket;
-                }
-
-                public void close() {
-                    clock.close();
-                }
-            });
+            var runner = new Runner(clock.clock, Thread.ofVirtual().factory(),
+                    time -> recordingTimer(clock, scheduled));
             var handle = runner.start(RunPlan.open(scenario, 2,
                     new OpenProfile(BigDecimal.valueOf(2), Duration.ofSeconds(1))));
+
             assertEquals(1_000_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
             assertEquals(250_000_000L, scheduled.poll(5, TimeUnit.SECONDS));
+
             clock.advance(250_000_000);
             assertTrue(clock.runNextReady());
             assertEquals(1L, calls.poll(5, TimeUnit.SECONDS));
@@ -140,12 +138,14 @@ class OpenScheduleTest {
                 // A notification about a completed user can replace an equivalent timer.
             }
             assertEquals(2L, calls.poll(5, TimeUnit.SECONDS));
+
             clock.advance(250_000_000);
             while (clock.runNextReady()) {
                 // Deliver profile completion and the coordinator wake-up if still armed.
             }
             var result = RunFixtures.result(handle);
             var metrics = result.scheduling().orElseThrow();
+
             assertEquals(Set.of(1L, 2L), users);
             assertEquals(2, metrics.plannedSlots());
             assertEquals(2, metrics.started());

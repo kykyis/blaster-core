@@ -43,16 +43,14 @@ class PoolStopTest {
         var release = new CountDownLatch(1);
         var reading = new AtomicInteger();
         var closes = new AtomicInteger();
+
         var held = new AtomicReference<DataLease>();
         var acquiring = new CountDownLatch(1);
         var source = blockingSource(entered, cancelled, interrupted, release, reading, closes);
+
         var settings = new RunSettings("orders", 1, 1, IterationPolicy.ONCE, null, Duration.ZERO, Duration.ofNanos(10));
         var pools = pools(source);
-        var scenario = new ScenarioPlan("orders", context -> action("acquire", user -> {
-            held.set(user.acquire("ids").orThrow());
-            acquiring.countDown();
-            return user.acquire("ids").orThrow();
-        }));
+        var scenario = acquiringScenario(held, acquiring);
 
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(new RunPlan(List.of(scenario), settings), new ResourceScope(), Map.of(), pools,
@@ -79,9 +77,18 @@ class PoolStopTest {
         }
 
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+
         assertEquals(1, closes.get());
         assertFalse(held.get().active());
         assertSame(partial, RunFixtures.result(handle));
+    }
+
+    private static ScenarioPlan acquiringScenario(AtomicReference<DataLease> held, CountDownLatch acquiring) {
+        return new ScenarioPlan("orders", context -> action("acquire", user -> {
+            held.set(user.acquire("ids").orThrow());
+            acquiring.countDown();
+            return user.acquire("ids").orThrow();
+        }));
     }
 
     private static List<TestPool> pools(DataCursor source) {

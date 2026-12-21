@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.core.run.Runner;
+import io.blaster.core.run.result.RunOutcome;
 import io.blaster.http.client.HttpClient;
 import io.blaster.http.client.HttpClientSettings;
 import io.blaster.http.netty.NettyHttpSettings;
@@ -47,14 +48,19 @@ class ControlledOrderTimeoutTest {
             assertEquals(List.of("fallback-order"), confirmations);
             assertEquals(List.of(new OrderServer.Request("POST", "/orders"),
                     new OrderServer.Request("POST", "/orders/fallback-order/confirm")), server.requests());
-            var metrics = outcome.httpMetrics();
-            assertEquals(2, metrics.total().attempts());
-            assertEquals(2, metrics.total().completed());
-            assertEquals(2, metrics.total().successes());
-            assertEquals(1, metrics.actions().get("createOrder").completed());
-            assertEquals(1, metrics.actions().get("createOrder").attempts());
+            assertRecoveryMetrics(outcome);
             assertSame(outcome, handle.outcome().toCompletableFuture().get());
         }
+    }
+
+    private static void assertRecoveryMetrics(RunOutcome outcome) {
+        var metrics = outcome.httpMetrics();
+
+        assertEquals(2, metrics.total().attempts());
+        assertEquals(2, metrics.total().completed());
+        assertEquals(2, metrics.total().successes());
+        assertEquals(1, metrics.actions().get("createOrder").completed());
+        assertEquals(1, metrics.actions().get("createOrder").attempts());
     }
 
     private record ControlledProvider(AtomicLong clock, AtomicBoolean clientClosed, AtomicBoolean transportClosed)

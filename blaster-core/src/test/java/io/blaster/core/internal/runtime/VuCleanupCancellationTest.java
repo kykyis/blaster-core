@@ -31,21 +31,18 @@ class VuCleanupCancellationTest {
         var user = new UserContext(UUID.randomUUID(), "orders", 1);
         var run = new RunControl(user.runId(), 1);
         var state = new VuControl(run);
+
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var teardown = new CountDownLatch(1);
         var interruptedAtExit = new AtomicBoolean();
         var hooks = new Lifecycle<UserContext, VuResult>(context -> {
-        }, (context, result) -> {
-            assertFalse(Thread.currentThread().isInterrupted());
-            assertEquals(VuResult.Status.CANCELLED, result.status());
-            assertTrue(new CountDownLatch(0).await(1, TimeUnit.SECONDS));
-            teardown.countDown();
-            throw new InterruptedException("teardown failure");
-        });
+        }, (context, result) -> verifyTeardown(result, teardown));
+
         var executor = new IterationExecutor(
                 new ActionExecutor(clock, state.lock(), state::currentCancellation, result -> {
                 }, ActionObserver.NONE));
+
         var work = new VuWork(executor, context -> action("wait", active -> {
             started.countDown();
             assertTrue(release.await(5, TimeUnit.SECONDS));
@@ -74,6 +71,14 @@ class VuCleanupCancellationTest {
             assertEquals(0, teardown.getCount());
             assertTrue(interruptedAtExit.get());
         }
+    }
+
+    private static void verifyTeardown(VuResult result, CountDownLatch teardown) throws InterruptedException {
+        assertFalse(Thread.currentThread().isInterrupted());
+        assertEquals(VuResult.Status.CANCELLED, result.status());
+        assertTrue(new CountDownLatch(0).await(1, TimeUnit.SECONDS));
+        teardown.countDown();
+        throw new InterruptedException("teardown failure");
     }
 
     private static VirtualUser<VuResult> observeInterrupt(UserContext user, VuWork work,

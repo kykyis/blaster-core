@@ -26,6 +26,7 @@ class ResourceHandoffTest {
         var setup = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         scope.register(closed::incrementAndGet);
+
         var plan = new RunPlan(List.of(new ScenarioPlan("scope", user -> action("pass", context -> true))),
                 new RunSettings("scope", 1), new Lifecycle<>(context -> {
                     setup.countDown();
@@ -33,6 +34,7 @@ class ResourceHandoffTest {
                 }, (context, result) -> assertEquals(0, closed.get())));
         var runner = new Runner();
         var handle = runner.start(plan, scope);
+
         try {
             assertTrue(setup.await(5, TimeUnit.SECONDS));
             assertThrows(IllegalStateException.class, () -> scope.register(() -> fail()));
@@ -41,8 +43,10 @@ class ResourceHandoffTest {
         } finally {
             release.countDown();
         }
+
         assertEquals(RunOutcome.Status.COMPLETED, RunFixtures.result(handle).status());
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+
         assertEquals(1, closed.get());
     }
 

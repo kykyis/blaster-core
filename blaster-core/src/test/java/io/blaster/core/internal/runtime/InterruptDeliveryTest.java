@@ -35,20 +35,13 @@ class InterruptDeliveryTest {
         try (var timer = new ManualDeadlineTimer()) {
             var run = new RunControl(UUID.randomUUID(), 1, timer.clock, timer, 0, 100);
             var user = new VuControl(run);
+
             var entered = new CountDownLatch(1);
             var attempts = new AtomicInteger();
             var channel = new FailingChannel(failure, attempts);
+
             var cleanup = new CompletableFuture<String>();
-            var owner = Thread.ofPlatform().unstarted(() -> {
-                try {
-                    channel.block(entered);
-                    cleanup.completeExceptionally(new AssertionError("Channel was not interrupted"));
-                } catch (ClosedByInterruptException expected) {
-                    cleanup.complete(user.enterCleanup());
-                } catch (Exception unexpected) {
-                    cleanup.completeExceptionally(unexpected);
-                }
-            });
+            var owner = blockingChannelOwner(channel, entered, user, cleanup);
             var uncaught = new CompletableFuture<Throwable>();
             var helper = new AtomicReference<Thread>();
 
@@ -79,6 +72,20 @@ class InterruptDeliveryTest {
                 assertTrue(owner.join(Duration.ofSeconds(5)));
             }
         }
+    }
+
+    private static Thread blockingChannelOwner(FailingChannel channel, CountDownLatch entered, VuControl user,
+            CompletableFuture<String> cleanup) {
+        return Thread.ofPlatform().unstarted(() -> {
+            try {
+                channel.block(entered);
+                cleanup.completeExceptionally(new AssertionError("Channel was not interrupted"));
+            } catch (ClosedByInterruptException expected) {
+                cleanup.complete(user.enterCleanup());
+            } catch (Exception unexpected) {
+                cleanup.completeExceptionally(unexpected);
+            }
+        });
     }
 
     private static final class FailingChannel extends AbstractInterruptibleChannel {

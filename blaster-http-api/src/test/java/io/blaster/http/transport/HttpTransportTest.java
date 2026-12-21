@@ -29,13 +29,24 @@ class HttpTransportTest {
             calls.incrementAndGet();
             return new ExchangeHandle(result, cancellations::incrementAndGet);
         };
+
         var first = transport.exchange(request, context);
         assertFalse(first.result().toCompletableFuture().isDone());
+
         first.cancel();
         assertFalse(first.result().toCompletableFuture().isDone());
+
         result.complete(new ExchangeResult.Success(raw));
         assertSame(raw, ((ExchangeResult.Success) first.result().toCompletableFuture().join()).response());
 
+        assertEquals(1, calls.get());
+        assertEquals(1, cancellations.get());
+    }
+
+    @Test
+    void exposesCompletedTransportFailures() {
+        var request = HttpRequestSpec.get(URI.create("http://localhost")).build();
+        var context = ExchangeContext.unbounded();
         var failure = new TransportFailure(TransportFailure.Reason.CONNECT_FAILED, TransportFailure.Phase.CONNECT,
                 null);
         HttpTransport failed = (spec, exchange) -> new ExchangeHandle(
@@ -43,7 +54,5 @@ class HttpTransportTest {
                 });
         assertEquals(new ExchangeResult.Failed(failure),
                 failed.exchange(request, context).result().toCompletableFuture().join());
-        assertEquals(1, calls.get());
-        assertEquals(1, cancellations.get());
     }
 }

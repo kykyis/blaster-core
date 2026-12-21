@@ -3,6 +3,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import io.blaster.api.context.UserContext;
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
 import io.blaster.api.data.DataType;
@@ -29,37 +30,9 @@ public final class SharedStateApplication {
     }
 
     private static ScenarioRegistry registry(PrintStream out) {
-        var producer = new ScenarioPlan("produce", context -> action("enqueueOrder", user -> {
-            Thread.sleep(POLL_INTERVAL);
-
-            var local = user.vars().local();
-            if (local.get("exhausted", Boolean.class).present()) {
-                return null;
-            }
-
-            var queue = user.vars().instance().queue("orders", ROW, 2);
-            var item = local.get("pending", DataRow.class).value();
-            if (item == null) {
-                var result = user.pool("orders").next();
-                if (result instanceof PoolResult.Unavailable failure
-                        && (failure.reason() == PoolResult.Reason.EXHAUSTED
-                                || failure.reason() == PoolResult.Reason.EMPTY)) {
-                    local.put("exhausted", Boolean.class, true);
-                    out.println("SOURCE_EXHAUSTED");
-                    return null;
-                }
-                item = result.orThrow();
-            }
-
-            if (queue.offer(item) == SharedState.Offer.ACCEPTED) {
-                local.remove("pending");
-                out.println("PRODUCED " + item.getLong("id"));
-            } else {
-                local.put("pending", DataRow.class, item);
-            }
-            return null;
-        }), new Lifecycle<>(scope -> {
-        }, (scope, result) -> out.println("PRODUCER_TEARDOWN")), Lifecycle.none());
+        var producer = new ScenarioPlan("produce", context -> action("enqueueOrder", user -> enqueueOrder(user, out)),
+                new Lifecycle<>(scope -> {
+                }, (scope, result) -> out.println("PRODUCER_TEARDOWN")), Lifecycle.none());
 
         var consumer = new ScenarioPlan("consume", context -> action("processOrder", user -> {
             Thread.sleep(POLL_INTERVAL);
@@ -75,5 +48,36 @@ public final class SharedStateApplication {
         return ScenarioRegistry.registered(Map.of("produce", List.of(new PoolRequirement("orders", ORDERS))), List.of(),
                 new ScenarioRegistry.Registration(producer, List.of()),
                 new ScenarioRegistry.Registration(consumer, List.of()));
+    }
+
+    private static Void enqueueOrder(UserContext user, PrintStream out) throws Exception {
+        Thread.sleep(POLL_INTERVAL);
+
+        var local = user.vars().local();
+        if (local.get("exhausted", Boolean.class).present()) {
+            return null;
+        }
+
+        var queue = user.vars().instance().queue("orders", ROW, 2);
+        var item = local.get("pending", DataRow.class).value();
+        if (item == null) {
+            var result = user.pool("orders").next();
+            if (result instanceof PoolResult.Unavailable failure
+                    && (failure.reason() == PoolResult.Reason.EXHAUSTED
+                            || failure.reason() == PoolResult.Reason.EMPTY)) {
+                local.put("exhausted", Boolean.class, true);
+                out.println("SOURCE_EXHAUSTED");
+                return null;
+            }
+            item = result.orThrow();
+        }
+
+        if (queue.offer(item) == SharedState.Offer.ACCEPTED) {
+            local.remove("pending");
+            out.println("PRODUCED " + item.getLong("id"));
+        } else {
+            local.put("pending", DataRow.class, item);
+        }
+        return null;
     }
 }

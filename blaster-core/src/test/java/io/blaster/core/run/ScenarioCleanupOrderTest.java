@@ -33,6 +33,7 @@ class ScenarioCleanupOrderTest {
         var firstFailureRecorded = new CountDownLatch(1);
         var secondFailureRecorded = new CountDownLatch(1);
         var releaseShortCleanup = new CountDownLatch(1);
+
         var first = new IllegalStateException("Short scenario teardown");
         var second = new IllegalArgumentException("Long scenario teardown");
         var runTeardown = new AtomicReference<ScopeResult>();
@@ -42,6 +43,7 @@ class ScenarioCleanupOrderTest {
             RunFixtures.await(releaseShortCleanup);
         });
         var longScenario = scenario("long", entered, releaseLong, second, secondFailureRecorded::countDown);
+
         var scheduled = RunPlan.scheduled(List.of(shortScenario, longScenario), List.of(
                 ScenarioSchedule.closed("short", new ClosedProfile(1, 1, Duration.ofNanos(100))),
                 ScenarioSchedule.closed("long", new ClosedProfile(1, 1, Duration.ofNanos(1_000)))), 2);
@@ -72,6 +74,7 @@ class ScenarioCleanupOrderTest {
 
         var outcome = RunFixtures.result(handle);
         assertFailures(outcome, runTeardown, first, second);
+
         var cleanup = assertThrows(ExecutionException.class,
                 () -> handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
         assertSame(first, cleanup.getCause());

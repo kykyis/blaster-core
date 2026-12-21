@@ -26,9 +26,11 @@ class WeightedScheduleTest {
         assertEquals(4, first.total());
         assertEquals(2, second.total());
         assertEquals(0, group.get(2).arrivals().total());
+
         assertEquals(profile.offsetOf(0), first.offsetOf(0));
         assertEquals(profile.offsetOf(1), second.offsetOf(0));
         assertEquals(profile.offsetOf(2), first.offsetOf(1));
+
         assertFalse(group.get(0).currentArrival(0, profile.offsetOf(1)));
         assertTrue(group.get(1).currentArrival(0, profile.offsetOf(1)));
     }

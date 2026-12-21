@@ -95,20 +95,18 @@ class RunYamlTest {
     void compilesPercentageProfilesFromEachScenariosExactHourlyRate() throws Exception {
         var path = temp.resolve("profile.json");
         var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");
-        var json = """
-                {"schemaVersion":1,"scenarios":[{"name":"first","path":"example.Work","tph":83},
-                 {"name":"second","path":"example.Work","tph":34}],
-                 "model":{"type":"open","startPercent":100,"segments":[{"kind":"hold","duration":"1h"}]}}
-                """;
+        var json = percentageProfile();
         Files.writeString(path, json);
         var config = RunYaml.read(file);
         assertEquals(83, config.entries().get(0).model().open().total());
         assertEquals(34, config.entries().get(1).model().open().total());
+
         var descending = "{\"kind\":\"ramp\",\"toPercent\":250,\"duration\":\"2h\"},"
                 + "{\"kind\":\"ramp\",\"toPercent\":150,\"duration\":\"1h\"},"
                 + "{\"kind\":\"ramp\",\"toPercent\":100,\"duration\":\"1h\"}";
         Files.writeString(path, json.replace("{\"kind\":\"hold\",\"duration\":\"1h\"}", descending));
         assertEquals(4, RunYaml.read(file).entries().getFirst().model().open().duration().toHours());
+
         var steps = java.util.stream.IntStream.rangeClosed(1, 5)
                 .mapToObj(index -> "{\"kind\":\"step\",\"toPercent\":" + (index * 100)
                         + "},{\"kind\":\"hold\",\"duration\":\"1h\"}")
@@ -117,11 +115,26 @@ class RunYamlTest {
         var profile = RunYaml.read(file).entries().getFirst().model().open();
         assertEquals(5, profile.duration().toHours());
         assertEquals(83 * 15, profile.total());
+    }
+
+    @Test
+    void rejectsHourlyRatesForClosedProfiles() throws Exception {
+        var path = temp.resolve("profile.json");
+        var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");
+        var json = percentageProfile();
         Files.writeString(path,
                 json.replace(
                         "\"type\":\"open\",\"startPercent\":100,\"segments\":[{\"kind\":\"hold\",\"duration\":\"1h\"}]",
                         "\"type\":\"closed\",\"vus\":2,\"duration\":\"1h\""));
         assertEquals("/scenarios/0/tph", assertThrows(ConfigException.class, () -> RunYaml.read(file)).pointer());
+    }
+
+    private static String percentageProfile() {
+        return """
+                {"schemaVersion":1,"scenarios":[{"name":"first","path":"example.Work","tph":83},
+                 {"name":"second","path":"example.Work","tph":34}],
+                 "model":{"type":"open","startPercent":100,"segments":[{"kind":"hold","duration":"1h"}]}}
+                """;
     }
 
     @Test
@@ -135,6 +148,15 @@ class RunYamlTest {
                 java.util.Map.of("orders", ModelSettings.duration(Duration.ofSeconds(3))));
         assertEquals(2, prepared.plan().settings().users());
         assertEquals(Duration.ofSeconds(3), prepared.plan().profileDuration());
+    }
+
+    @Test
+    void rejectsIncompatibleJavaOverrides() throws Exception {
+        var registry = ScenarioRegistry.registered(new ScenarioRegistry.Registration(
+                new ScenarioPlan("create-and-confirm", user -> fail()),
+                List.of(), RunYamlTest.class, ModelSettings.closed(1, Duration.ofSeconds(2))));
+        var file = write(VALID);
+        var bootstrap = new Bootstrap();
         Files.writeString(file, VALID.replace("type: closed, vus: 2", "type: open, usersPerSecond: 4"));
         var incompatible = new ModelSettings(null, 2, null, null, null, null, null);
         var failure = assertThrows(ConfigException.class, () -> RunConfiguration.prepare(file, registry, bootstrap,
@@ -147,23 +169,36 @@ class RunYamlTest {
     void inheritsModelFieldsAndReplacesSegmentsAsAWhole() throws Exception {
         var profile = temp.resolve("profile.json");
         var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");
-        var json = """
-                {"schemaVersion":1,"model":{"type":"open","startUsersPerSecond":1,
-                   "segments":[{"kind":"ramp","toUsersPerSecond":4,"duration":"1s"},{"kind":"hold","duration":"2s"}]},
-                 "scenarios":[{"name":"work","path":"example.Work","model":{"startUsersPerSecond":2}}]}
-                """;
+        var json = inheritedProfile();
         Files.writeString(profile, json);
         assertEquals(Duration.ofSeconds(3), RunYaml.read(file).openProfile().duration());
         Files.writeString(profile, json.replace("\"startUsersPerSecond\":2",
                 "\"segments\":[{\"kind\":\"hold\",\"duration\":\"5s\"}]"));
         assertEquals(Duration.ofSeconds(5), RunYaml.read(file).openProfile().duration());
+    }
+
+    @Test
+    void rejectsIncompatibleInheritedModelFieldsAndEmptySegments() throws Exception {
+        var profile = temp.resolve("profile.json");
+        var file = write("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: profile.json\n");
+        var json = inheritedProfile();
+
         Files.writeString(profile, json.replace("\"startUsersPerSecond\":2", "\"type\":\"closed\""));
         var invalid = assertThrows(ConfigException.class, () -> RunYaml.read(file));
         assertEquals(profile, invalid.source());
         assertEquals("/scenarios/0/model/vus", invalid.pointer());
+
         Files.writeString(profile, json.replace("\"startUsersPerSecond\":2", "\"segments\":[]"));
         assertEquals("/scenarios/0/model/segments",
                 assertThrows(ConfigException.class, () -> RunYaml.read(file)).pointer());
+    }
+
+    private static String inheritedProfile() {
+        return """
+                {"schemaVersion":1,"model":{"type":"open","startUsersPerSecond":1,
+                   "segments":[{"kind":"ramp","toUsersPerSecond":4,"duration":"1s"},{"kind":"hold","duration":"2s"}]},
+                 "scenarios":[{"name":"work","path":"example.Work","model":{"startUsersPerSecond":2}}]}
+                """;
     }
 
     @Test
@@ -205,12 +240,17 @@ class RunYamlTest {
                 new io.blaster.core.run.plan.ScenarioPlan("work", user -> fail()), java.util.List.of(),
                 RunYamlTest.class));
         assertEquals(2, registry.resolvePlan(RunYaml.read(file)).openProfile().total());
+
         Files.writeString(path, json.replace(RunYamlTest.class.getName(), "unknown.Type"));
         var unknown = assertThrows(ConfigException.class, () -> registry.resolvePlan(RunYaml.read(file)));
         assertEquals(path, unknown.source());
         assertEquals("/scenarios/0/path", unknown.pointer());
         Files.writeString(path, json.replace("\"name\":\"imported\"", "\"name\":\"imported\",\"name\":\"duplicate\""));
         assertEquals(path, assertThrows(ConfigException.class, () -> RunYaml.read(file)).source());
+    }
+
+    @Test
+    void rejectsMultipleOrRemoteProfileSources() throws Exception {
         reject(VALID + "profile: profiles/orders.json\n", "/profile");
         reject("schemaVersion: 1\nmaxActiveUsers: 4\nprofile: https://example.invalid/profile.json\n", "/profile");
     }
@@ -239,7 +279,31 @@ class RunYamlTest {
 
     @Test
     void compilesWeightedClosedAndOpenGroups() throws Exception {
-        var yaml = """
+        var yaml = weightedGroups();
+        var registry = new ScenarioRegistry(
+                java.util.List.of(new io.blaster.core.run.plan.ScenarioPlan("work", user -> fail())));
+        var closed = registry.resolvePlan(RunYaml.read(write(yaml))).schedules();
+        assertEquals(java.util.List.of(2, 1, 0), closed.stream().map(item -> item.targetAt(0)).toList());
+
+        var open = registry.resolvePlan(RunYaml.read(write(yaml.replace("closed, vus: 3", "open, usersPerSecond: 6"))))
+                .schedules();
+        assertEquals(java.util.List.of(4L, 2L, 0L), open.stream().map(item -> item.arrivals().total()).toList());
+    }
+
+    @Test
+    void rejectsDuplicateGroupMembersAndNegativeWeights() throws Exception {
+        var yaml = weightedGroups();
+        var duplicate = assertThrows(ConfigException.class, () -> RunYaml.read(write(yaml + """
+                  - name: repeated
+                    model: {type: closed, vus: 1, duration: 1s}
+                    members: {first: 1}
+                """)));
+        assertEquals("/groups/1/members/first", duplicate.pointer());
+        reject(yaml.replace("second: 1", "second: -1"), "/groups/0/members/second");
+    }
+
+    private static String weightedGroups() {
+        return """
                 schemaVersion: 1
                 maxActiveUsers: 4
                 scenarios:
@@ -251,20 +315,6 @@ class RunYamlTest {
                     model: {type: closed, vus: 3, duration: 1s}
                     members: {second: 1, first: 2, zero: 0}
                 """;
-        var registry = new ScenarioRegistry(
-                java.util.List.of(new io.blaster.core.run.plan.ScenarioPlan("work", user -> fail())));
-        var closed = registry.resolvePlan(RunYaml.read(write(yaml))).schedules();
-        assertEquals(java.util.List.of(2, 1, 0), closed.stream().map(item -> item.targetAt(0)).toList());
-        var open = registry.resolvePlan(RunYaml.read(write(yaml.replace("closed, vus: 3", "open, usersPerSecond: 6"))))
-                .schedules();
-        assertEquals(java.util.List.of(4L, 2L, 0L), open.stream().map(item -> item.arrivals().total()).toList());
-        var duplicate = assertThrows(ConfigException.class, () -> RunYaml.read(write(yaml + """
-                  - name: repeated
-                    model: {type: closed, vus: 1, duration: 1s}
-                    members: {first: 1}
-                """)));
-        assertEquals("/groups/1/members/first", duplicate.pointer());
-        reject(yaml.replace("second: 1", "second: -1"), "/groups/0/members/second");
     }
 
     @Test
@@ -320,7 +370,7 @@ class RunYamlTest {
     }
 
     @Test
-    void composesAndRepeatsStaircasesAndSpikes() throws Exception {
+    void composesAndRepeatsStaircases() throws Exception {
         var staircase = VALID.replace("vus: 2, duration: 30s",
                 "startVus: 1, segments: [{kind: hold, duration: 1s}, {kind: step, toVus: 2}, "
                         + "{kind: ramp, toVus: 4, duration: 1s}], repeat: {count: 2}");
@@ -329,6 +379,11 @@ class RunYamlTest {
         assertEquals(3, closed.targetAt(1_500_000_000));
         assertEquals(1, closed.targetAt(2_000_000_000));
         assertEquals(Duration.ofSeconds(4), closed.duration());
+        reject(staircase.replace("count: 2", "count: 0"), "/scenarios/0/model/repeat/count");
+    }
+
+    @Test
+    void composesAndRepeatsSpikes() throws Exception {
         var spike = VALID.replace("type: closed, vus: 2, duration: 30s",
                 "type: open, startUsersPerSecond: 0.4, segments: [{kind: hold, duration: 1s}, "
                         + "{kind: step, toUsersPerSecond: 1.6}, {kind: hold, duration: 500ms}, "
@@ -338,7 +393,6 @@ class RunYamlTest {
         assertEquals(2_250_000_000L, open.offsetOf(1));
         reject(spike.replace("repeat: {duration: 3s}", "repeat: {duration: 3s, count: 2}"),
                 "/scenarios/0/model/repeat");
-        reject(staircase.replace("count: 2", "count: 0"), "/scenarios/0/model/repeat/count");
     }
 
     @Test
@@ -418,6 +472,11 @@ class RunYamlTest {
         reject(VALID + "---\n" + VALID, "");
         reject("deep: " + "[".repeat(65) + "0" + "]".repeat(65), "");
         reject("#" + "x".repeat(1_048_576), "");
+    }
+
+    @Test
+    void rejectsClosedUsersAboveTheRunLimit() throws Exception {
+
         var semantic = assertThrows(ConfigException.class,
                 () -> RunYaml.read(write(VALID.replace("vus: 2", "vus: 5"))));
         assertEquals(ConfigException.Kind.SEMANTIC, semantic.kind());

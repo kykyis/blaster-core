@@ -28,6 +28,7 @@ class HttpThroughputTest {
         try (var clock = new ManualDeadlineTimer()) {
             var enteredLast = new CountDownLatch(1);
             var releaseLast = new CountDownLatch(1);
+
             var first = Action.measuredProtocolAction("http", "fast",
                     (user, invocation) -> ActionOutcome.success(true));
             var last = Action.measuredProtocolAction("http", "last", (user, invocation) -> {
@@ -37,12 +38,12 @@ class HttpThroughputTest {
             });
             var scenario = new ScenarioPlan("orders",
                     context -> chain(first).then(first).then(first).then(first).then(last));
-            var hooks = new Lifecycle<ScopeContext, ScopeResult>(
-                    context -> clock.advance(Duration.ofSeconds(10).toNanos()),
-                    (context, result) -> clock.advance(Duration.ofSeconds(20).toNanos()));
+
+            var hooks = timedLifecycle(clock);
             var settings = new RunSettings("orders", 1, 1, IterationPolicy.ONCE, null,
                     Duration.ofSeconds(1), Duration.ofMinutes(1));
             var handle = runner(clock).start(new RunPlan(List.of(scenario), settings, hooks));
+
             try {
                 RunFixtures.await(enteredLast);
                 clock.advance(Duration.ofSeconds(2).toNanos());
@@ -95,5 +96,11 @@ class HttpThroughputTest {
 
     private static Runner runner(ManualDeadlineTimer clock) {
         return new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
+    }
+
+    private static Lifecycle<ScopeContext, ScopeResult> timedLifecycle(ManualDeadlineTimer clock) {
+        return new Lifecycle<>(
+                context -> clock.advance(Duration.ofSeconds(10).toNanos()),
+                (context, result) -> clock.advance(Duration.ofSeconds(20).toNanos()));
     }
 }

@@ -42,6 +42,22 @@ record ProductionBytecode(JavaClasses classes, Map<String, String> owners) {
     }
 
     static ProductionBytecode importRoots(Map<String, List<Path>> roots) throws IOException {
+        var indexed = indexRoots(roots);
+        JavaClasses classes = new ClassFileImporter().importPaths(indexed.paths());
+
+        var missing = new TreeSet<>(indexed.owners().keySet());
+        classes.forEach(type -> missing.remove(type.getName()));
+        if (!missing.isEmpty()) {
+            throw new IllegalStateException("Production class files omitted by ArchUnit: " + missing);
+        }
+
+        return new ProductionBytecode(classes, Map.copyOf(indexed.owners()));
+    }
+
+    private record IndexedRoots(List<Path> paths, Map<String, String> owners) {
+    }
+
+    private static IndexedRoots indexRoots(Map<String, List<Path>> roots) throws IOException {
         var owners = new HashMap<String, String>();
         var paths = new ArrayList<Path>();
         var uniqueRoots = new java.util.HashSet<Path>();
@@ -61,13 +77,7 @@ record ProductionBytecode(JavaClasses classes, Map<String, String> owners) {
                 paths.add(root);
             }
         }
-        JavaClasses classes = new ClassFileImporter().importPaths(paths);
-        var missing = new TreeSet<>(owners.keySet());
-        classes.forEach(type -> missing.remove(type.getName()));
-        if (!missing.isEmpty()) {
-            throw new IllegalStateException("Production class files omitted by ArchUnit: " + missing);
-        }
-        return new ProductionBytecode(classes, Map.copyOf(owners));
+        return new IndexedRoots(paths, owners);
     }
 
     private static void indexRoot(Map<String, String> owners, String project, Path root) throws IOException {

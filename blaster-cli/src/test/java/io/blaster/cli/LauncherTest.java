@@ -55,28 +55,15 @@ class LauncherTest {
     void rejectsMissingOrRenamedRequiredClientsBeforeStartingEitherCommand() throws Exception {
         var providerCalls = new AtomicInteger();
         var scenarioCalls = new AtomicInteger();
-        var provider = new ProtocolProvider<String, String>() {
-            public String id() {
-                return "http";
-            }
-            public Class<String> clientType() {
-                providerCalls.incrementAndGet();
-                return String.class;
-            }
-            public Class<String> settingsType() {
-                return String.class;
-            }
-            public TransportScope<String, String> openTransport() {
-                providerCalls.incrementAndGet();
-                return fail("No transport may open");
-            }
-        };
+        var provider = new UnopenedProvider(providerCalls);
         var scenario = new ScenarioPlan("work", user -> {
             scenarioCalls.incrementAndGet();
             return fail("No iteration may be built");
         });
+
         var registry = ScenarioRegistry.registered(new ScenarioRegistry.Registration(scenario, List.of("orders")));
         var launcher = new Launcher(registry, new Bootstrap(new Runner(), ProviderCatalog.of(provider)));
+
         var yaml = """
                 schemaVersion: 1
                 maxActiveUsers: 1
@@ -88,12 +75,14 @@ class LauncherTest {
         var file = temp.resolve("required.yaml");
         var expected = new Output(2, "",
                 file + ":1:1 /clients/orders: Missing required client 'orders'" + System.lineSeparator());
+
         for (var clients : List.of("", "clients: {}\n",
                 "clients: {unrelated: {protocol: http, baseUrl: 'http://localhost:8080'}}\n")) {
             Files.writeString(file, yaml + clients);
             assertEquals(expected, invoke(launcher, "validate", file.toString()));
             assertEquals(expected, invoke(launcher, "run", file.toString()));
         }
+
         assertEquals(0, providerCalls.get());
         assertEquals(0, scenarioCalls.get());
     }
@@ -112,33 +101,16 @@ class LauncherTest {
         var url = "https://example.invalid/private-orders-fixture/";
         var validations = new AtomicInteger();
         var opens = new AtomicInteger();
+
         for (boolean rejected : List.of(true, false)) {
-            var provider = new ProtocolProvider<HttpClient, HttpClientSettings>() {
-                public String id() {
-                    return "http";
-                }
-                public Class<HttpClient> clientType() {
-                    return HttpClient.class;
-                }
-                public Class<HttpClientSettings> settingsType() {
-                    return HttpClientSettings.class;
-                }
-                public void validate(HttpClientSettings settings) {
-                    validations.incrementAndGet();
-                    assertEquals(url, settings.baseUrl().toString());
-                    var message = "Provider failed for " + settings.baseUrl();
-                    throw rejected ? new IllegalArgumentException(message) : new IllegalStateException(message);
-                }
-                public TransportScope<HttpClient, HttpClientSettings> openTransport() {
-                    opens.incrementAndGet();
-                    return fail("Preflight failure must prevent transport opening");
-                }
-            };
+            var provider = new FailingProvider(url, rejected, validations, opens);
             var registry = new ScenarioRegistry(List.of(new ScenarioPlan("work", user -> fail())));
             var launcher = new Launcher(registry, new Bootstrap(new Runner(), ProviderCatalog.of(provider)),
                     name -> "ORDERS_URL".equals(name) ? url : null);
+
             var validation = invoke(launcher, "validate", path.toString());
             assertEquals(validation, invoke(launcher, "run", path.toString()));
+
             assertEquals(rejected ? 2 : 3, validation.code(), validation.err());
             assertTrue(validation.out().isEmpty());
             assertTrue(validation.err().contains(path.toString()));
@@ -147,6 +119,7 @@ class LauncherTest {
             assertTrue(validation.err().contains(rejected ? "IllegalArgumentException" : "IllegalStateException"));
             assertFalse(validation.err().contains(url));
         }
+
         assertEquals(4, validations.get());
         assertEquals(0, opens.get());
     }
@@ -162,6 +135,64 @@ class LauncherTest {
         assertFalse(Files.exists(path));
         Files.createFile(path);
         assertEquals(3, invoke(launcher, "stop", id, "--state-dir", path.toString()).code());
+    }
+
+    private record UnopenedProvider(AtomicInteger calls) implements ProtocolProvider<String, String> {
+        @Override
+        public String id() {
+            return "http";
+        }
+
+        @Override
+        public Class<String> clientType() {
+            calls.incrementAndGet();
+            return String.class;
+        }
+
+        @Override
+        public Class<String> settingsType() {
+            return String.class;
+        }
+
+        @Override
+        public TransportScope<String, String> openTransport() {
+            calls.incrementAndGet();
+            return fail("No transport may open");
+        }
+    }
+
+    private record FailingProvider(String url, boolean rejected, AtomicInteger validations, AtomicInteger opens)
+            implements
+                ProtocolProvider<HttpClient, HttpClientSettings> {
+        @Override
+        public String id() {
+            return "http";
+        }
+
+        @Override
+        public Class<HttpClient> clientType() {
+            return HttpClient.class;
+        }
+
+        @Override
+        public Class<HttpClientSettings> settingsType() {
+            return HttpClientSettings.class;
+        }
+
+        @Override
+        public void validate(HttpClientSettings settings) {
+            validations.incrementAndGet();
+            assertEquals(url, settings.baseUrl().toString());
+
+            var message = "Provider failed for " + settings.baseUrl();
+            throw rejected ? new IllegalArgumentException(message) : new IllegalStateException(message);
+        }
+
+        @Override
+        public TransportScope<HttpClient, HttpClientSettings> openTransport() {
+            opens.incrementAndGet();
+            return fail("Preflight failure must prevent transport opening");
+        }
     }
 
     private static Output invoke(Launcher launcher, String... args) {

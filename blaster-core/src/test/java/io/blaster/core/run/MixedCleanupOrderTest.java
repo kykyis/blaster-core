@@ -36,6 +36,7 @@ class MixedCleanupOrderTest {
         var scenarioFailed = new CountDownLatch(1);
         var userFailed = new CountDownLatch(1);
         var releaseFirstCleanup = new CountDownLatch(1);
+
         var scenarioFailure = new IllegalStateException("Scenario teardown failed");
         var userFailure = new IllegalArgumentException("User teardown failed");
         var runTeardown = new AtomicReference<ScopeResult>();
@@ -51,6 +52,7 @@ class MixedCleanupOrderTest {
         try {
             RunFixtures.await(enteredShort);
             RunFixtures.await(enteredLong);
+
             if (!userFirst) {
                 clock.advance(100);
                 releaseShort.countDown();
@@ -61,8 +63,10 @@ class MixedCleanupOrderTest {
             while (clock.runNextReady()) {
                 // End both admission windows before releasing the remaining users.
             }
+
             releaseLong.countDown();
             RunFixtures.await(userFailed);
+
             if (userFirst) {
                 releaseShort.countDown();
                 RunFixtures.await(scenarioFailed);
@@ -76,6 +80,7 @@ class MixedCleanupOrderTest {
         var first = userFirst ? userFailure : scenarioFailure;
         var second = userFirst ? scenarioFailure : userFailure;
         var outcome = RunFixtures.result(handle);
+
         assertFailures(outcome, runTeardown, first, second, scenarioFailure, userFailure);
         assertCleanupFailures(handle, first, second);
     }
@@ -139,8 +144,10 @@ class MixedCleanupOrderTest {
         assertSame(first, outcome.failure().cause());
         assertEquals(Failure.Phase.TEARDOWN, outcome.failure().phase());
         assertEquals(List.of(first, second), outcome.cleanupFailures().stream().map(Failure::cause).toList());
+
         assertSame(scenarioFailure, outcome.scenarios().get("short").failure().cause());
         assertSame(userFailure, outcome.scenarios().get("long").failure().cause());
+
         var failedUser = outcome.users().values().stream().filter(user -> user.failure() != null).findFirst()
                 .orElseThrow();
         assertSame(userFailure, failedUser.failure().cause());
@@ -153,7 +160,24 @@ class MixedCleanupOrderTest {
         var workFailure = new IllegalStateException("Work failed");
         var closeFailure = new IllegalArgumentException("User resource failed to close");
         var runTeardown = new AtomicReference<ScopeResult>();
-        var scenario = new ScenarioPlan("work", user -> {
+        var scenario = failingScenario(failPreparation, workFailure, closeFailure);
+        var plan = new RunPlan(List.of(scenario), new RunSettings("work", 1),
+                new Lifecycle<>(scope -> {
+                }, (scope, result) -> runTeardown.set(result)));
+
+        var handle = new Runner().start(plan);
+        var outcome = RunFixtures.result(handle);
+
+        assertEquals(RunOutcome.Status.FAILED, outcome.status());
+        assertSame(workFailure, outcome.failure().cause());
+        assertSame(workFailure, runTeardown.get().failure().cause());
+        assertSame(workFailure, outcome.users().get(1L).failure().cause());
+        assertSame(closeFailure, outcome.cleanupFailures().getFirst().cause());
+    }
+
+    private static ScenarioPlan failingScenario(boolean failPreparation, RuntimeException workFailure,
+            RuntimeException closeFailure) {
+        return new ScenarioPlan("work", user -> {
             throw workFailure;
         },
                 Lifecycle.none(), new Lifecycle<>(user -> {
@@ -165,15 +189,5 @@ class MixedCleanupOrderTest {
                     }
                 }, (user, result) -> {
                 }));
-        var plan = new RunPlan(List.of(scenario), new RunSettings("work", 1),
-                new Lifecycle<>(scope -> {
-                }, (scope, result) -> runTeardown.set(result)));
-        var handle = new Runner().start(plan);
-        var outcome = RunFixtures.result(handle);
-        assertEquals(RunOutcome.Status.FAILED, outcome.status());
-        assertSame(workFailure, outcome.failure().cause());
-        assertSame(workFailure, runTeardown.get().failure().cause());
-        assertSame(workFailure, outcome.users().get(1L).failure().cause());
-        assertSame(closeFailure, outcome.cleanupFailures().getFirst().cause());
     }
 }
