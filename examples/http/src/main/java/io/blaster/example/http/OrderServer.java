@@ -29,8 +29,34 @@ final class OrderServer implements AutoCloseable {
     record Request(String method, String path) {
     }
 
+    interface Operations {
+        default void start(HttpServer server) {
+            server.start();
+        }
+
+        default void stop(HttpServer server) {
+            server.stop(0);
+        }
+
+        default void shutdown(ExecutorService executor) {
+            executor.shutdownNow();
+            try {
+                if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("Order server executor did not terminate");
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted while closing the order server", interrupted);
+            }
+        }
+    }
+
+    private static final Operations DEFAULT_OPERATIONS = new Operations() {
+    };
+
     private final HttpServer server;
     private final ExecutorService executor;
+    private final Operations operations;
     private final Mode mode;
     private final boolean journalEnabled;
     private final List<Request> requests = new ArrayList<>();
@@ -43,16 +69,21 @@ final class OrderServer implements AutoCloseable {
     }
 
     OrderServer(Mode mode, boolean journalEnabled) throws IOException {
+        this(mode, journalEnabled, DEFAULT_OPERATIONS);
+    }
+
+    OrderServer(Mode mode, boolean journalEnabled, Operations operations) throws IOException {
         this.mode = mode;
         this.journalEnabled = journalEnabled;
+        this.operations = operations;
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         executor = Executors.newFixedThreadPool(WORKERS, Thread.ofPlatform().name("order-server-", 1).factory());
         try {
             server.setExecutor(executor);
             server.createContext("/orders", this::handle);
-            server.start();
+            operations.start(server);
         } catch (RuntimeException | Error failure) {
-            close();
+            runCleanup(failure, this::close);
             throw failure;
         }
     }
@@ -132,18 +163,24 @@ final class OrderServer implements AutoCloseable {
     public void close() {
         if (closed.compareAndSet(false, true)) {
             releaseCreate();
+
             try {
-                server.stop(0);
-            } finally {
-                executor.shutdownNow();
-                try {
-                    if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
-                        throw new IllegalStateException("Order server executor did not terminate");
-                    }
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException("Interrupted while closing the order server", interrupted);
-                }
+                operations.stop(server);
+            } catch (RuntimeException | Error failure) {
+                runCleanup(failure, () -> operations.shutdown(executor));
+                throw failure;
+            }
+
+            operations.shutdown(executor);
+        }
+    }
+
+    private static void runCleanup(Throwable primaryFailure, Runnable cleanup) {
+        try {
+            cleanup.run();
+        } catch (RuntimeException | Error cleanupFailure) {
+            if (primaryFailure != cleanupFailure) {
+                primaryFailure.addSuppressed(cleanupFailure);
             }
         }
     }
