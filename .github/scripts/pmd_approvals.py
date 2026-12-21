@@ -1,0 +1,41 @@
+"""Audit exact PMD matches independently of historical comparison."""
+
+from collections import Counter
+from pathlib import Path
+
+from diagnostic_pmd import ReportError, sha256
+
+
+def approved_sites(config, scope, metadata):
+    """A changed analyzer or fixture requires a fresh review."""
+    for field in ('version', 'sourceRulesetSha256', 'pilotInputs'):
+        if config[field] != metadata[field]:
+            raise ReportError(f'PMD approvals need review after a change to {field}')
+    if metadata['rulesetSha256'] != config['sourceRulesetSha256']:
+        raise ReportError('PMD approvals require the reviewed thresholds')
+
+    sites = set()
+    for group in config['groups']:
+        if group['scope'] != scope:
+            continue
+        path = group['path']
+        if not all(group[field].strip() for field in ('owner', 'reason', 'expiresOn')):
+            raise ReportError(f'Incomplete PMD approval for {path}')
+        if scope == 'tooling' and sha256(Path(path)) != group['sha256']:
+            raise ReportError(f'Fixture changed, review PMD approvals for {path}')
+        for site in group['sites']:
+            key = (site['rule'], group['module'], path, site['type'], site['symbol'])
+            if key in sites:
+                raise ReportError(f'Duplicate PMD approval for {key}')
+            sites.add(key)
+    return sites
+
+
+def audit(config, scope, data):
+    metadata, findings, ambiguous = data
+    sites = approved_sites(config, scope, metadata)
+    counts = Counter(key for key, _ in findings)
+    for key in sorted(sites):
+        if counts[key] != 1:
+            raise ReportError(f'Expected exactly one approved {key}, found {counts[key]}')
+    return len(sites), len(findings) + len(ambiguous) - len(sites)

@@ -26,8 +26,9 @@ scan readabilityFixtureReport
 python3 .github/scripts/probe-readability.py --pilot all
 check_inventory
 grep -F 'PMD / tooling**' summary.md | grep -F 'baseline missing'
-grep -F 'Forbidden APIs / clock** · 0 findings · incomplete baseline coverage' summary.md > /dev/null
-grep -F 'Forbidden APIs / executor** · 0 findings · incomplete baseline coverage' summary.md > /dev/null
+for scope in clock executor; do
+    grep -Fx -- "- **Forbidden APIs / $scope** · 0 findings" summary.md > /dev/null
+done
 grep -F 'SpotBugs / blaster-core** · 0 findings' summary.md
 cp summary.md first.md
 scan
@@ -39,9 +40,17 @@ if check_inventory > /dev/null; then
     exit 1
 fi
 
-# Cross the NCSS boundary in an existing method and add a new unassigned source.
-sed '/int ncss39()/,/return value;/s/return value;/value++; return value;/' "$fixture" > changed.txt
-mv changed.txt "$fixture"
+# Changing a fixture expires its exact approval even if all keys survive.
+cp "$fixture" saved.java.txt
+echo '// fixture edit' >> "$fixture"
+if ./gradlew --offline diagnostics > failure.log 2>&1; then
+    echo 'Expected fixture approval to expire' >&2
+    exit 1
+fi
+grep -F 'Fixture changed' failure.log
+mv saved.java.txt "$fixture"
+
+# Add an unassigned source and then cross the threshold without a clean.
 extra=.github/scripts/ToolingProbe.java
 sed 's/NcssFixture/ToolingProbe/g' "$fixture" > "$extra"
 echo "$extra" >> expected.txt
@@ -50,7 +59,11 @@ scan
 check_inventory
 report=build/reports/readability/cognitive-20-tooling.xml
 grep -F "file name=\"$extra\"" "$report"
-test "$(grep -c 'rule="NcssCount".*method="ncss39"' "$report")" = 2
+if grep -q 'rule="NcssCount".*method="ncss39"' "$report"; then exit 1; fi
+sed '/int ncss39()/,/return value;/s/return value;/value++; return value;/' "$extra" > changed.txt
+mv changed.txt "$extra"
+scan
+test "$(grep -c 'rule="NcssCount".*method="ncss39"' "$report")" = 1
 
 # Leave a successful report in place and break the next scan.
 cp gradle/quality/fixtures/forbidden-invalid.txt gradle/quality/forbidden-clock.txt

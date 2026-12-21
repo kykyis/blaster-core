@@ -14,7 +14,7 @@ def ruleSet = file('gradle/quality/pmd.xml')
 def pmdLauncher = providers.provider {
     project(':blaster-core').javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }.get()
 }
-def pilot = providers.gradleProperty('readabilityPilot').orElse('').get()
+def pilot = providers.gradleProperty('readabilityPilot').orElse('all').get()
 def profiles = ['': [], dense: ['dense'], lambda: ['lambda'], all: ['dense', 'lambda']]
 if (!profiles.containsKey(pilot)) {
     throw new GradleException('readabilityPilot must be dense, lambda, or all')
@@ -123,7 +123,7 @@ def registerReport = { String taskName, String scope ->
         group = 'verification'
         description = "Report readability diagnostics in ${scope} Java sources."
         dependsOn inventory
-        def extraRules = scope in ['production', 'tooling'] ? pilotRuleSets : []
+        def extraRules = pilotRuleSets
         classpath = extraRules ? files(pmdTool, compileRules) : pmdTool
         mainClass = 'net.sourceforge.pmd.cli.PmdCli'
         javaLauncher = pmdLauncher
@@ -201,6 +201,7 @@ tasks.register('diagnostics', Exec) {
     def productionOnly = profile == 'production'
     dependsOn(productionOnly ? productionReport : 'readabilityCalibration', 'spotBugsReport', 'forbiddenApisReport')
     def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+    environment 'BLASTER_AUDIT_PMD', (pilot == 'all' && reportLevel.get() == '20').toString()
     commandLine([python, '.github/scripts/summarize-diagnostics.py', inventoryDirectory.get().asFile,
                  reportLevel.get()] + (productionOnly ? ['production'] : scopeNames))
 }

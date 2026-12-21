@@ -9,6 +9,7 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
+from pmd_approvals import audit
 from diagnostic_pmd import ReportError, pmd, read_json, sha256
 
 
@@ -172,7 +173,7 @@ def comparison(tool, scope, data, accepted):
     return lines
 
 
-def summarize(inventory, level, pmd_scopes):
+def summarize(inventory, level, pmd_scopes, verify_approvals=False):
     reports = inventory.parent.parent
     baseline_path = QUALITY / 'diagnostic-baseline.json'
     baseline = read_json(baseline_path) if baseline_path.exists() else {}
@@ -180,6 +181,12 @@ def summarize(inventory, level, pmd_scopes):
     scopes = baseline['scopes'] if compatible else {}
     label = quoted(baseline['sha']) if compatible else 'missing or incompatible'
     lines = ['', '### Static diagnostics', '', '- Baseline ' + label]
+
+    forbidden_path = QUALITY / 'forbidden-baseline.json'
+    if forbidden_path.is_file():
+        snapshot = read_json(forbidden_path)
+        scopes['Forbidden APIs'] = snapshot['scopes']['Forbidden APIs']
+        lines.append(f"- Forbidden APIs baseline {quoted(snapshot['sha'])}")
 
     def read_pmd(path, scope):
         return pmd(path, scope, inventory / f'{scope}.txt')
@@ -193,9 +200,14 @@ def summarize(inventory, level, pmd_scopes):
     inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
                   for scope in ('clock', 'executor', 'resource'))
 
+    approvals = read_json(QUALITY / 'pmd-approvals.json') if verify_approvals else None
     for tool, scope, path, read in inputs:
         try:
-            lines.extend(comparison(tool, scope, read(path, scope), scopes.get(tool, {}).get(scope)))
+            data = read(path, scope)
+            lines.extend(comparison(tool, scope, data, scopes.get(tool, {}).get(scope)))
+            if approvals is not None and tool == 'PMD':
+                approved, pending = audit(approvals, scope, data)
+                lines.append(f'  - Exact approvals: {approved} matched, {pending} pending review')
         except CoverageGap as error:
             lines.append(f'- **{tool} / {scope}** · incomplete · {html.escape(str(error))}')
         except (OSError, ET.ParseError, AttributeError, KeyError, TypeError, ValueError) as error:
@@ -205,7 +217,8 @@ def summarize(inventory, level, pmd_scopes):
 
 if __name__ == '__main__':
     try:
-        summary = '\n'.join(summarize(Path(sys.argv[1]), sys.argv[2], sys.argv[3:])) + '\n'
+        summary = '\n'.join(summarize(Path(sys.argv[1]), sys.argv[2], sys.argv[3:],
+                                      os.getenv('BLASTER_AUDIT_PMD') == 'true')) + '\n'
     except (OSError, ValueError) as error:
         sys.exit(f'Diagnostics failed: {error}')
     if path := os.getenv('GITHUB_STEP_SUMMARY'):
