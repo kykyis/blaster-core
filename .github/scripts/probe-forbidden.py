@@ -61,6 +61,9 @@ final class Bridge {
     }
 }
 """
+FALLBACK_SITE = ('io.blaster.core.internal.lifecycle.RejectedSubmission#start('
+                 'Ljava/lang/Runnable;Ljava/util/concurrent/RejectedExecutionException;)V calls '
+                 'java.lang.Thread$Builder#start(java.lang.Runnable)')
 
 
 def run(root, *tasks, failure=None):
@@ -82,7 +85,7 @@ def verify(root, added):
     assert [c for c in classes if c.startswith('independent.')] == (
         ['independent.Bridge', 'independent.Isolated', 'independent.Isolated$Nested'] if added else [])
 
-    for name, count in [('Clock', 4 if added else 0), ('Executor', 5 if added else 0), ('Resource', 10 + int(added))]:
+    for name, count in [('Clock', 4 if added else 0), ('Executor', 5 if added else 0), ('Resource', 11 + int(added))]:
         text = report(root, name)
         for label in ('Expected', 'Actual'):
             assert sorted(re.findall(f'^{label}: (.+)$', text, re.M)) == classes
@@ -112,7 +115,8 @@ def mutations(root):
                 'CompletableFuture#thenApplyAsync', 'CompletionStage#thenApplyAsync'):
         assert executor.count(api) == 1
     resources = report(root, 'Resource')
-    assert resources.count('Documented owner:') == 9 and 'Ownership review: independent.Isolated#' in resources
+    assert resources.count('Documented owner:') == 11 and 'Ownership review: independent.Isolated#' in resources
+    assert resources.count('Documented owner: ' + FALLBACK_SITE) == 1
     # Exercise the actual inventory reader before the production scope returns to normal.
     build = root / 'architecture-tests/build.gradle'
     saved = build.read_text(encoding='utf-8')
@@ -145,15 +149,38 @@ tasks.named('runtimeCoverageInventory') {
         control.write_text(changed, encoding='utf-8')
         run(root, 'forbiddenResourceScan')
         text = report(root, 'Resource')
-        fallback = ('Ownership review: io.blaster.core.internal.lifecycle.RejectedSubmission#start('
-                    'Ljava/lang/Runnable;Ljava/util/concurrent/RejectedExecutionException;)V calls '
-                    'java.lang.Thread$Builder#start(java.lang.Runnable)')
-        assert text.count(fallback) == 1
-        assert text.count('Ownership review:') == reviews + 1 and text.count('Missing ownership site:') == missing, label
-        assert text.count('Documented owner:') == 8
+        assert text.count('Documented owner: ' + FALLBACK_SITE) == 1
+        assert text.count('Ownership review:') == reviews and text.count('Missing ownership site:') == missing, label
+        assert text.count('Documented owner:') == 10
         print(f'PASS Resource {label}', flush=True)
 
     control.write_text(original, encoding='utf-8')
+    fallback = source / 'io/blaster/core/internal/lifecycle/RejectedSubmission.java'
+    original = fallback.read_text(encoding='utf-8')
+    start = 'Thread.ofPlatform().daemon().name("blaster-lifecycle-fallback").start(task);'
+    assert original.count(start) == 1
+    moved = original.replace(start, 'launchFallback(task);').replace(
+        '    public static Executor withFallback', '    private static void launchFallback(Runnable task) {\n'
+        '        ' + start + '\n    }\n\n    public static Executor withFallback')
+    for label, changed, reviews, missing in [
+            ('fallback move', moved, 1, 1),
+            ('fallback duplicate', original.replace(start, start + '\n            ' + start), 2, 0),
+            ('fallback reference', original.replace(start,
+                'java.util.function.Function<Runnable, Thread> launch = '
+                'Thread.ofPlatform().daemon().name("blaster-lifecycle-fallback")::start;\n'
+                '            launch.apply(task);'), 1, 1),
+            ('fallback target', original.replace(start, 'Thread.startVirtualThread(task);'), 1, 1),
+            ('fallback remove', original.replace(start, 'task.run();'), 0, 1)]:
+        fallback.write_text(changed, encoding='utf-8')
+        run(root, 'forbiddenResourceScan')
+        text = report(root, 'Resource')
+        assert 'Documented owner: ' + FALLBACK_SITE not in text, label
+        assert text.count('Ownership review:') == reviews, label
+        assert text.count('Missing ownership site: ' + FALLBACK_SITE) == missing, label
+        assert text.count('Documented owner:') == 10, label
+        print(f'PASS Resource {label}', flush=True)
+
+    fallback.write_text(original, encoding='utf-8')
     run(root, 'clean', 'forbiddenApisReport', '--no-build-cache')
     verify(root, False)
     run(root, 'forbiddenCoverageScannerError', failure='methodMissingFromJdk25')
