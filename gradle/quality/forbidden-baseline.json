@@ -1,0 +1,85 @@
+{
+  "sha": "58aa7382738db2a3400a358ad9fabcb5b6fee290",
+  "scopes": {
+    "Forbidden APIs": {
+      "clock": {
+        "version": "3.11",
+        "patterns": "**/*.class",
+        "configuration": "6b7d5029774f5910754483af68d6a6f9c1b49d47dbf1970e1bf23b64a4972947",
+        "findings": []
+      },
+      "executor": {
+        "version": "3.11",
+        "patterns": "**/*.class",
+        "configuration": "80e2c3b0b3c7eb252211070752ba5dad8431e8ba156f296bccff99fda5c8d00b",
+        "findings": []
+      },
+      "resource": {
+        "version": "3.11",
+        "patterns": "**/*.class",
+        "configuration": "96509347cf497ef8ceb581f9329884cd01786168389a4835804c78b506e29b4c",
+        "ownership": {
+          "Documented owner": 10,
+          "Ownership review": 1
+        },
+        "findings": [
+          [
+            "java.lang.Thread#startVirtualThread(java.lang.Runnable)",
+            "io.blaster.core.internal.data.PoolCancellation$Cursor",
+            ""
+          ],
+          [
+            "java.lang.Thread#startVirtualThread(java.lang.Runnable)",
+            "io.blaster.core.internal.data.PrefetchPool",
+            ""
+          ],
+          [
+            "java.lang.Thread#startVirtualThread(java.lang.Runnable)",
+            "io.blaster.core.internal.runtime.RunControl",
+            ""
+          ],
+          [
+            "java.lang.Thread#startVirtualThread(java.lang.Runnable)",
+            "io.blaster.core.internal.runtime.RunControl",
+            ""
+          ],
+          [
+            "java.lang.Thread#startVirtualThread(java.lang.Runnable)",
+            "io.blaster.core.internal.runtime.VuControl",
+            ""
+          ],
+          [
+            "java.lang.Thread#startVirtualThread(java.lang.Runnable)",
+            "io.blaster.core.run.RunHandle",
+            ""
+          ],
+          [
+            "java.lang.Thread#startVirtualThread(java.lang.Runnable)",
+            "io.blaster.core.run.Runner",
+            ""
+          ],
+          [
+            "java.lang.Thread$Builder#start(java.lang.Runnable)",
+            "io.blaster.core.internal.lifecycle.RejectedSubmission",
+            ""
+          ],
+          [
+            "java.lang.Thread$Builder#start(java.lang.Runnable)",
+            "io.blaster.core.run.RunHandle",
+            ""
+          ],
+          [
+            "java.lang.Thread$Builder#unstarted(java.lang.Runnable)",
+            "io.blaster.core.internal.data.PrefetchPool",
+            ""
+          ],
+          [
+            "java.util.concurrent.ScheduledThreadPoolExecutor#<init>(int)",
+            "io.blaster.core.internal.time.ScheduledDeadlineTimer",
+            ""
+          ]
+        ]
+      }
+    }
+  }
+}
