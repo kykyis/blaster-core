@@ -49,6 +49,20 @@ requires review. The analyzer continues to report approved sites. Run
 `bash .github/scripts/test-diagnostics.sh` with dependencies cached to exercise
 inventory changes and failure handling in a temporary checkout.
 
+Use `./gradlew reviewDiagnostics` to evaluate a fresh set of reports against
+the approved sites. The task fails for skipped scans, changed or missing
+reports, unexpected findings and stale approvals. It checks each compiled
+class inventory and all five Java scopes. Run
+`bash .github/scripts/test-diagnostic-review.sh` for controlled failures.
+Review each changed site and rule before editing an approval by hand.
+An optional `expiresAt` date expires at the start of that UTC day.
+
+The review is separate from `check`. To compare production diagnostics,
+all scopes and the stricter review on macOS or Linux, run
+`bash .github/scripts/measure-diagnostics.sh compare`. A push with
+`[diagnostic-cost]` in the head commit message requests the same advisory
+measurement in the Linux verification job.
+
 Findings are advisory. Incomplete coverage or a missing or incompatible baseline
 prevents comparison for the affected scope or rule. Tooling has no baseline yet.
 A technical error fails the command before publication. CI records the failure
