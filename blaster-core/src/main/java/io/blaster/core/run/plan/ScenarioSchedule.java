@@ -85,7 +85,16 @@ public final class ScenarioSchedule {
         return weights == null ? target : Math.toIntExact(weights.count(member, target));
     }
 
+    /**
+     * Returns the peak concurrent user target, including this member's share for a group.
+     *
+     * @throws IllegalStateException if this is an open schedule
+     */
     public int peakTarget() {
+        if (closed == null) {
+            throw new IllegalStateException("A closed schedule is required to calculate the peak target");
+        }
+
         int peak = closed.peakUsers();
         return weights == null ? peak : Math.toIntExact(weights.count(member, peak));
     }
