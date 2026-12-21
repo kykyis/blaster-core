@@ -173,7 +173,52 @@ def comparison(tool, scope, data, accepted):
     return lines
 
 
-def summarize(inventory, level, pmd_scopes, verify_approvals=False):
+def verify_configuration(tool, scope, metadata):
+    approved = read_json(QUALITY / 'bytecode-review.json')[tool]
+    if tool == 'Forbidden APIs':
+        approved['configuration'] = approved.pop('configurations')[scope]
+    for field in ('version', 'configuration', 'patterns'):
+        if approved.get(field) != metadata.get(field):
+            raise ReportError(f'Unreviewed {tool} {field} for {scope}')
+
+
+def review_bytecode(tool, scope, data, report):
+    metadata, findings, _ = data
+    verify_configuration(tool, scope, metadata)
+    module = scope if tool == 'SpotBugs' else 'blaster-core'
+    root = Path(module) / 'build/classes/java/main'
+    compiled = Counter('.'.join(path.relative_to(root).with_suffix('').parts)
+                       for path in root.rglob('*.class'))
+    if tool == 'SpotBugs':
+        summary = ET.parse(report).getroot().find('FindBugsSummary')
+        scanned = Counter(node.attrib['class'] for node in summary.iter('ClassStats'))
+        if len(compiled) != int(summary.attrib['total_classes']):
+            raise ReportError(f'SpotBugs class count differs from {module} output')
+    else:
+        scanned = Counter(re.findall(r'^Actual: (.+)$', report.read_text(encoding='utf-8'), re.M))
+    if not compiled or compiled != scanned:
+        raise ReportError(f'Class inventory mismatch for {module}')
+
+    if tool == 'Forbidden APIs' and scope == 'resource':
+        # ResourceOwnership joins each scan location to a unique bytecode site.
+        if metadata['ownership'] != Counter({'Documented owner': 11}):
+            raise ReportError(f"Resource ownership differs from the 11 approved sites: {metadata['ownership']}")
+    elif findings:
+        key, location = findings[0]
+        raise ReportError(f'Unapproved {key[0]} at {location}')
+
+
+def verify_inventory(inventory, scopes):
+    expected = {p.as_posix() for p in Path('.').rglob('*.java')
+                if not {'.git', '.gradle', 'build'}.intersection(p.parts)}
+    observed = Counter(path for scope in scopes
+                       for path in (inventory / f'{scope}.txt').read_text(encoding='utf-8').splitlines())
+    if observed != Counter(expected):
+        delta = (Counter(expected) - observed) + (observed - Counter(expected))
+        raise ReportError(f'PMD input mismatch: {sorted(delta)[:HINT_LIMIT]}')
+
+
+def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False):
     reports = inventory.parent.parent
     baseline_path = QUALITY / 'diagnostic-baseline.json'
     baseline = read_json(baseline_path) if baseline_path.exists() else {}
@@ -200,27 +245,43 @@ def summarize(inventory, level, pmd_scopes, verify_approvals=False):
     inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
                   for scope in ('clock', 'executor', 'resource'))
 
-    approvals = read_json(QUALITY / 'pmd-approvals.json') if verify_approvals else None
+    approvals = read_json(QUALITY / 'pmd-approvals.json') if verify_approvals or review else None
+    if review:
+        if set(pmd_scopes) != {'production', 'tests', 'starter', 'standalone', 'tooling'}:
+            raise ReportError('PMD review requires all five scopes')
+        verify_inventory(inventory, pmd_scopes)
+        if any(group['scope'] not in pmd_scopes for group in approvals['groups']):
+            raise ReportError('PMD approval outside the reviewed scopes')
     for tool, scope, path, read in inputs:
         try:
             data = read(path, scope)
             lines.extend(comparison(tool, scope, data, scopes.get(tool, {}).get(scope)))
             if approvals is not None and tool == 'PMD':
-                approved, pending = audit(approvals, scope, data)
+                approved, pending = audit(approvals, scope, data, require_clean=review)
                 lines.append(f'  - Exact approvals: {approved} matched, {pending} pending review')
+            elif review:
+                review_bytecode(tool, scope, data, path)
         except CoverageGap as error:
+            if review:
+                raise ReportError(f'{tool} / {scope}: {error}') from error
             lines.append(f'- **{tool} / {scope}** · incomplete · {html.escape(str(error))}')
         except (OSError, ET.ParseError, AttributeError, KeyError, TypeError, ValueError) as error:
             raise ReportError(f'{tool} / {scope} ({path}): {error}') from error
+    if review:
+        lines.append('- **Diagnostic review passed**')
     return lines
 
 
 if __name__ == '__main__':
+    review = sys.argv[-1] == '--review'
     try:
-        summary = '\n'.join(summarize(Path(sys.argv[1]), sys.argv[2], sys.argv[3:],
-                                      os.getenv('BLASTER_AUDIT_PMD') == 'true')) + '\n'
-    except (OSError, ValueError) as error:
-        sys.exit(f'Diagnostics failed: {error}')
+        scopes = sys.argv[3:-1] if review else sys.argv[3:]
+        lines = summarize(Path(sys.argv[1]), sys.argv[2], scopes,
+                          os.getenv('BLASTER_AUDIT_PMD') == 'true', review)
+        summary = '\n'.join(lines) + '\n'
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        command = 'reviewDiagnostics' if review else 'diagnostics'
+        sys.exit(f'Diagnostics failed: {error}. Run ./gradlew {command}')
     if path := os.getenv('GITHUB_STEP_SUMMARY'):
         with open(path, 'a', encoding='utf-8') as output:
             output.write(summary)

@@ -1,0 +1,59 @@
+// Only the advisory review requires every producer to run in the current invocation.
+def scopes = ['production', 'tests', 'standalone', 'starter', 'tooling']
+def filesByTask = [readabilityInputs: scopes.collect { "readability/inputs/${it}.txt".toString() }]
+scopes.each { scope ->
+    def suffix = scope == 'production' ? '' : "-${scope}"
+    def taskName = scope == 'production' ? 'readabilityReport' : "readability${scope.capitalize()}Report".toString()
+    def xml = "readability/cognitive-20${suffix}.xml"
+    filesByTask[taskName] = [xml.toString(), "${xml}.json".toString()]
+}
+['blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'].each { module ->
+    def name = 'spotBugs' + module.split('-').collect { it.capitalize() }.join()
+    filesByTask[name] = ["spotbugs/${module}.xml".toString()]
+}
+['Clock', 'Executor', 'Resource'].each { area ->
+    def name = "forbidden${area}Scan".toString()
+    filesByTask[name] = ["forbidden-apis/${name}.txt".toString()]
+}
+
+def reports = layout.buildDirectory.dir('reports')
+def invocation = new java.util.concurrent.ConcurrentHashMap<String, String>()
+def fingerprint = { File file ->
+    if (!file.isFile() || !file.length()) {
+        throw new GradleException("Missing or empty ${file}. Run ./gradlew reviewDiagnostics")
+    }
+    java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString()
+}
+filesByTask.each { name, paths ->
+    tasks.named(name) {
+        outputs.upToDateWhen { !gradle.taskGraph.hasTask(':reviewDiagnostics') }
+        doLast {
+            if (gradle.taskGraph.hasTask(':reviewDiagnostics')) {
+                paths.each { path ->
+                    invocation[path] = fingerprint(reports.get().file(path).asFile)
+                }
+            }
+        }
+    }
+}
+
+tasks.register('reviewDiagnostics', Exec) {
+    group = 'verification'
+    description = 'Evaluate current reports against exact approvals without changing check.'
+    dependsOn 'readabilityCalibration', 'spotBugsReport', 'forbiddenApisReport'
+    def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+    commandLine([python, '.github/scripts/summarize-diagnostics.py',
+                 reports.get().dir('readability/inputs').asFile, '20'] + scopes + ['--review'])
+    doFirst {
+        filesByTask.each { name, paths ->
+            paths.each { path ->
+                if (!invocation.containsKey(path)) {
+                    throw new GradleException("SKIPPED ${name} (${path}). Run ./gradlew reviewDiagnostics")
+                }
+                if (invocation[path] != fingerprint(reports.get().file(path).asFile)) {
+                    throw new GradleException("Stale ${name} report (${path}). Run ./gradlew reviewDiagnostics")
+                }
+            }
+        }
+    }
+}

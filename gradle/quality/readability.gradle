@@ -33,7 +33,7 @@ def compileRules = tasks.register('compileReadabilityRules', JavaCompile) {
 def pmdArguments = { File sourceList, String rules, File output ->
     ['check', '--file-list', sourceList, '--rulesets', rules, '--use-version', 'java-25',
      '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
-     '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1']
+     '--show-suppressed', '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1']
 }
 def reportLevel = providers.gradleProperty('pmdCalibrationLevel').orElse('20').map { level ->
     if (!(level in ['15', '20', '25'])) {

@@ -1,6 +1,7 @@
 """Audit exact PMD matches independently of historical comparison."""
 
 from collections import Counter
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from diagnostic_pmd import ReportError, sha256
@@ -21,6 +22,8 @@ def approved_sites(config, scope, metadata):
         path = group['path']
         if not all(group[field].strip() for field in ('owner', 'reason', 'expiresOn')):
             raise ReportError(f'Incomplete PMD approval for {path}')
+        if 'expiresAt' in group and date.fromisoformat(group['expiresAt']) <= datetime.now(timezone.utc).date():
+            raise ReportError(f'Expired PMD approval for {path}')
         if scope == 'tooling' and sha256(Path(path)) != group['sha256']:
             raise ReportError(f'Fixture changed, review PMD approvals for {path}')
         for site in group['sites']:
@@ -31,11 +34,17 @@ def approved_sites(config, scope, metadata):
     return sites
 
 
-def audit(config, scope, data):
+def audit(config, scope, data, *, require_clean=False):
     metadata, findings, ambiguous = data
     sites = approved_sites(config, scope, metadata)
     counts = Counter(key for key, _ in findings)
     for key in sorted(sites):
         if counts[key] != 1:
             raise ReportError(f'Expected exactly one approved {key}, found {counts[key]}')
+    if require_clean:
+        if ambiguous:
+            raise ReportError(f'Ambiguous PMD identity: {ambiguous[0]}')
+        for key, location in findings:
+            if key not in sites:
+                raise ReportError(f'Unapproved {key[0]} at {location}: {key[-1]}')
     return len(sites), len(findings) + len(ambiguous) - len(sites)
