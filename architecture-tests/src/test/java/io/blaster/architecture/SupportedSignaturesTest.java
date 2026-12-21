@@ -3,6 +3,7 @@ package io.blaster.architecture;
 import java.io.IOException;
 import java.lang.classfile.Attributes;
 import java.lang.classfile.ClassFile;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
@@ -20,6 +21,7 @@ import com.tngtech.archunit.core.domain.JavaType;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -81,13 +83,17 @@ class SupportedSignaturesTest {
             if (supported(type, production.owners().get(type.getName()))) {
                 signatures.addAll(inventory(type));
                 var source = type.getSource().orElseThrow().getUri();
-                signatures.addAll(recordComponents(type.getName(), java.nio.file.Files.readAllBytes(Path.of(source))));
+                signatures.addAll(recordComponents(type.getName(), Files.readAllBytes(Path.of(source))));
             }
         }
-        var path = java.nio.file.Path.of(System.getProperty("blaster.architecture.graphReport"))
+
+        var path = Path.of(System.getProperty("blaster.architecture.graphReport"))
                 .resolveSibling("supported-signatures.txt");
-        java.nio.file.Files.createDirectories(path.getParent());
-        java.nio.file.Files.write(path, signatures);
+        Files.createDirectories(path.getParent());
+        Files.write(path, signatures);
+
+        assertFalse(signatures.isEmpty(), "Expected supported production signatures");
+        assertEquals(List.copyOf(signatures), Files.readAllLines(path));
     }
 
     private static Set<String> inventory(JavaClass type) {
