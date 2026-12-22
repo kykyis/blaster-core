@@ -70,7 +70,10 @@ def measure(profile, directory):
     command = ['./gradlew', '--no-daemon', '-PreadabilityPilot=all']
     if profile == 'production':
         command.append('-PdiagnosticsPmd=production')
-    command.extend(['reviewDiagnostics' if profile == 'review' else 'diagnostics', '--info'])
+    if profile == 'review-fresh':
+        command.append('-PfreshDiagnosticReview=true')
+    is_review = profile == 'review' or profile.startswith('review-')
+    command.extend(['reviewDiagnostics' if is_review else 'diagnostics', '--info'])
     log_path = directory / f'{profile}.log'
     summary_path = directory / f'{profile}.md'
     environment = os.environ.copy()
@@ -108,10 +111,12 @@ def interrupt(signum, frame):
 def main():
     parser = argparse.ArgumentParser(prog='.github/scripts/measure-diagnostics.sh',
                                      description='Measure preliminary advisory diagnostic costs.')
-    parser.add_argument('mode', nargs='?', default='compare', choices=['compare', 'production', 'all', 'review'],
-                        help='compare runs production, all, then review')
+    parser.add_argument('mode', nargs='?', default='compare',
+                        choices=['compare', 'production', 'all', 'review', 'review-fresh'],
+                        help='compare runs production, all, a fresh review, then two warm reviews')
     args = parser.parse_args()
-    profiles = ['production', 'all', 'review'] if args.mode == 'compare' else [args.mode]
+    profiles = ['production', 'all', 'review-fresh', 'review-warm-1', 'review-warm-2'] \
+        if args.mode == 'compare' else [args.mode]
     signal.signal(signal.SIGTERM, interrupt)
     rows = []
     failed = False
@@ -134,8 +139,9 @@ def main():
         '| Profile | Result | Seconds | Sampled peak tree RSS | Summary bytes | '
         'Download / HTTP log lines | Cached-resource lines | Up-to-date / from-cache tasks |',
         '| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |', *rows, '',
-        'Compare runs production, all and review in one checkout. Gradle and dependency caches may be warm, '
-        'so order and prior runs can affect results. Use individual modes to repeat in a different order.',
+        'Compare runs production and all, then a forced fresh review and two warm reviews in the same checkout. '
+        'Only the fresh review forces analyzer scans. Gradle and dependency caches may be warm, so order '
+        'and prior runs can affect results. Use individual modes to repeat in a different order.',
         'RSS is sampled with ps and sums resident memory across the Gradle process tree. Shared pages '
         'may be counted more than once, and short peaks may be missed.',
         'Gradle --info log lines are evidence of observed cache and network activity, not complete '
