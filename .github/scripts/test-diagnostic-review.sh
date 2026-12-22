@@ -76,6 +76,48 @@ rm RepeatProbe.java
 accept
 cp build/reports/readability/cognitive-20-tests.xml old.xml
 
+# Preserve both the source size and timestamp so Gradle's normal file
+# snapshots cannot distinguish these edits from the original source.
+clock=blaster-core/src/main/java/io/blaster/core/internal/time/NanoClock.java
+cp -p "$clock" saved-clock.txt
+mutate_clock() {
+    python3 - "$clock" "$1" <<'PYTHON'
+import os
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+before = path.stat()
+old = b'        return source.getAsLong();'
+replacements = {
+    'clock': b'return System.currentTimeMillis();',
+    'spotbugs': b'return ((Long)null);'.ljust(len(old)),
+}
+new = replacements[sys.argv[2]]
+content = path.read_bytes()
+assert len(old) == len(new) and content.count(old) == 1
+path.write_bytes(content.replace(old, new))
+os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+PYTHON
+}
+
+mutate_clock clock
+reject 'SKIPPED :blaster-core:compileJava' -x :blaster-core:compileJava
+reject 'Unapproved java.lang.System#currentTimeMillis()'
+reject 'Unapproved java.lang.System#currentTimeMillis()' -PfreshDiagnosticReview=true
+cp -p saved-clock.txt "$clock"
+accept
+accept -PfreshDiagnosticReview=true
+
+# A definite null unboxing is reported by the configured SpotBugs rules.
+mutate_clock spotbugs
+reject 'Unapproved NP_ALWAYS_NULL'
+reject 'Unapproved NP_ALWAYS_NULL' -PfreshDiagnosticReview=true
+cp -p saved-clock.txt "$clock"
+accept
+accept -PfreshDiagnosticReview=true
+rm saved-clock.txt
+
 cat >> build.gradle <<'GRADLE'
 
 tasks.named('readabilityTestsReport') {

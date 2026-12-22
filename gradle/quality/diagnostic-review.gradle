@@ -29,11 +29,12 @@ def fingerprint = { File file ->
 }
 // Read the actual bytes as well as Gradle's file snapshots. A same-size edit
 // with a restored timestamp must invalidate the report.
-def inputDigest = { task ->
+def fileDigest = { files ->
     def digest = java.security.MessageDigest.getInstance('SHA-256')
     def buffer = new byte[65536]
-    task.inputs.files.asFileTree.files.sort().each { file ->
-        digest.update(file.absolutePath.getBytes('UTF-8'))
+    files.sort().each { file ->
+        def path = file.toPath().startsWith(rootDir.toPath()) ? relativePath(file) : file.absolutePath
+        digest.update(path.getBytes('UTF-8'))
         digest.update((byte) 0)
         def content = java.security.MessageDigest.getInstance('SHA-256')
         file.withInputStream { stream ->
@@ -46,6 +47,7 @@ def inputDigest = { task ->
     }
     digest.digest().encodeHex().toString()
 }
+def inputDigest = { task -> fileDigest(task.inputs.files.asFileTree.files) }
 
 def fresh = providers.gradleProperty('freshDiagnosticReview').orElse('false')
 def producers = [:]
@@ -106,6 +108,49 @@ filesByTask.each { name, paths ->
 }
 
 def architecture = project(':architecture-tests')
+// A scalar input change forces a full compile of the affected source set,
+// even if Gradle's incremental source snapshots missed a same-size edit.
+def compilers = architecture.ext.productionClassRoots.keySet().collect { path ->
+    project(path).tasks.named('compileJava', JavaCompile)
+}
+compilers.add(architecture.tasks.named('compileTestJava', JavaCompile))
+compilers.add(tasks.named('compileReadabilityRules', JavaCompile))
+
+def compileReceipt = { compiler ->
+    compiler.project.layout.buildDirectory.file("diagnostic-review/${compiler.name}.json").get().asFile
+}
+def compileEvidence = { compiler, sources ->
+    def classes = compiler.destinationDirectory.get().asFileTree.files
+    JsonOutput.toJson([sources: sources, classes: fileDigest(classes)])
+}
+compilers.each { provider ->
+    provider.configure { compiler ->
+        def sources = providers.provider { fileDigest(compiler.source.files) }
+        compiler.inputs.property('reviewSourceDigest', sources)
+        def receipt = compileReceipt(compiler)
+        compiler.outputs.file(receipt)
+        compiler.doFirst {
+            invocation[compiler.path] = sources.get()
+        }
+        compiler.doLast {
+            receipt.parentFile.mkdirs()
+            receipt.setText(compileEvidence(compiler, invocation[compiler.path]), 'UTF-8')
+        }
+    }
+}
+
+def verifyCompilation = { compiler ->
+    def state = compiler.state
+    if (!state.executed || (state.skipped && !(state.skipMessage in ['UP-TO-DATE', 'FROM-CACHE']))) {
+        throw new GradleException("SKIPPED ${compiler.path}. Run ./gradlew reviewDiagnostics")
+    }
+    def receipt = compileReceipt(compiler)
+    def current = compileEvidence(compiler, fileDigest(compiler.source.files))
+    if (!receipt.isFile() || receipt.getText('UTF-8') != current) {
+        throw new GradleException("Stale ${compiler.path} output. Run ./gradlew --rerun-tasks reviewDiagnostics")
+    }
+}
+
 def coverage = architecture.tasks.named('runtimeCoverageInventory')
 def coverageReport = architecture.layout.buildDirectory.file('reports/architecture/runtime-coverage.tsv').get().asFile
 configureProducer(coverage, [coverageReport])
@@ -135,6 +180,7 @@ tasks.register('reviewDiagnostics', Exec) {
                 throw new GradleException("Stale ${name} inputs. Run ./gradlew reviewDiagnostics")
             }
         }
+        compilers.each { verifyCompilation(it.get()) }
         def verify = { name, File file ->
             if (!invocation.containsKey(file.absolutePath)) {
                 throw new GradleException("SKIPPED ${name} (${file}). Run ./gradlew reviewDiagnostics")
