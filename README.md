@@ -56,16 +56,26 @@ local reports only when Gradle marks it up to date and SHA-256 digests of
 its input files and reports match the local record. Missing or changed
 records trigger a new scan. Run
 `./gradlew -PfreshDiagnosticReview=true reviewDiagnostics` to force all scans.
+The compilers for production classes and diagnostic tools track source bytes
+even when file sizes and timestamps stay unchanged. A source change causes a
+full compile of that source set. Review checks the source and class digests
+recorded by each compilation and rejects excluded compilers. To rebuild
+inconsistent class files, run `./gradlew --rerun-tasks reviewDiagnostics`.
 The review fails on skipped scans, inputs or reports changed between scan
 and review, unexpected findings and stale approvals. Run
 `bash .github/scripts/test-diagnostic-review.sh` for controlled failures.
 Review each changed site and rule before editing an approval by hand.
 An optional `expiresAt` date expires at the start of that UTC day.
 
-The review is separate from `check`. To measure production diagnostics,
-all scopes, a forced review and two repeats in the same checkout on macOS
-or Linux, run
-`bash .github/scripts/measure-diagnostics.sh compare`. A push with
+The review is separate from `check`. On macOS or Linux, run
+`bash .github/scripts/measure-diagnostics.sh compare` to measure production
+diagnostics, all scopes, then three sequential fresh/warm review pairs on the
+same runner and checkout. Each fresh review forces analyzer scans. Each following
+warm review can reuse eligible local reports. Use `production`, `all`,
+`review-fresh` or `review` in place of `compare` to measure one mode.
+The table reports elapsed seconds, sampled peak process-tree RSS, summary size,
+and observed Gradle cache and network log counts. Shared memory may be counted
+more than once, and the log counts do not measure transferred bytes. A push with
 `[diagnostic-cost]` in the head commit message requests the same advisory
 measurement in the Linux verification job.
 
