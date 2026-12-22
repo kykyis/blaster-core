@@ -23,6 +23,10 @@ reject() {
 accept() {
     review "$@" || { tail -35 review.log; exit 1; }
     grep -F 'Diagnostic review passed' review.log
+    if grep -E '^> Task :([^ ]*:)?compile(Java|TestJava)( |$)' review.log; then
+        echo 'Review scheduled a standard Java compiler' >&2
+        exit 1
+    fi
 }
 
 # Populate local evidence and verify that the decision still runs on a warm build.
@@ -34,6 +38,102 @@ for name in readabilityReport readabilityTestsReport readabilityToolingReport re
     grep -Fx "> Task :$name UP-TO-DATE" review.log
 done
 grep -Fx '> Task :reviewDiagnostics' review.log
+
+# Each production module has its own diagnostic compiler. Review must leave
+# standard compilation and its output untouched.
+while IFS='=' read -r module _; do
+    grep -E "^> Task ${module}:compileDiagnosticJava( |$)" review.log
+done < architecture-tests/project-dependencies.properties
+
+cat > verify-standard-compilers.gradle <<'GRADLE'
+gradle.projectsEvaluated {
+    gradle.rootProject.subprojects.findAll { it.plugins.hasPlugin('java') }.each { project ->
+        ['compileJava', 'compileTestJava'].each { name ->
+            def compiler = project.tasks.named(name).get()
+            def receipt = project.layout.buildDirectory.file("diagnostic-review/${name}.json").get().asFile
+            if (compiler.inputs.properties.containsKey('reviewSourceDigest') ||
+                    compiler.outputs.files.files.contains(receipt) || receipt.exists()) {
+                throw new GradleException("Standard compiler has review state: ${compiler.path}")
+            }
+        }
+    }
+}
+GRADLE
+standard_compile() {
+    ./gradlew --offline -I verify-standard-compilers.gradle :blaster-core:compileJava > standard.log 2>&1 ||
+        { tail -35 standard.log; exit 1; }
+}
+standard_class=blaster-core/build/classes/java/main/io/blaster/core/internal/time/NanoClock.class
+diagnostic_class=blaster-core/build/diagnostics/classes/io/blaster/core/internal/time/NanoClock.class
+standard_compile
+test -s "$standard_class"
+test -s "$diagnostic_class"
+python3 - "$standard_class" > standard-class.json <<'PYTHON'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+print(json.dumps([path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest()]))
+PYTHON
+accept
+standard_compile
+grep -Fx '> Task :blaster-core:compileJava UP-TO-DATE' standard.log
+python3 - "$standard_class" <<'PYTHON'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+actual = [path.stat().st_mtime_ns, hashlib.sha256(path.read_bytes()).hexdigest()]
+assert actual == json.loads(Path('standard-class.json').read_text()), 'Review changed standard classes'
+PYTHON
+
+# The scanners must see exactly the bytecode produced by the regular build.
+./gradlew --offline compileJava :architecture-tests:compileTestJava > parity.log 2>&1 ||
+    { tail -35 parity.log; exit 1; }
+python3 - <<'PYTHON'
+from pathlib import Path
+
+def bytecode(directory):
+    return {p.relative_to(directory): p.read_bytes() for p in directory.rglob('*.class')}
+
+projects = Path('architecture-tests/project-dependencies.properties').read_text().splitlines()
+modules = [line.split('=', 1)[0].lstrip(':').replace(':', '/') for line in projects]
+for module in modules + ['architecture-tests']:
+    build = Path(module) / 'build'
+    scope = 'test' if module == 'architecture-tests' else 'main'
+    regular = bytecode(build / 'classes/java' / scope)
+    diagnostic = bytecode(build / 'diagnostics/classes')
+    assert regular and regular == diagnostic, f'Diagnostic bytecode differs in {module}'
+print(f'Validated bytecode for {len(modules) + 1} source sets')
+PYTHON
+
+# A same-size, same-timestamp class substitution must invalidate the receipt.
+cp -p "$diagnostic_class" saved-class.bin
+python3 - "$diagnostic_class" <<'PYTHON'
+import os
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+before = path.stat()
+content = bytearray(path.read_bytes())
+assert content[:4] == b'\xca\xfe\xba\xbe' and len(content) > 4
+assert content.count(b'NanoClock.java') == 1
+content = content.replace(b'NanoClock.java', b'FakeClock.java')
+path.write_bytes(content)
+os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+assert path.stat().st_size == before.st_size and path.stat().st_mtime_ns == before.st_mtime_ns
+PYTHON
+reject 'Stale :blaster-core:compileDiagnosticJava output'
+accept --rerun-tasks
+grep -Fx '> Task :blaster-core:compileDiagnosticJava' review.log
+cmp saved-class.bin "$diagnostic_class"
+rm saved-class.bin
+reject 'SKIPPED :blaster-core:compileDiagnosticJava' -x :blaster-core:compileDiagnosticJava
 reject 'SKIPPED readabilityTestsReport' -x readabilityTestsReport
 reject 'SKIPPED runtimeCoverageInventory' -x :architecture-tests:runtimeCoverageInventory
 
@@ -102,7 +202,7 @@ PYTHON
 }
 
 mutate_clock clock
-reject 'SKIPPED :blaster-core:compileJava' -x :blaster-core:compileJava
+reject 'SKIPPED :blaster-core:compileDiagnosticJava' -x :blaster-core:compileDiagnosticJava
 reject 'Unapproved java.lang.System#currentTimeMillis()'
 reject 'Unapproved java.lang.System#currentTimeMillis()' -PfreshDiagnosticReview=true
 cp -p saved-clock.txt "$clock"

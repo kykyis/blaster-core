@@ -127,7 +127,7 @@ def mutations(root):
         build.write_text(saved + """
 tasks.named('runtimeCoverageInventory') {
     doLast {
-        def output = outputs.files.singleFile
+        def output = outputs.files.filter { it.name == 'runtime-coverage.tsv' }.singleFile
         """ + fault + '\n    }\n}\n', encoding='utf-8')
         run(root, 'forbiddenClockScan', failure=message)
         print(f'PASS inventory fault {fault}', flush=True)
