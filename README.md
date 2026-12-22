@@ -56,11 +56,17 @@ local reports only when Gradle marks it up to date and SHA-256 digests of
 its input files and reports match the local record. Missing or changed
 records trigger a new scan. Run
 `./gradlew -PfreshDiagnosticReview=true reviewDiagnostics` to force all scans.
-The compilers for production classes and diagnostic tools track source bytes
-even when file sizes and timestamps stay unchanged. A source change causes a
-full compile of that source set. Review checks the source and class digests
-recorded by each compilation and rejects excluded compilers. To rebuild
-inconsistent class files, run `./gradlew --rerun-tasks reviewDiagnostics`.
+
+Both diagnostic commands use [separate compilation tasks](gradle/quality/diagnostic-compilation.gradle).
+Each module's `compileDiagnosticJava` writes to `build/diagnostics/classes`.
+A change to source bytes triggers a full diagnostic compile of the affected
+source set, even if file sizes and timestamps stay unchanged. Standard
+`compileJava` and `compileTestJava` retain Gradle's incremental behavior.
+Running `check reviewDiagnostics` can compile the same sources twice on a cold build.
+
+Review verifies source and class digests and rejects excluded diagnostic
+compilers. To rebuild inconsistent diagnostic classes, run
+`./gradlew --rerun-tasks reviewDiagnostics`.
 The review fails on skipped scans, inputs or reports changed between scan
 and review, unexpected findings and stale approvals. Run
 `bash .github/scripts/test-diagnostic-review.sh` for controlled failures.
