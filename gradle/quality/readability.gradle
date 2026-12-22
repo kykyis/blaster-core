@@ -127,16 +127,24 @@ def registerReport = { String taskName, String scope ->
         classpath = extraRules ? files(pmdTool, compileRules) : pmdTool
         mainClass = 'net.sourceforge.pmd.cli.PmdCli'
         javaLauncher = pmdLauncher
-        // Run for every requested diagnostic invocation, including runs with unchanged inputs.
         def report = layout.buildDirectory.file(reportLevel.map { level ->
             def suffix = scope == 'production' ? '' : "-${scope}"
             "reports/readability/cognitive-${level}${suffix}.xml"
         })
         def metadata = report.map { file -> new File(file.asFile.path + '.json') }
+        def sourceList = inventoryDirectory.map { it.file("${scope}.txt").asFile }
+        inputs.file(sourceList)
+        inputs.files({ collectReadabilityInputs()[scope] }).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.files(ruleSet, extraRules, pilotSources).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property('scopeDefinition', scopeDefinitions[scope])
+        inputs.property('threshold', reportLevel)
+        inputs.property('pilot', pilot)
+        inputs.property('pmdVersion', pmdVersion)
+        outputs.files(report, metadata)
+
         def activeRules = ruleSet
         doFirst {
             def threshold = reportLevel.get()
-            def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
             if (threshold != '20') {
                 activeRules = new File(temporaryDir, 'calibration.xml')
                 activeRules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
@@ -146,7 +154,7 @@ def registerReport = { String taskName, String scope ->
             output.parentFile.mkdirs()
             delete(output, metadata.get())
             logger.lifecycle("PMD ${pmdVersion} scanning ${scope} Java files at threshold ${threshold}")
-            args pmdArguments(sourceList, ([activeRules] + extraRules)*.path.join(','), output)
+            args pmdArguments(sourceList.get(), ([activeRules] + extraRules)*.path.join(','), output)
         }
         doLast {
             def hash = { File input ->
