@@ -186,7 +186,7 @@ def review_bytecode(tool, scope, data, report):
     metadata, findings, _ = data
     verify_configuration(tool, scope, metadata)
     module = scope if tool == 'SpotBugs' else 'blaster-core'
-    root = Path(module) / 'build/classes/java/main'
+    root = Path(module) / 'build/diagnostics/classes'
     compiled = Counter('.'.join(path.relative_to(root).with_suffix('').parts)
                        for path in root.rglob('*.class'))
     if tool == 'SpotBugs':

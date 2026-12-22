@@ -110,10 +110,7 @@ filesByTask.each { name, paths ->
 def architecture = project(':architecture-tests')
 // A scalar input change forces a full compile of the affected source set,
 // even if Gradle's incremental source snapshots missed a same-size edit.
-def compilers = architecture.ext.productionClassRoots.keySet().collect { path ->
-    project(path).tasks.named('compileJava', JavaCompile)
-}
-compilers.add(architecture.tasks.named('compileTestJava', JavaCompile))
+def compilers = diagnosticCompilers.values().toList()
 compilers.add(tasks.named('compileReadabilityRules', JavaCompile))
 
 def compileReceipt = { compiler ->
@@ -155,7 +152,7 @@ def coverage = architecture.tasks.named('runtimeCoverageInventory')
 def coverageReport = architecture.layout.buildDirectory.file('reports/architecture/runtime-coverage.tsv').get().asFile
 configureProducer(coverage, [coverageReport])
 coverage.configure { producer ->
-    architecture.ext.productionClassRoots.each { module, roots ->
+    diagnosticRoots.each { module, roots ->
         producer.inputs.files(roots).withPropertyName("classes${module}").withPathSensitivity(PathSensitivity.RELATIVE)
     }
 }

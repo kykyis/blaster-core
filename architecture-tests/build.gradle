@@ -102,15 +102,15 @@ dependencies {
     }
 }
 
-def addProductionBytecodeInputs = { task ->
-    task.dependsOn productionRoots.values()
-    task.inputs.files(productionRoots.values()).withPathSensitivity(PathSensitivity.RELATIVE)
+def addProductionBytecodeInputs = { task, rootsByProject = productionRoots ->
+    task.dependsOn rootsByProject.values()
+    task.inputs.files(rootsByProject.values()).withPathSensitivity(PathSensitivity.RELATIVE)
     task.inputs.property('productionProjects', productionProjects)
     task.inputs.file(contractFile)
     task.systemProperty 'blaster.architecture.contract', contractFile.absolutePath
     task.systemProperty 'blaster.architecture.projects', productionProjects.join(',')
     task.doFirst {
-        productionRoots.each { path, roots ->
+        rootsByProject.each { path, roots ->
             task.systemProperty "blaster.architecture.roots${path}", roots.asPath
         }
     }
@@ -135,8 +135,8 @@ tasks.named('check') {
 }
 
 tasks.register('runtimeCoverageInventory', JavaExec) { inventory ->
-    addProductionBytecodeInputs(inventory)
-    classpath = sourceSets.test.runtimeClasspath
+    addProductionBytecodeInputs(inventory, rootProject.ext.diagnosticRoots)
+    classpath = rootProject.ext.diagnosticTools
     mainClass = 'io.blaster.architecture.RuntimeCoverageInventory'
     def report = layout.buildDirectory.file('reports/architecture/runtime-coverage.tsv')
     args ':blaster-core', report.get().asFile

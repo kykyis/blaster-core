@@ -46,7 +46,7 @@ def hasRole = { String type, List<String> selectors ->
     }
 }
 
-def ownershipClasspath = architecture.sourceSets.test.runtimeClasspath
+def ownershipClasspath = diagnosticTools
 def describeResourceFindings = { ForbiddenScanTask task, File stage, List invocations ->
     def findings = new File(task.temporaryDir, 'findings.tsv')
     def ownership = new File(task.temporaryDir, 'ownership.txt')
@@ -252,8 +252,8 @@ def registerScan = { String taskName, roots, libraries, List<String> selectors, 
     }
 }
 
-def classes = architecture.ext.productionClassRoots[':blaster-core']
-def libraries = files(classes, core.sourceSets.main.compileClasspath)
+def classes = diagnosticRoots[':blaster-core']
+def libraries = files(classes, diagnosticCompilers[':blaster-core'].get().classpath)
 def productionInventory = architecture.layout.buildDirectory.file('reports/architecture/runtime-coverage.tsv')
 def productionScan = { name, signatures ->
     registerScan(name, classes, libraries, ['*'], [signatures], null,
