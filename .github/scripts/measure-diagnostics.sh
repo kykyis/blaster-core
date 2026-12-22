@@ -70,7 +70,7 @@ def measure(profile, directory):
     command = ['./gradlew', '--no-daemon', '-PreadabilityPilot=all']
     if profile == 'production':
         command.append('-PdiagnosticsPmd=production')
-    if profile == 'review-fresh':
+    if profile == 'review-fresh' or profile.startswith('review-fresh-'):
         command.append('-PfreshDiagnosticReview=true')
     is_review = profile == 'review' or profile.startswith('review-')
     command.extend(['reviewDiagnostics' if is_review else 'diagnostics', '--info'])
@@ -113,10 +113,11 @@ def main():
                                      description='Measure preliminary advisory diagnostic costs.')
     parser.add_argument('mode', nargs='?', default='compare',
                         choices=['compare', 'production', 'all', 'review', 'review-fresh'],
-                        help='compare runs production, all, a fresh review, then two warm reviews')
+                        help='compare runs production, all, then three fresh/warm review pairs')
     args = parser.parse_args()
-    profiles = ['production', 'all', 'review-fresh', 'review-warm-1', 'review-warm-2'] \
-        if args.mode == 'compare' else [args.mode]
+    profiles = ['production', 'all'] + [
+        profile for pair in range(1, 4) for profile in (f'review-fresh-{pair}', f'review-warm-{pair}')
+    ] if args.mode == 'compare' else [args.mode]
     signal.signal(signal.SIGTERM, interrupt)
     rows = []
     failed = False
@@ -139,8 +140,9 @@ def main():
         '| Profile | Result | Seconds | Sampled peak tree RSS | Summary bytes | '
         'Download / HTTP log lines | Cached-resource lines | Up-to-date / from-cache tasks |',
         '| --- | --- | ---: | --- | ---: | ---: | ---: | ---: |', *rows, '',
-        'Compare runs production and all, then a forced fresh review and two warm reviews in the same checkout. '
-        'Only the fresh review forces analyzer scans. Gradle and dependency caches may be warm, so order '
+        'Compare runs production and all, then three sequential fresh/warm review pairs on the same runner '
+        'and checkout. Each fresh review forces analyzer scans, and each following warm review reuses '
+        'eligible local reports. Gradle and dependency caches may be warm, so order '
         'and prior runs can affect results. Use individual modes to repeat in a different order.',
         'RSS is sampled with ps and sums resident memory across the Gradle process tree. Shared pages '
         'may be counted more than once, and short peaks may be missed.',
