@@ -34,6 +34,20 @@ def probe_blocks(root):
     source.unlink()
 
 
+def probe_lambdas(root):
+    source = root / 'LambdaProbe.java'
+    for statement, limit in [('System.nanoTime();', 6), ('if (flag) {}', 2)]:
+        for count in (limit, limit - 1):
+            statements = f'        {statement}\n' * count
+            source.write_text('class LambdaProbe {\n    boolean flag;\n    Runnable action = () -> {\n'
+                              + statements + '    };\n}\n', encoding='utf-8')
+            if count == limit:
+                run(root, success=False, expected=['Unapproved ComplexLambdaBody at LambdaProbe.java'])
+            else:
+                run(root, expected=['### Required PMD'])
+    source.unlink()
+
+
 def probe(root):
     run(root, expected=['### Required PMD'])
     scopes = ['production', 'tests', 'starter', 'standalone', 'tooling']
@@ -68,6 +82,7 @@ def probe(root):
         else:
             path.unlink()
     probe_blocks(root)
+    probe_lambdas(root)
     run(root, expected=['### Required PMD'])
 
 

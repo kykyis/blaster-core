@@ -218,7 +218,7 @@ def verify_inventory(inventory, scopes):
         raise ReportError(f'PMD input mismatch: {sorted(delta)[:HINT_LIMIT]}')
 
 
-MANDATORY_PMD = {'CognitiveComplexity', 'NcssCount', 'DenseStatementBlock'}
+MANDATORY_PMD = {'CognitiveComplexity', 'NcssCount', 'DenseStatementBlock', 'ComplexLambdaBody'}
 
 
 def check_pmd(inventory, scopes):
@@ -230,12 +230,11 @@ def check_pmd(inventory, scopes):
         suffix = '' if scope == 'production' else f'-{scope}'
         path = inventory.parent / f'cognitive-20{suffix}.xml'
         try:
-            metadata, findings, ambiguous = pmd(path, scope, inventory / f'{scope}.txt')
-            if not MANDATORY_PMD.issubset(metadata['rules']):
-                raise ReportError('Missing mandatory PMD rules')
-            selected = (metadata, [item for item in findings if item[0][0] in MANDATORY_PMD],
-                        [item for item in ambiguous if item[0] in MANDATORY_PMD])
-            matched, _ = audit(approvals, scope, selected, require_clean=True, rules=MANDATORY_PMD)
+            data = pmd(path, scope, inventory / f'{scope}.txt')
+            metadata, _, _ = data
+            if set(metadata['rules']) != MANDATORY_PMD:
+                raise ReportError(f"Unexpected PMD rule set: {sorted(metadata['rules'])}")
+            matched, _ = audit(approvals, scope, data, require_clean=True)
             lines.append(f'- {scope}: passed, {matched} approved')
         except (OSError, ET.ParseError, AttributeError, KeyError, TypeError, ValueError) as error:
             errors.append(f'{scope} ({path}): {error}')

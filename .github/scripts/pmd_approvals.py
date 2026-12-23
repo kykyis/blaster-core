@@ -34,11 +34,9 @@ def approved_sites(config, scope, metadata):
     return sites
 
 
-def audit(config, scope, data, *, require_clean=False, rules=None):
+def audit(config, scope, data, *, require_clean=False):
     metadata, findings, ambiguous = data
     sites = approved_sites(config, scope, metadata)
-    if rules is not None:
-        sites = {key for key in sites if key[0] in rules}
     counts = Counter(key for key, _ in findings)
     for key in sorted(sites):
         if counts[key] != 1:
