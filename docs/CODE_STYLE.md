@@ -20,7 +20,7 @@ standalone examples and CLI starter sources. Run checks without the IDE hook.
 Inspect changes to comments, text blocks, and imports alongside the formatter
 output.
 
-The root `check` runs Spotless and ArchUnit, along with the product tests and
+The root `check` runs Spotless, PMD and ArchUnit, along with the product tests and
 verification of required test cases. ArchUnit checks project dependencies,
 ownership of internal packages, and supported Java signatures. Use
 `:architecture-tests:test` to run the architecture tests on their own. Run
@@ -149,8 +149,8 @@ This example assumes a List with a defined traversal order and preserves the ord
 
 ## Diagnostic findings
 
-Use `readabilityReport` to identify methods worth reviewing. PMD reports
-cognitive complexity at the configured threshold. Review each finding in
+Run `./gradlew checkPmd` to enforce the [readability thresholds](../README.md#build)
+across all five Java scopes. Use `readabilityReport` for the production XML report. Review each finding in
 context, including lifecycle ordering, concurrency, diagnostics, and hot-path
 cost. Prefer a change that clarifies ownership or a phase of work. Record the
 behavioral test that protects the change.

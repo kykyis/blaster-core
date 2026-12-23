@@ -19,7 +19,9 @@ for an explicitly bounded sample with full payloads.
 
 ## Build
 
-Set `JAVA_HOME` to a JDK 25 installation and run the Gradle wrapper from the repository root.
+Set `JAVA_HOME` to a JDK 25 installation. Put Python 3 on PATH for the root
+`check` task (`python3` on Unix, `python` on Windows). Run the Gradle wrapper
+from the repository root.
 
 ```sh
 ./gradlew check assemble :blaster-cli:installDist
@@ -34,13 +36,26 @@ On Windows, use the same tasks with `gradlew.bat`.
 
 See the [Java code style guide](docs/CODE_STYLE.md) for formatting and review conventions.
 
+The root `check` and Linux verification require `checkPmd` across production,
+tests, standalone examples, the CLI starter and tooling. Methods and constructors
+fail at cognitive complexity ≥20 or NCSS ≥40. A block fails when more than
+eight consecutive direct statements have no intervening blank line. A block
+lambda fails with more than five direct statements or at least two local
+control constructs. The count excludes controls inside nested lambdas and types.
+Run `./gradlew checkPmd` to reproduce the decision. Use the default rule profile
+and thresholds. Inspect XML and completion metadata in `build/reports/readability/`
+and the scope results in the Linux Job Summary. With dependencies cached, run
+`python3 .github/scripts/test-required-pmd.py` on macOS or Linux to exercise
+the thresholds in a temporary checkout.
+
 Run `./gradlew diagnostics` with Python 3 on PATH to compare the
 working tree with the [historical baseline](gradle/quality/diagnostic-baseline.json)
 and the [Forbidden APIs snapshot](gradle/quality/forbidden-baseline.json).
 Rerun the command after edits, including new files. No commit or clean build is needed.
-Locally and on Linux CI, PMD applies all four rules to production, tests,
-standalone examples, the CLI starter and tooling. The same command runs
-SpotBugs and [Forbidden APIs](docs/runtime-api-diagnostics.md).
+This command runs all four PMD rules, SpotBugs and
+[Forbidden APIs](docs/runtime-api-diagnostics.md). After successful verification,
+Linux CI runs `./gradlew -PdiagnosticsPmd=none diagnostics` for the two bytecode
+tools so each Java scope is scanned by PMD only once.
 
 [PMD approvals](gradle/quality/pmd-approvals.json) are separate from historical
 counts. Each approved site must occur exactly once in its scope, module, file,
@@ -85,7 +100,7 @@ more than once, and the log counts do not measure transferred bytes. A push with
 `[diagnostic-cost]` in the head commit message requests the same advisory
 measurement in the Linux verification job.
 
-Findings are advisory. Incomplete coverage or a missing or incompatible baseline
+Historical comparisons and bytecode diagnostics are advisory. Incomplete coverage or a missing or incompatible baseline
 prevents comparison for the affected scope or rule. Tooling has no baseline yet.
 A technical error fails the command before publication. CI records the failure
 without blocking verification. For individual reports, run `readabilityReport`,

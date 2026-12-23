@@ -218,6 +218,39 @@ def verify_inventory(inventory, scopes):
         raise ReportError(f'PMD input mismatch: {sorted(delta)[:HINT_LIMIT]}')
 
 
+MANDATORY_PMD = {'CognitiveComplexity', 'NcssCount', 'DenseStatementBlock', 'ComplexLambdaBody'}
+
+
+def check_pmd(inventory, scopes):
+    approvals = read_json(QUALITY / 'pmd-approvals.json')
+    verify_pmd_inputs(inventory, scopes, approvals)
+    lines = ['### Required PMD', '', '- Rules: ' + ', '.join(sorted(MANDATORY_PMD))]
+    errors = []
+    for scope in scopes:
+        suffix = '' if scope == 'production' else f'-{scope}'
+        path = inventory.parent / f'cognitive-20{suffix}.xml'
+        try:
+            data = pmd(path, scope, inventory / f'{scope}.txt')
+            metadata, _, _ = data
+            if set(metadata['rules']) != MANDATORY_PMD:
+                raise ReportError(f"Unexpected PMD rule set: {sorted(metadata['rules'])}")
+            matched, _ = audit(approvals, scope, data, require_clean=True)
+            lines.append(f'- {scope}: passed, {matched} approved')
+        except (OSError, ET.ParseError, AttributeError, KeyError, TypeError, ValueError) as error:
+            errors.append(f'{scope} ({path}): {error}')
+    if errors:
+        raise ReportError('\n'.join(errors))
+    return lines
+
+
+def verify_pmd_inputs(inventory, pmd_scopes, approvals):
+    if set(pmd_scopes) != {'production', 'tests', 'starter', 'standalone', 'tooling'}:
+        raise ReportError('PMD review requires all five scopes')
+    verify_inventory(inventory, pmd_scopes)
+    if any(group['scope'] not in pmd_scopes for group in approvals['groups']):
+        raise ReportError('PMD approval outside the reviewed scopes')
+
+
 def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False):
     reports = inventory.parent.parent
     baseline_path = QUALITY / 'diagnostic-baseline.json'
@@ -247,11 +280,7 @@ def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False
 
     approvals = read_json(QUALITY / 'pmd-approvals.json') if verify_approvals or review else None
     if review:
-        if set(pmd_scopes) != {'production', 'tests', 'starter', 'standalone', 'tooling'}:
-            raise ReportError('PMD review requires all five scopes')
-        verify_inventory(inventory, pmd_scopes)
-        if any(group['scope'] not in pmd_scopes for group in approvals['groups']):
-            raise ReportError('PMD approval outside the reviewed scopes')
+        verify_pmd_inputs(inventory, pmd_scopes, approvals)
     for tool, scope, path, read in inputs:
         try:
             data = read(path, scope)
@@ -274,15 +303,24 @@ def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False
 
 if __name__ == '__main__':
     review = sys.argv[-1] == '--review'
+    mandatory = sys.argv[-1] == '--check-pmd'
+    status = 0
     try:
-        scopes = sys.argv[3:-1] if review else sys.argv[3:]
-        lines = summarize(Path(sys.argv[1]), sys.argv[2], scopes,
-                          os.getenv('BLASTER_AUDIT_PMD') == 'true', review)
+        scopes = sys.argv[3:-1] if review or mandatory else sys.argv[3:]
+        if mandatory:
+            lines = check_pmd(Path(sys.argv[1]), scopes)
+        else:
+            lines = summarize(Path(sys.argv[1]), sys.argv[2], scopes,
+                              os.getenv('BLASTER_AUDIT_PMD') == 'true', review)
         summary = '\n'.join(lines) + '\n'
     except (OSError, ValueError, KeyError, TypeError) as error:
-        command = 'reviewDiagnostics' if review else 'diagnostics'
-        sys.exit(f'Diagnostics failed: {error}. Run ./gradlew {command}')
+        if not mandatory:
+            command = 'reviewDiagnostics' if review else 'diagnostics'
+            sys.exit(f'Diagnostics failed: {error}. Run ./gradlew {command}')
+        summary = f'### Required PMD failed\n\n<pre>{html.escape(str(error))}</pre>\nRun `./gradlew checkPmd`.\n'
+        status = 1
     if path := os.getenv('GITHUB_STEP_SUMMARY'):
         with open(path, 'a', encoding='utf-8') as output:
             output.write(summary)
     print(summary)
+    sys.exit(status)

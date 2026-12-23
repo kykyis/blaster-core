@@ -20,7 +20,7 @@ Use English, imperative descriptions and atomic, buildable commits. Use Conventi
 
 ## Local verification
 
-Use JDK 25 via JAVA_HOME, Python 3 for diagnostics and the checked-in Gradle Wrapper. Use gradlew.bat on Windows. Standard checks require no Docker.
+Use JDK 25 via JAVA_HOME, Python 3 for check and diagnostics and the checked-in Gradle Wrapper. Use gradlew.bat on Windows. Standard checks require no Docker.
 
 - Java changes: spotlessApply, inspect the diff, spotlessCheck and affected module tests.
 - Product changes: ./gradlew check assemble
@@ -28,7 +28,7 @@ Use JDK 25 via JAVA_HOME, Python 3 for diagnostics and the checked-in Gradle Wra
 - Diagnostic review: ./gradlew -PreadabilityPilot=all diagnostics
 - Documentation-only changes: inspect the diff, verify links and commands; report product tests as not run if unchanged.
 
-See [README](../README.md) for platform verification and diagnostic profiles. Mandatory checks include compilation, formatting, architecture and required tests. PMD, SpotBugs, Forbidden APIs and readability diagnostics are advisory; investigate new findings and incomplete coverage. Follow the [approval policy](CODE_STYLE.md#changes-to-mandatory-checks) before changing protections or baselines.
+See [README](../README.md) for platform verification and diagnostic profiles. Mandatory checks include compilation, formatting, architecture, required tests and the PMD rules listed in the [build instructions](../README.md#build). SpotBugs and Forbidden APIs are advisory. Investigate new findings and incomplete coverage. Follow the [approval policy](CODE_STYLE.md#changes-to-mandatory-checks) before changing protections or baselines.
 
 ## Pull requests and review
 
