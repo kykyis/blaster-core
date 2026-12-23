@@ -1,0 +1,57 @@
+// Keep the product compiler and its incremental state out of the diagnostic graph.
+def architecture = evaluationDependsOn(':architecture-tests')
+def replacements = [:]
+def compilers = [:]
+def roots = [:]
+def isolatedClasspath = { owner, original ->
+    owner.files(owner.providers.provider {
+        original.files.collect { entry ->
+            if (replacements.containsKey(entry)) {
+                return replacements[entry]
+            }
+            if (entry.toPath().startsWith(rootDir.toPath()) && entry.toPath().any { it.toString() == 'build' }) {
+                throw new GradleException("Unmapped diagnostic dependency: ${entry}")
+            }
+            entry
+        }
+    })
+}
+
+def registerCompiler = { owner, name ->
+    def original = owner.tasks.named(name, JavaCompile)
+    def compiler = owner.tasks.register('compileDiagnosticJava', JavaCompile) { task ->
+        def standard = original.get()
+        task.source(standard.source)
+        task.javaCompiler.set(standard.javaCompiler)
+        task.sourceCompatibility = standard.sourceCompatibility
+        task.targetCompatibility = standard.targetCompatibility
+        task.options.release.set(standard.options.release)
+        task.options.encoding = standard.options.encoding
+        task.options.compilerArgs = standard.options.compilerArgs
+        task.options.annotationProcessorPath = standard.options.annotationProcessorPath
+        task.classpath = isolatedClasspath(owner, standard.classpath)
+        task.destinationDirectory.set(owner.layout.buildDirectory.dir('diagnostics/classes'))
+    }
+    compilers[owner.path] = compiler
+    owner.files(compiler.flatMap { it.destinationDirectory })
+}
+
+architecture.ext.productionClassRoots.each { path, outputs ->
+    def owner = project(path)
+    def isolated = registerCompiler(owner, 'compileJava')
+    roots[path] = isolated
+    outputs.files.each { replacements[it] = isolated }
+    // Application modules can contribute a jar rather than a classes directory.
+    replacements[owner.tasks.named('jar').get().archiveFile.get().asFile] = isolated
+}
+
+// The architecture project has test sources only. Its empty main output is
+// present on Gradle's test classpath even in a checkout with no main sources.
+def sets = architecture.sourceSets
+sets.main.output.files.each { replacements[it] = files() }
+def tools = registerCompiler(architecture, 'compileTestJava')
+sets.test.output.classesDirs.files.each { replacements[it] = tools }
+replacements[sets.test.output.resourcesDir] = sets.test.resources.srcDirs
+ext.diagnosticTools = isolatedClasspath(architecture, sets.test.runtimeClasspath)
+ext.diagnosticRoots = roots
+ext.diagnosticCompilers = compilers

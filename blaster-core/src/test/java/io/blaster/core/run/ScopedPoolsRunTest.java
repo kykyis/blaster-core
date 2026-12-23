@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.blaster.api.context.UserContext;
 import io.blaster.api.data.DataPool;
 import io.blaster.api.data.DataRow;
 import io.blaster.api.data.DataSchema;
@@ -49,9 +50,10 @@ class ScopedPoolsRunTest {
         var releaseShort = new CountDownLatch(1);
         var shortClosed = new CountDownLatch(1);
         var teardown = new CountDownLatch(1);
+        var longRead = new CountDownLatch(1);
+
         var shortState = new AtomicReference<SharedState.Counter>();
         var teardownReads = new AtomicInteger();
-        var longRead = new CountDownLatch(1);
         var scopesOpened = new AtomicInteger();
         var commonClosed = new AtomicInteger();
         var firstPool = new AtomicReference<DataPool>();
@@ -60,23 +62,18 @@ class ScopedPoolsRunTest {
                 teardownReads, teardown);
         var longScenario = neighborScenario(scopedPool, longRead, enteredLong, teardown, teardownReads, shortClosed,
                 firstPool, shortState, commonClosed);
+
         var plan = RunPlan.scheduled(List.of(shortScenario, longScenario), List.of(
                 ScenarioSchedule.closed("short", new ClosedProfile(1, 1, Duration.ofNanos(100))),
                 ScenarioSchedule.closed("long", new ClosedProfile(1, 1, Duration.ofNanos(1_000)))), 2);
-        var local = TestPool.scoped("local", SCHEMA, seed -> {
-            scopesOpened.incrementAndGet();
-            return rows(() -> {
-                if (seed.owner().equals("short")) {
-                    shortClosed.countDown();
-                }
-            });
-        }, PoolOptions.SEQUENTIAL, new DataSeed(0, "local", "SCENARIO"), StateScope.SCENARIO, Set.of("short", "long"));
+        var local = localPool(scopesOpened, shortClosed);
         var common = new TestPool("common", SCHEMA, () -> rows(commonClosed::incrementAndGet));
 
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(plan, new ResourceScope(), Map.of(),
                 scopedPool ? List.of(local, common) : List.of(common), run -> {
                 });
+
         try {
             RunFixtures.await(enteredShort);
             RunFixtures.await(enteredLong);
@@ -97,6 +94,7 @@ class ScopedPoolsRunTest {
         assertEquals(0, result.actionCounts().failed());
 
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+
         assertEquals(1, commonClosed.get());
     }
 
@@ -109,6 +107,7 @@ class ScopedPoolsRunTest {
             return null;
         }));
         var plan = new RunPlan(List.of(scenario), new RunSettings("users", 2));
+
         var pool = TestPool.scoped("personal", SCHEMA, seed -> {
             opened.incrementAndGet();
             return rows(closed::incrementAndGet);
@@ -118,6 +117,7 @@ class ScopedPoolsRunTest {
         });
         var second = runner.start(plan, new ResourceScope(), Map.of(), List.of(pool), run -> {
         });
+
         for (var run : List.of(first, second,
                 runner.start(plan, new ResourceScope(), Map.of(), List.of(pool), started -> {
                 }))) {
@@ -128,6 +128,17 @@ class ScopedPoolsRunTest {
         }
         assertEquals(6, opened.get());
         assertEquals(6, closed.get());
+    }
+
+    private static TestPool localPool(AtomicInteger scopesOpened, CountDownLatch shortClosed) {
+        return TestPool.scoped("local", SCHEMA, seed -> {
+            scopesOpened.incrementAndGet();
+            return rows(() -> {
+                if (seed.owner().equals("short")) {
+                    shortClosed.countDown();
+                }
+            });
+        }, PoolOptions.SEQUENTIAL, new DataSeed(0, "local", "SCENARIO"), StateScope.SCENARIO, Set.of("short", "long"));
     }
 
     private static void awaitClosed(SharedState.Counter counter) throws InterruptedException {
@@ -187,17 +198,26 @@ class ScopedPoolsRunTest {
             if (longRead.getCount() > 0) {
                 enteredLong.countDown();
                 RunFixtures.await(teardown);
-                assertEquals(1, teardownReads.get());
-                if (scopedPool) {
-                    RunFixtures.await(shortClosed);
-                    assertNotSame(firstPool.get(), user.pool("local"));
-                }
-                awaitClosed(shortState.get());
+                assertShortScenarioClosed(scopedPool, user, shortClosed, firstPool, shortState, teardownReads);
+
                 assertEquals(0, commonClosed.get());
                 assertEquals(2L, user.pool("common").next().orThrow().getLong("id"));
                 longRead.countDown();
             }
             return null;
         }));
+    }
+
+    private static void assertShortScenarioClosed(boolean scopedPool, UserContext user, CountDownLatch shortClosed,
+            AtomicReference<DataPool> firstPool, AtomicReference<SharedState.Counter> shortState,
+            AtomicInteger teardownReads) throws InterruptedException {
+        assertEquals(1, teardownReads.get());
+
+        if (scopedPool) {
+            RunFixtures.await(shortClosed);
+            assertNotSame(firstPool.get(), user.pool("local"));
+        }
+
+        awaitClosed(shortState.get());
     }
 }

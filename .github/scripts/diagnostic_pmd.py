@@ -79,6 +79,10 @@ def pmd(report, scope, inventory):
     if any(node.tag.rsplit('}', 1)[-1] in ('error', 'configerror', 'processingerror')
            for node in root):
         raise ReportError('PMD reported source or configuration errors')
+    for entry in root.iter():
+        if entry.tag.rsplit('}', 1)[-1].lower().startswith('suppressed'):
+            raise ReportError(f"Unapproved PMD suppression: {entry.get('rule', 'unknown rule')} "
+                              f"in {entry.get('filename', report.name)}")
     metadata_file = report.with_suffix('.xml.json')
     if not metadata_file.is_file() or not inventory.is_file():
         raise ReportError('Missing PMD completion metadata or Java inputs')

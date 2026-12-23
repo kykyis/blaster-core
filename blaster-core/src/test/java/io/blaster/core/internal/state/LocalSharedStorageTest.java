@@ -5,6 +5,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.LongStream;
 
+import io.blaster.api.state.SharedState;
 import io.blaster.api.state.StateScope;
 import io.blaster.api.state.StateType;
 import io.blaster.spi.state.SharedStorage;
@@ -100,13 +101,17 @@ class LocalSharedStorageTest {
             assertEquals(io.blaster.api.state.SharedState.Offer.ACCEPTED, queue.offer(2L));
             assertEquals(io.blaster.api.state.SharedState.Offer.FULL, queue.offer(3L));
             assertEquals(1L, queue.poll().value());
-            var delivered = java.util.stream.IntStream.range(0, 100).parallel()
-                    .mapToObj(i -> queue.poll()).filter(value -> value.present()).toList();
-            assertEquals(1, delivered.size());
-            assertEquals(2L, delivered.getFirst().value());
-            assertFalse(queue.poll().present());
+            assertSingleConcurrentDelivery(queue);
             assertThrows(IllegalArgumentException.class, () -> state.queue("work", LONG, 3));
         }
+    }
+
+    private static void assertSingleConcurrentDelivery(SharedState.Queue<Long> queue) {
+        var delivered = java.util.stream.IntStream.range(0, 100).parallel()
+                .mapToObj(i -> queue.poll()).filter(value -> value.present()).toList();
+        assertEquals(1, delivered.size());
+        assertEquals(2L, delivered.getFirst().value());
+        assertFalse(queue.poll().present());
     }
 
     @Test

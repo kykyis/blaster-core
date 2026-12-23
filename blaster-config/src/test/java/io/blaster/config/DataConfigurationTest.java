@@ -67,11 +67,17 @@ class DataConfigurationTest {
         reject(YAML.replace("uniqueKey: id", "uniqueKey: wrong"), "/data/pools/first/uniqueKey");
         reject(YAML.replace("uniqueKey: id", "uniqueKey: 3"), "/data/pools/first/uniqueKey");
         reject(YAML.replace("onExhaustion: fail", "onExhaustion: reuse"), "/data/pools/first/onExhaustion");
+
         reject(YAML.replace("strategy: unique", "strategy: sequential"), "/data/pools/first/uniqueKey");
         reject(YAML.replace("source: rows", "source: misspelled"), "/data/pools/first/source");
+
         reject(YAML.replace("provider: csv", "provider: unknown"), "/data/sources/rows/provider");
         reject(YAML.replace("orders.csv", "orders.csv, unknown: field"), "/data/sources/rows/settings/unknown");
         reject(YAML.replace("orders.csv", "'${ABSENT}'"), "/data/sources/rows/settings/path");
+    }
+
+    @Test
+    void masksSensitivePathsDuringPreparationAndExecution() throws Exception {
         var registry = registry(new AtomicInteger());
         var invalid = assertThrows(ConfigException.class, () -> RunConfiguration.prepare(
                 write(YAML.replace("orders.csv", "'${SECRET}'")), registry, new Bootstrap(),
@@ -90,7 +96,7 @@ class DataConfigurationTest {
     }
 
     @Test
-    void overlayPreservesIdentityAndRejectsDuplicateOrIncompatibleChanges() throws Exception {
+    void overlayPreservesIdentity() throws Exception {
         var file = write(YAML);
         var registry = registry(new AtomicInteger());
         var bootstrap = new Bootstrap();
@@ -99,15 +105,25 @@ class DataConfigurationTest {
         var updated = RunConfiguration.prepare(file, registry, bootstrap, name -> null, Map.of(), List.of(override))
                 .dataPools().getFirst();
         assertEquals(9, updated.maxRows());
+
         assertEquals(original.name(), updated.name());
         assertEquals(original.source(), updated.source());
         assertEquals(original.scope(), updated.scope());
         assertEquals(original.strategy(), updated.strategy());
         assertEquals(original.uniqueKey(), updated.uniqueKey());
         assertEquals(original.maxBytes(), updated.maxBytes());
+    }
+
+    @Test
+    void rejectsDuplicateOrIncompatiblePoolOverrides() throws Exception {
+        var file = write(YAML);
+        var registry = registry(new AtomicInteger());
+        var bootstrap = new Bootstrap();
+        var override = new PoolOverride("first", Map.of("maxRows", 9));
 
         assertEquals("/data/pools/first", assertThrows(ConfigException.class, () -> RunConfiguration.prepare(
                 file, registry, bootstrap, name -> null, Map.of(), List.of(override, override))).pointer());
+
         for (var identity : List.of("source", "scope", "strategy", "schema", "name")) {
             assertEquals("/data/pools/first/" + identity,
                     assertThrows(ConfigException.class,
@@ -115,6 +131,7 @@ class DataConfigurationTest {
                                     List.of(new PoolOverride("first", Map.of(identity, "other")))))
                             .pointer());
         }
+
         assertEquals("/data/pools/second/maxRows", assertThrows(ConfigException.class, () -> RunConfiguration.prepare(
                 file, registry, bootstrap, name -> null, Map.of(),
                 List.of(new PoolOverride("second", Map.of("maxRows", 1))))).pointer());
@@ -133,21 +150,28 @@ class DataConfigurationTest {
             var settings = config.data().sources().getFirst().settings().fields();
             assertEquals(bytes, settings.get("maxInputBytes"));
             assertEquals(Integer.MAX_VALUE, settings.get("maxRowCharacters"));
+
             var prepared = RunConfiguration.prepare(file, registry, bootstrap);
             var pool = prepared.dataPools().getFirst();
             assertEquals(Integer.MAX_VALUE, pool.maxRows());
             assertEquals(bytes, pool.maxBytes());
+
             var overlay = new PoolOverride("first", Map.of("maxBytes", bytes));
             var overridden = RunConfiguration.prepare(write(YAML), registry, bootstrap, env -> null,
                     Map.of(), List.of(overlay));
             assertEquals(pool.maxBytes(), overridden.dataPools().getFirst().maxBytes());
         }
 
+    }
+
+    @Test
+    void rejectsByteBudgetsAndCountsOutsideTheirRanges() throws Exception {
         for (var value : List.of("0", "9223372036854775808")) {
             reject(YAML.replace("path: orders.csv", "path: orders.csv, maxInputBytes: " + value),
                     "/data/sources/rows/settings/maxInputBytes");
             reject(YAML.replace("uniqueKey: id", "uniqueKey: id, maxBytes: " + value), "/data/pools/first/maxBytes");
         }
+
         reject(YAML.replace("path: orders.csv", "path: orders.csv, maxRowCharacters: 2147483648"),
                 "/data/sources/rows/settings/maxRowCharacters");
         reject(YAML.replace("uniqueKey: id", "uniqueKey: id, maxRows: 2147483648"), "/data/pools/first/maxRows");

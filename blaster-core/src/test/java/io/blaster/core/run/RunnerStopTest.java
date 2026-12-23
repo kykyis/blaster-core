@@ -41,13 +41,16 @@ class RunnerStopTest {
         var plan = new RunPlan(List.of(scenario), new RunSettings("orders", 1),
                 new Lifecycle<>(context -> fail("Run setup must not start"), (context, result) -> fail()));
         var handle = runner.start(plan, resources);
+
         try {
             assertSame(handle.outcome(), handle.stop());
             assertSame(handle.outcome(), handle.stop());
         } finally {
             release.countDown();
         }
+
         var result = result(handle);
+
         assertEquals(RunOutcome.Status.STOPPED, result.status());
         assertEquals(RunOutcome.Window.NOT_STARTED, result.window());
         assertEquals(1, exits.get());
@@ -64,12 +67,14 @@ class RunnerStopTest {
         }, (context, outcome) -> teardown.incrementAndGet());
         var scenario = new ScenarioPlan("orders", context -> fail(), Lifecycle.none(), users);
         var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("orders", 1)));
+
         try {
             await(entered);
             handle.stop();
         } finally {
             release.countDown();
         }
+
         assertEquals("STOPPED_BEFORE_FIRST_ITERATION", result(handle).users().get(1L).detail());
         assertEquals(1, teardown.get());
     }
@@ -108,13 +113,16 @@ class RunnerStopTest {
             await(release);
             return new VirtualUser<>(context, () -> fail("User must not start"));
         })));
+
         try {
             await(constructing);
             control.stop();
         } finally {
             release.countDown();
         }
+
         assertTrue(caller.join(java.time.Duration.ofSeconds(5)));
+
         assertEquals(VuAdmission.Status.ADMISSION_CLOSED, launch.get().status());
         assertTrue(control.slots().activeIds().isEmpty());
     }

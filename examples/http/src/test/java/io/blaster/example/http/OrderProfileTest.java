@@ -55,20 +55,27 @@ class OrderProfileTest {
         assertRecording(result.directory(), prefix, warmupPrefix, expected);
 
         assertEquals(ConsoleReport.format(measured), Files.readString(result.directory().resolve("console.txt")));
+        assertRunProperties(result, provenance, window);
+    }
+
+    private static void assertRunProperties(OrderProfile.Capture result, OrderProfile.Provenance provenance,
+            Duration window) throws Exception {
         var parameters = new Properties();
         try (var reader = Files.newBufferedReader(result.directory().resolve("run.properties"))) {
             parameters.load(reader);
         }
 
-        assertEquals(measured.runId().toString(), parameters.getProperty("run.id"));
-        assertEquals(warmup.runId().toString(), parameters.getProperty("warmup.run.id"));
+        assertEquals(result.measured().runId().toString(), parameters.getProperty("run.id"));
+        assertEquals(result.warmup().runId().toString(), parameters.getProperty("warmup.run.id"));
         assertEquals(provenance.commit(), parameters.getProperty("git.commit"));
         assertEquals(provenance.nettyVersion(), parameters.getProperty("netty.version"));
+
         assertEquals("profile", parameters.getProperty("jfr.configuration"));
         assertEquals("true", parameters.getProperty("jfr.setting.jdk.VirtualThreadStart#enabled"));
         assertEquals(window.toString(), parameters.getProperty("run.admissionWindow"));
         assertEquals("PT1S", parameters.getProperty("http.requestTimeout"));
         assertEquals("4", parameters.getProperty("http.maxConnectionsPerOrigin"));
+
         assertNotNull(parameters.getProperty("jvm.arguments.count"));
         assertNotNull(parameters.getProperty("os.arch"));
     }

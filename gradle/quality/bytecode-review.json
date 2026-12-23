@@ -1,0 +1,15 @@
+{
+  "SpotBugs": {
+    "version": "4.10.3",
+    "configuration": "15102f2207e7739ea028a03e6148ea679ca8ee4c417a9e382e5a21f35eacf99e"
+  },
+  "Forbidden APIs": {
+    "version": "3.11",
+    "patterns": "**/*.class",
+    "configurations": {
+      "clock": "6b7d5029774f5910754483af68d6a6f9c1b49d47dbf1970e1bf23b64a4972947",
+      "executor": "80e2c3b0b3c7eb252211070752ba5dad8431e8ba156f296bccff99fda5c8d00b",
+      "resource": "96509347cf497ef8ceb581f9329884cd01786168389a4835804c78b506e29b4c"
+    }
+  }
+}

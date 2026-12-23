@@ -1,0 +1,194 @@
+import groovy.json.JsonOutput
+
+// A valid local report needs both Gradle input tracking and matching report bytes.
+def scopes = ['production', 'tests', 'standalone', 'starter', 'tooling']
+def level = providers.gradleProperty('pmdCalibrationLevel').getOrElse('20')
+def filesByTask = [readabilityInputs: scopes.collect { "readability/inputs/${it}.txt".toString() }]
+scopes.each { scope ->
+    def suffix = scope == 'production' ? '' : "-${scope}"
+    def taskName = scope == 'production' ? 'readabilityReport' : "readability${scope.capitalize()}Report".toString()
+    def xml = "readability/cognitive-${level}${suffix}.xml"
+    filesByTask[taskName] = [xml.toString(), "${xml}.json".toString()]
+}
+['blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'].each { module ->
+    def name = 'spotBugs' + module.split('-').collect { it.capitalize() }.join()
+    filesByTask[name] = ["spotbugs/${module}.xml".toString()]
+}
+['Clock', 'Executor', 'Resource'].each { area ->
+    def name = "forbidden${area}Scan".toString()
+    filesByTask[name] = ["forbidden-apis/${name}.txt".toString()]
+}
+
+def reports = layout.buildDirectory.dir('reports')
+def invocation = new java.util.concurrent.ConcurrentHashMap<String, String>()
+def fingerprint = { File file ->
+    if (!file.isFile() || !file.length()) {
+        throw new GradleException("Missing or empty ${file}. Run ./gradlew reviewDiagnostics")
+    }
+    java.security.MessageDigest.getInstance('SHA-256').digest(file.bytes).encodeHex().toString()
+}
+// Read the actual bytes as well as Gradle's file snapshots. A same-size edit
+// with a restored timestamp must invalidate the report.
+def fileDigest = { files ->
+    def digest = java.security.MessageDigest.getInstance('SHA-256')
+    def buffer = new byte[65536]
+    files.sort().each { file ->
+        def path = file.toPath().startsWith(rootDir.toPath()) ? relativePath(file) : file.absolutePath
+        digest.update(path.getBytes('UTF-8'))
+        digest.update((byte) 0)
+        def content = java.security.MessageDigest.getInstance('SHA-256')
+        file.withInputStream { stream ->
+            int count
+            while ((count = stream.read(buffer)) != -1) {
+                content.update(buffer, 0, count)
+            }
+        }
+        digest.update(content.digest())
+    }
+    digest.digest().encodeHex().toString()
+}
+def inputDigest = { task -> fileDigest(task.inputs.files.asFileTree.files) }
+
+def fresh = providers.gradleProperty('freshDiagnosticReview').orElse('false')
+def producers = [:]
+def configureProducer = { provider, List<File> files ->
+    def name = provider.name
+    producers[name] = provider
+    def receipt = layout.buildDirectory.file("diagnostic-review/${name}.json")
+    def capture = {
+        files.collectEntries { file -> [(file.absolutePath): fingerprint(file)] }
+    }
+    provider.configure { producer ->
+        producer.inputs.files(fileTree('gradle/quality') { include '*.gradle' })
+        producer.inputs.property('reviewJavaHome', System.getProperty('java.home'))
+        producer.inputs.property('reviewJavaVersion', System.getProperty('java.runtime.version'))
+        producer.inputs.property('reviewJavaVendor', System.getProperty('java.vendor'))
+        producer.outputs.file(receipt)
+        producer.outputs.doNotCacheIf('Review receipts belong to this checkout') { true }
+        producer.outputs.upToDateWhen {
+            if (fresh.get().toBoolean() || !receipt.get().asFile.isFile() ||
+                    files.any { !it.isFile() || !it.length() }) {
+                return false
+            }
+            def current = capture()
+            def inputsHash = inputDigest(producer)
+            def expected = JsonOutput.toJson([inputs: inputsHash, reports: current])
+            if (receipt.get().asFile.getText('UTF-8') != expected) {
+                return false
+            }
+            invocation[name] = inputsHash
+            invocation.putAll(current)
+            true
+        }
+        producer.doFirst {
+            invocation[name] = inputDigest(producer)
+        }
+        producer.doLast {
+            def current = capture()
+            def output = receipt.get().asFile
+            output.parentFile.mkdirs()
+            output.setText(JsonOutput.toJson([inputs: invocation[name], reports: current]), 'UTF-8')
+            invocation.putAll(current)
+        }
+    }
+}
+
+filesByTask.each { name, paths ->
+    def files = paths.collect { reports.get().file(it).asFile }
+    if (name == 'readabilityInputs') {
+        // Discover new paths and changes of scope on every invocation.
+        tasks.named(name) {
+            doLast {
+                files.each { file -> invocation[file.absolutePath] = fingerprint(file) }
+            }
+        }
+    } else {
+        configureProducer(tasks.named(name), files)
+    }
+}
+
+def architecture = project(':architecture-tests')
+// A scalar input change forces a full compile of the affected source set,
+// even if Gradle's incremental source snapshots missed a same-size edit.
+def compilers = diagnosticCompilers.values().toList()
+compilers.add(tasks.named('compileReadabilityRules', JavaCompile))
+
+def compileReceipt = { compiler ->
+    compiler.project.layout.buildDirectory.file("diagnostic-review/${compiler.name}.json").get().asFile
+}
+def compileEvidence = { compiler, sources ->
+    def classes = compiler.destinationDirectory.get().asFileTree.files
+    JsonOutput.toJson([sources: sources, classes: fileDigest(classes)])
+}
+compilers.each { provider ->
+    provider.configure { compiler ->
+        def sources = providers.provider { fileDigest(compiler.source.files) }
+        compiler.inputs.property('reviewSourceDigest', sources)
+        def receipt = compileReceipt(compiler)
+        compiler.outputs.file(receipt)
+        compiler.doFirst {
+            invocation[compiler.path] = sources.get()
+        }
+        compiler.doLast {
+            receipt.parentFile.mkdirs()
+            receipt.setText(compileEvidence(compiler, invocation[compiler.path]), 'UTF-8')
+        }
+    }
+}
+
+def verifyCompilation = { compiler ->
+    def state = compiler.state
+    if (!state.executed || (state.skipped && !(state.skipMessage in ['UP-TO-DATE', 'FROM-CACHE']))) {
+        throw new GradleException("SKIPPED ${compiler.path}. Run ./gradlew reviewDiagnostics")
+    }
+    def receipt = compileReceipt(compiler)
+    def current = compileEvidence(compiler, fileDigest(compiler.source.files))
+    if (!receipt.isFile() || receipt.getText('UTF-8') != current) {
+        throw new GradleException("Stale ${compiler.path} output. Run ./gradlew --rerun-tasks reviewDiagnostics")
+    }
+}
+
+def coverage = architecture.tasks.named('runtimeCoverageInventory')
+def coverageReport = architecture.layout.buildDirectory.file('reports/architecture/runtime-coverage.tsv').get().asFile
+configureProducer(coverage, [coverageReport])
+coverage.configure { producer ->
+    diagnosticRoots.each { module, roots ->
+        producer.inputs.files(roots).withPropertyName("classes${module}").withPathSensitivity(PathSensitivity.RELATIVE)
+    }
+}
+
+tasks.register('reviewDiagnostics', Exec) {
+    group = 'verification'
+    description = 'Evaluate current reports against exact approvals without changing check.'
+    dependsOn 'readabilityCalibration', 'spotBugsReport', 'forbiddenApisReport'
+    def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+    commandLine([python, '.github/scripts/summarize-diagnostics.py',
+                 reports.get().dir('readability/inputs').asFile, '20'] + scopes + ['--review'])
+    doFirst {
+        if (level != '20') {
+            throw new GradleException('Review requires PMD level 20. Run ./gradlew reviewDiagnostics')
+        }
+        producers.each { name, provider ->
+            def state = provider.get().state
+            if (!state.executed || (state.skipped && state.skipMessage != 'UP-TO-DATE')) {
+                throw new GradleException("SKIPPED ${name}. Run ./gradlew reviewDiagnostics")
+            }
+            if (invocation[name] != inputDigest(provider.get())) {
+                throw new GradleException("Stale ${name} inputs. Run ./gradlew reviewDiagnostics")
+            }
+        }
+        compilers.each { verifyCompilation(it.get()) }
+        def verify = { name, File file ->
+            if (!invocation.containsKey(file.absolutePath)) {
+                throw new GradleException("SKIPPED ${name} (${file}). Run ./gradlew reviewDiagnostics")
+            }
+            if (invocation[file.absolutePath] != fingerprint(file)) {
+                throw new GradleException("Stale ${name} report (${file}). Run ./gradlew reviewDiagnostics")
+            }
+        }
+        verify(coverage.name, coverageReport)
+        filesByTask.each { name, paths ->
+            paths.each { path -> verify(name, reports.get().file(path).asFile) }
+        }
+    }
+}

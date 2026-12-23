@@ -51,6 +51,11 @@ class TlsTest {
         keytool(temp, "-importcert", "-noprompt", "-alias", "server", "-storetype", "PKCS12",
                 "-keystore", trust.toString(), "-storepass", PASSWORD, "-file", certificate.toString());
         trustStore = new TlsTrustStore(trust, PASSWORD.toCharArray());
+
+        configureServerContext(keyStore);
+    }
+
+    private static void configureServerContext(Path keyStore) throws Exception {
         var store = KeyStore.getInstance("PKCS12");
         try (var input = Files.newInputStream(keyStore)) {
             store.load(input, PASSWORD.toCharArray());

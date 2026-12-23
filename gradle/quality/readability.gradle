@@ -14,7 +14,7 @@ def ruleSet = file('gradle/quality/pmd.xml')
 def pmdLauncher = providers.provider {
     project(':blaster-core').javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }.get()
 }
-def pilot = providers.gradleProperty('readabilityPilot').orElse('').get()
+def pilot = providers.gradleProperty('readabilityPilot').orElse('all').get()
 def profiles = ['': [], dense: ['dense'], lambda: ['lambda'], all: ['dense', 'lambda']]
 if (!profiles.containsKey(pilot)) {
     throw new GradleException('readabilityPilot must be dense, lambda, or all')
@@ -33,7 +33,7 @@ def compileRules = tasks.register('compileReadabilityRules', JavaCompile) {
 def pmdArguments = { File sourceList, String rules, File output ->
     ['check', '--file-list', sourceList, '--rulesets', rules, '--use-version', 'java-25',
      '--format', 'xml', '--report-file', output, '--encoding', 'UTF-8',
-     '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1']
+     '--show-suppressed', '--no-cache', '--no-fail-on-violation', '--fail-on-error', '--no-progress', '--threads', '1']
 }
 def reportLevel = providers.gradleProperty('pmdCalibrationLevel').orElse('20').map { level ->
     if (!(level in ['15', '20', '25'])) {
@@ -123,20 +123,28 @@ def registerReport = { String taskName, String scope ->
         group = 'verification'
         description = "Report readability diagnostics in ${scope} Java sources."
         dependsOn inventory
-        def extraRules = scope in ['production', 'tooling'] ? pilotRuleSets : []
+        def extraRules = pilotRuleSets
         classpath = extraRules ? files(pmdTool, compileRules) : pmdTool
         mainClass = 'net.sourceforge.pmd.cli.PmdCli'
         javaLauncher = pmdLauncher
-        // Run for every requested diagnostic invocation, including runs with unchanged inputs.
         def report = layout.buildDirectory.file(reportLevel.map { level ->
             def suffix = scope == 'production' ? '' : "-${scope}"
             "reports/readability/cognitive-${level}${suffix}.xml"
         })
         def metadata = report.map { file -> new File(file.asFile.path + '.json') }
+        def sourceList = inventoryDirectory.map { it.file("${scope}.txt").asFile }
+        inputs.file(sourceList)
+        inputs.files({ collectReadabilityInputs()[scope] }).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.files(ruleSet, extraRules, pilotSources).withPathSensitivity(PathSensitivity.RELATIVE)
+        inputs.property('scopeDefinition', scopeDefinitions[scope])
+        inputs.property('threshold', reportLevel)
+        inputs.property('pilot', pilot)
+        inputs.property('pmdVersion', pmdVersion)
+        outputs.files(report, metadata)
+
         def activeRules = ruleSet
         doFirst {
             def threshold = reportLevel.get()
-            def sourceList = inventoryDirectory.get().file("${scope}.txt").asFile
             if (threshold != '20') {
                 activeRules = new File(temporaryDir, 'calibration.xml')
                 activeRules.setText(ruleSet.getText('UTF-8').replace('name="reportLevel" value="20"',
@@ -146,7 +154,7 @@ def registerReport = { String taskName, String scope ->
             output.parentFile.mkdirs()
             delete(output, metadata.get())
             logger.lifecycle("PMD ${pmdVersion} scanning ${scope} Java files at threshold ${threshold}")
-            args pmdArguments(sourceList, ([activeRules] + extraRules)*.path.join(','), output)
+            args pmdArguments(sourceList.get(), ([activeRules] + extraRules)*.path.join(','), output)
         }
         doLast {
             def hash = { File input ->
@@ -201,6 +209,7 @@ tasks.register('diagnostics', Exec) {
     def productionOnly = profile == 'production'
     dependsOn(productionOnly ? productionReport : 'readabilityCalibration', 'spotBugsReport', 'forbiddenApisReport')
     def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+    environment 'BLASTER_AUDIT_PMD', (pilot == 'all' && reportLevel.get() == '20').toString()
     commandLine([python, '.github/scripts/summarize-diagnostics.py', inventoryDirectory.get().asFile,
                  reportLevel.get()] + (productionOnly ? ['production'] : scopeNames))
 }

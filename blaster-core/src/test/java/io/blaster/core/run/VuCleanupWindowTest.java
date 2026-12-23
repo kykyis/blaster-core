@@ -48,18 +48,18 @@ class VuCleanupWindowTest {
             var closed = new AtomicBoolean();
             var resources = new ResourceScope();
             resources.register(() -> closed.set(true));
+
             var handle = runner(clock).start(plan(clock, () -> {
                 cleaning.countDown();
                 RunFixtures.await(release);
             }), resources);
+
             RunOutcome result;
             try {
                 RunFixtures.await(cleaning);
                 handle.stop();
-                clock.advance(CLEANUP.toNanos());
-                while (clock.runNextReady()) {
-                    // Deliver both stop deadlines.
-                }
+                deliverStopDeadlines(clock);
+
                 result = RunFixtures.result(handle);
                 assertEquals(RunOutcome.Status.STOP_INCOMPLETE, result.status());
                 assertEquals(RunOutcome.PendingStage.CLEANUP, result.pendingStage());
@@ -70,9 +70,19 @@ class VuCleanupWindowTest {
             } finally {
                 release.countDown();
             }
+
             handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+
             assertTrue(closed.get());
             assertSame(result, RunFixtures.result(handle));
+        }
+    }
+
+    private static void deliverStopDeadlines(ManualDeadlineTimer clock) {
+        clock.advance(CLEANUP.toNanos());
+
+        while (clock.runNextReady()) {
+            // Deliver both stop deadlines.
         }
     }
 

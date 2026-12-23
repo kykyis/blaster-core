@@ -45,6 +45,12 @@ class NamedCheckTest {
         assertEquals("minimum", failure.check().name());
         assertEquals(detail, failure.check().detail());
         assertEquals(1, records.size());
+    }
+
+    @Test
+    void rejectsDuplicateAndBlankCheckNames() {
+        var step = action("read", context -> 4).check("positive", value -> CheckResult.pass());
+
         assertThrows(IllegalArgumentException.class, () -> step.check("positive", value -> CheckResult.pass()));
         assertThrows(IllegalArgumentException.class, () -> step.check(" ", value -> CheckResult.pass()));
     }

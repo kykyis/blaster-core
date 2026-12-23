@@ -67,10 +67,17 @@ jobs:
         if: runner.os == 'Linux' && !cancelled() && steps.verify.outcome == 'success'
         continue-on-error: true
         run: |
-          ./gradlew --no-daemon -PreadabilityPilot=all -PdiagnosticsPmd=production diagnostics || {
+          ./gradlew --no-daemon diagnostics || {
             echo 'Static diagnostics failed. See the Run static diagnostics step.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           }
+
+      - name: Measure diagnostic costs
+        if: >-
+          runner.os == 'Linux' && github.event_name == 'push' && !cancelled() &&
+          steps.verify.outcome == 'success' && contains(github.event.head_commit.message, '[diagnostic-cost]')
+        continue-on-error: true
+        run: bash .github/scripts/measure-diagnostics.sh compare
 
       - name: Probe mandatory guardrail failures
         if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'

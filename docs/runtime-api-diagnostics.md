@@ -38,14 +38,14 @@ the source contract.
 ## Resource creation
 
 The resource diagnostic scans every Core production class. It reports direct
-thread and executor creation. All nine current matches have documented
+thread and executor creation. All eleven current matches have documented
 owners. The [ownership inventory](core-resource-ownership.md) describes the
 completion boundary and failure paths for each operation.
 
 ## Coverage
 
-All three production scans use every class directory of the Core main source
-set. This includes nested classes, helpers in new packages and classes that
+All three production scans use the isolated compilation of the Core main source
+set in `blaster-core/build/diagnostics/classes`. This includes nested classes, helpers in new packages and classes that
 have no incoming calls. Fixture selectors apply only to the fixture tasks.
 
 The architecture inventory records production classes and distinct Core

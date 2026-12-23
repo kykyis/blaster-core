@@ -35,15 +35,10 @@ class RunnerExitQueueTest {
                 return null;
             }
             ready.countDown();
-            while (true) {
-                try {
-                    assertTrue(releaseSlow.await(5, TimeUnit.SECONDS));
-                    return null;
-                } catch (InterruptedException ignored) {
-                    // Hold the user until the partial result is published.
-                }
-            }
+            awaitSlowRelease(releaseSlow);
+            return null;
         }));
+
         var settings = new RunSettings("group", users, users, IterationPolicy.ONCE, null,
                 Duration.ofSeconds(1), Duration.ZERO);
         var handle = new Runner().start(new RunPlan(List.of(scenario), settings));
@@ -64,5 +59,16 @@ class RunnerExitQueueTest {
             releaseSlow.countDown();
         }
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+    }
+
+    private static void awaitSlowRelease(CountDownLatch releaseSlow) {
+        while (true) {
+            try {
+                assertTrue(releaseSlow.await(5, TimeUnit.SECONDS));
+                return;
+            } catch (InterruptedException ignored) {
+                // Hold the user until the partial result is published.
+            }
+        }
     }
 }

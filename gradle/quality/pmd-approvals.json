@@ -1,0 +1,902 @@
+{
+  "version": "7.30.0",
+  "sourceRulesetSha256": "81ce81616cb1d9b61eb0bbfffc92818602694e972ab291ff7be4b39c52632af5",
+  "pilotInputs": {
+    "gradle/quality/pmd-dense.xml": "023aca71baa4f42496de65e94a28bfe3289a71f4cf0e2876650a8948d4efcfdf",
+    "gradle/quality/pmd-lambda.xml": "1b041a69bcd3d7a7fa91234481e5322da23327057ca528f6c4795143120b5c4a",
+    "gradle/quality/readability-rules/io/blaster/quality/pmd/DenseStatementBlock.java": "a5497cb25cb38d4064ccf9468ae14874d1ddd3405720ad32335d82b0f5262007",
+    "gradle/quality/readability-rules/io/blaster/quality/pmd/ComplexLambdaBody.java": "c0880ee3be0c183f368422d87c17efab72e87cd0a81a1518cafde3b0715ff0c6"
+  },
+  "groups": [
+    {
+      "scope": "production",
+      "module": ":blaster-api",
+      "path": "blaster-api/src/main/java/io/blaster/api/context/UserContext.java",
+      "owner": "blaster-api maintainers",
+      "reason": "Nine related assignments initialize one virtual user in validation order.",
+      "expiresOn": "Constructor body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.api.context.UserContext",
+          "symbol": "<init>(UUID,String,long,Consumer<AutoCloseable>,Supplier<Optional<Duration>>,NamedClients,NamedDataPools,PoolAcquirer,ScopedState)/block#1db63bf49ac65e36e80bcba8dcd902f59f1752adf9bb9760be19954441a3f42a"
+        }
+      ]
+    },
+    {
+      "scope": "tooling",
+      "module": ":gradle:quality:fixtures:readability",
+      "path": "gradle/quality/fixtures/readability/CrLfFixture.java",
+      "owner": "PMD maintainers",
+      "reason": "Intentional boundary cases. Removing a finding breaks the analyzer regression test.",
+      "expiresOn": "Fixture or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "CrLfFixture",
+          "symbol": "nine()/block#80fb1b584f5a21b9ea1eacb881b1a1765e6afe13a65033d09d7be933e6f32ce5"
+        }
+      ],
+      "sha256": "eb99a9e00aed4e4d9fb9a2bd247e1bf8fef2272d35ade2381a82af0bd923fec0"
+    },
+    {
+      "scope": "tooling",
+      "module": ":gradle:quality:fixtures:readability",
+      "path": "gradle/quality/fixtures/readability/DenseEdgeFixtures.java",
+      "owner": "PMD maintainers",
+      "reason": "Intentional boundary cases. Removing a finding breaks the analyzer regression test.",
+      "expiresOn": "Fixture or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "DenseEdgeFixtures",
+          "symbol": "<init>()/block#80fb1b584f5a21b9ea1eacb881b1a1765e6afe13a65033d09d7be933e6f32ce5"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "DenseEdgeFixtures",
+          "symbol": "annotatedDeclarations()/block#b6a21f269ef2bfd14fff56ecda346f4eeebf191bae1615e39a2c2c5ed5a45f2f"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "DenseEdgeFixtures",
+          "symbol": "textBlockIsOneStatement()/block#d7e5e7d089f630aeab77aa7626921061155a789ab27db755fd2fdfe9548952b1"
+        }
+      ],
+      "sha256": "1f93a026bf8c2bb8d9c483577042af000c3b2e6b76c120a6670722a0a624dc14"
+    },
+    {
+      "scope": "tooling",
+      "module": ":gradle:quality:fixtures:readability",
+      "path": "gradle/quality/fixtures/readability/DenseFixtures.java",
+      "owner": "PMD maintainers",
+      "reason": "Intentional boundary cases. Removing a finding breaks the analyzer regression test.",
+      "expiresOn": "Fixture or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "DenseFixtures",
+          "symbol": "nine()/block#80fb1b584f5a21b9ea1eacb881b1a1765e6afe13a65033d09d7be933e6f32ce5"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "DenseFixtures",
+          "symbol": "commentDoesNotBreak()/block#80fb1b584f5a21b9ea1eacb881b1a1765e6afe13a65033d09d7be933e6f32ce5"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "DenseFixtures",
+          "symbol": "multilineCallIsOne()/block#b396fbd7cd0770761042d23f25203d82d2a8b5e8217dead42aba9355c1d95e21"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "DenseFixtures",
+          "symbol": "nestedBlocksAreIndependent()/block#80fb1b584f5a21b9ea1eacb881b1a1765e6afe13a65033d09d7be933e6f32ce5"
+        }
+      ],
+      "sha256": "e89bf63708f98efddb4c4628c36be41850df69f7b24177f4927c69f7a94580bc"
+    },
+    {
+      "scope": "tooling",
+      "module": ":gradle:quality:fixtures:readability",
+      "path": "gradle/quality/fixtures/readability/LambdaFixture.java",
+      "owner": "PMD maintainers",
+      "reason": "Intentional boundary cases. Removing a finding breaks the analyzer regression test.",
+      "expiresOn": "Fixture or rule change",
+      "sites": [
+        {
+          "rule": "ComplexLambdaBody",
+          "type": "LambdaFixture",
+          "symbol": "<field-init>/lambda(<inferred>)#e9be0193237861330d3d0da14e149d1658437838814735e85ef73aa2b7282b5b"
+        },
+        {
+          "rule": "ComplexLambdaBody",
+          "type": "LambdaFixture",
+          "symbol": "<field-init>/lambda(<inferred>)#d25f5a437bd71834467d8683cae46656a901b840f420f8841abadcb7790ad32e"
+        },
+        {
+          "rule": "ComplexLambdaBody",
+          "type": "LambdaFixture",
+          "symbol": "<field-init>/lambda(<inferred>)#343b5d68d4774b978e7c9c37f2adf774b7fe38ea72838fd039629521f0a80eac"
+        }
+      ],
+      "sha256": "723782f927e15258ed961b32dbdbf9bb8f8f7678f9bf998e560befbfe39e18ef"
+    },
+    {
+      "scope": "tooling",
+      "module": ":gradle:quality:fixtures:readability",
+      "path": "gradle/quality/fixtures/readability/NcssFixture.java",
+      "owner": "PMD maintainers",
+      "reason": "Intentional boundary cases. Removing a finding breaks the analyzer regression test.",
+      "expiresOn": "Fixture or rule change",
+      "sites": [
+        {
+          "rule": "NcssCount",
+          "type": "NcssFixture",
+          "symbol": "ncss40()"
+        },
+        {
+          "rule": "NcssCount",
+          "type": "NcssFixture",
+          "symbol": "ncssAndCognitive20(boolean)"
+        },
+        {
+          "rule": "CognitiveComplexity",
+          "type": "NcssFixture",
+          "symbol": "ncssAndCognitive20(boolean)"
+        }
+      ],
+      "sha256": "ad34c2627aefe42c0d04e3577fd65093d09bd4ebac31cf250238324465656192"
+    },
+    {
+      "scope": "tests",
+      "module": ":architecture-tests",
+      "path": "architecture-tests/src/test/java/io/blaster/architecture/fixtures/runtime/AsyncMatrix.java",
+      "owner": "architecture-tests maintainers",
+      "reason": "Keep the overload matrix together so calls and method references can be compared.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.architecture.fixtures.runtime.AsyncMatrix",
+          "symbol": "futureReferences(CompletableFuture<String>)/block#2039a2903291653433f2a6c2b750ec51646aa265f9e6970b4a94fb7999973d71"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.architecture.fixtures.runtime.AsyncMatrix",
+          "symbol": "stageReferences(CompletionStage<String>)/block#2039a2903291653433f2a6c2b750ec51646aa265f9e6970b4a94fb7999973d71"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":architecture-tests",
+      "path": "architecture-tests/src/test/java/io/blaster/architecture/fixtures/runtime/ClockMatrix.java",
+      "owner": "architecture-tests maintainers",
+      "reason": "Keep the overload matrix together so calls and method references can be compared.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.architecture.fixtures.runtime.ClockMatrix",
+          "symbol": "systemClocks(ZoneId)/block#40fe5335c6c6fbb98f473df5e9a6d7d06ca7558d78fb0d587cc21185ef89f4f8"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.architecture.fixtures.runtime.ClockMatrix",
+          "symbol": "calendarClocks(ZoneId)/block#90c82030e2720be392b20148249154cbe74e2ce283353c93d5c7347eb5a862d5"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.architecture.fixtures.runtime.ClockMatrix",
+          "symbol": "systemReferences()/block#7f5515682bdb58003e0cad9f7e0a5cba222acfdb2caa917eb9ccd9eea68478c5"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.architecture.fixtures.runtime.ClockMatrix",
+          "symbol": "calendarReferences()/block#faca5ba0b0bde0f627d05add5de8885b2de2936d1ebe183cb89108929f9ad691"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":architecture-tests",
+      "path": "architecture-tests/src/test/java/io/blaster/architecture/fixtures/runtime/ResourceMatrix.java",
+      "owner": "architecture-tests maintainers",
+      "reason": "Keep the overload matrix together so calls and method references can be compared.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.architecture.fixtures.runtime.ResourceMatrix",
+          "symbol": "threads(ThreadGroup,Runnable)/block#c2839fc78c849e65098d66aaea3e624e138c0504cba07b666bd913a7f30224f0"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.architecture.fixtures.runtime.ResourceMatrix",
+          "symbol": "factories(ThreadFactory)/block#89a72363710dffe1d472edd65ef051a6f68b31b217af962ae0f4b9a8ff8fb2cc"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-api",
+      "path": "blaster-api/src/test/java/io/blaster/api/data/DataRowTest.java",
+      "owner": "blaster-api maintainers",
+      "reason": "Compare typed reads and mutations against the same row snapshot.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.api.data.DataRowTest",
+          "symbol": "providesPrimitiveReadsWithExplicitNullTypeAndDecimalRangeChecks()/block#157411f67bdd972e66fdc0fca6ffefbdf72bc1d5ea340ae08a1d0142d897548a"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.api.data.DataRowTest",
+          "symbol": "preservesDeclaredOrderTypesAndNullableValuesWithoutSharingMutableInput()/block#4b2d9ca40f18a479f00eaa8a106972fde20b220a5353b1da957803cd847c50eb"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-bootstrap",
+      "path": "blaster-bootstrap/src/test/java/io/blaster/bootstrap/BootstrapTest.java",
+      "owner": "blaster-bootstrap maintainers",
+      "reason": "All invalid plans share a single assertion that no provider opened.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.bootstrap.BootstrapTest",
+          "symbol": "validatesTheEntirePlanBeforeOpeningAnyResources()/block#5804c466482ab51480db495364a039b9f0ad1444de490ed3bdfb8bc36ea3ffea"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-bootstrap",
+      "path": "blaster-bootstrap/src/test/java/io/blaster/bootstrap/DataPoolRunTest.java",
+      "owner": "blaster-bootstrap maintainers",
+      "reason": "Keep second-pool failure, first-pool rollback and hook counts in order.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.bootstrap.DataPoolRunTest",
+          "symbol": "rollsBackAnOpenedPoolWhenTheNextOpenFailsBeforeAnyHooks()/block#f949d9d606f398abd60b8a9e27a5e60e98c3b2413089ae8480765baef0baf5ad"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-bootstrap",
+      "path": "blaster-bootstrap/src/test/java/io/blaster/bootstrap/DataPreflightTest.java",
+      "owner": "blaster-bootstrap maintainers",
+      "reason": "A single provider records openings across incompatible strategy combinations.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.bootstrap.DataPreflightTest",
+          "symbol": "rejectsIndexingStreamingSourcesAndIncompatibleOptionsBeforeOpening()/block#e5e492a23c2af9581558c70dd9a26e511663b396c8902c6ad51ed70deef85c23"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-cli",
+      "path": "blaster-cli/src/test/java/io/blaster/cli/LauncherTest.java",
+      "owner": "blaster-cli maintainers",
+      "reason": "Command outcomes share the same launcher and preparation state.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.cli.LauncherTest",
+          "symbol": "validatesThroughPreflightWithoutExecutingTheScenario()/block#a442b1a08f530b1f4831bc37936db2f645df8e31914e3cc422ee34b4d601c1f9"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.cli.LauncherTest",
+          "symbol": "reportsStopArgumentUnknownRunAndIoErrorsSeparately()/block#bc2a8248e3a1dbfc1ee47698cbe6858f63ea7f20f606632f71fa467b257a9103"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-cli",
+      "path": "blaster-cli/src/test/java/io/blaster/cli/RunShutdownTest.java",
+      "owner": "blaster-cli maintainers",
+      "reason": "Keep stop before publication next to the once-only completion check.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.cli.RunShutdownTest",
+          "symbol": "remembersStopBeforeHandoffAndBoundsUnfinishedStartup()/block#4af72de84ad35e863255a4655ff387c1a36628f879ab836528c737ceec4996ec"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-cli",
+      "path": "blaster-cli/src/test/java/io/blaster/cli/RunStateTest.java",
+      "owner": "blaster-cli maintainers",
+      "reason": "Compare both run markers and cleanup in one isolation scenario.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.cli.RunStateTest",
+          "symbol": "holdsTheOwnerLockAndWatchesOnlyTheMatchingMarker()/block#a66ce7269d7dad28b9bffe44e87084185099f3a03fa7395b1d784405be8bc3c4"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-cli",
+      "path": "blaster-cli/src/test/java/io/blaster/cli/StarterProjectTest.java",
+      "owner": "blaster-cli maintainers",
+      "reason": "The same sentinel files verify preservation and rollback.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.cli.StarterProjectTest",
+          "symbol": "keepsAnExistingProjectAndRollsBackOnlyTheNewProjectOnFailure()/block#d33b68acd4b65d53dfdfb1bb92a7fa8168802441b14866c3c0aee6de698cf71f"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-cli",
+      "path": "blaster-cli/src/test/java/io/blaster/example/http/OrderCliTest.java",
+      "owner": "blaster-cli maintainers",
+      "reason": "Inspect HTTP request pairs from a single CLI invocation.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.example.http.OrderCliTest",
+          "symbol": "runsTheRegisteredOrderChainFromYamlUsingThePackagedProvider(Path)/block#5c9b86d99140c7e1f4ecebca2fd4a3bd01d34cb3ad1c83750010564dbd79b373"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-cli",
+      "path": "blaster-cli/src/test/java/io/blaster/example/http/StandaloneCliTest.java",
+      "owner": "blaster-cli maintainers",
+      "reason": "Reusing one initialized project verifies that a second init preserves it.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.example.http.StandaloneCliTest",
+          "symbol": "initializesAndRunsAnOfflineStarterFromTheInstalledLauncher(Path)/block#7a9d0283156caa3ea34fdb9ee456f5fafabbcc76821f406d9d2af0d414944136"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-config",
+      "path": "blaster-config/src/test/java/io/blaster/config/DataConfigurationTest.java",
+      "owner": "blaster-config maintainers",
+      "reason": "The missing CSV and its later consumption demonstrate deferred opening.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.config.DataConfigurationTest",
+          "symbol": "preflightDoesNotOpenFilesAndBothPoolsHaveIndependentPositions()/block#196a17a66ed8693d58590c3f1fe1610906d0f6b7a30981d5285dc661609e93e5"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-config",
+      "path": "blaster-config/src/test/java/io/blaster/config/RunYamlTest.java",
+      "owner": "blaster-config maintainers",
+      "reason": "Keep scenario filtering, redaction and binding checks with their YAML inputs.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.config.RunYamlTest",
+          "symbol": "excludesDisabledClassesBeforeCompilingTheirLoad()/block#e91d00ed79f9c2a3716560630820abcd0ac94f9591699e8587665f9ce89c0f59"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.config.RunYamlTest",
+          "symbol": "resolvesAnEntireEnvironmentReferenceOnceAndMasksItsValue()/block#e37eb7d3d19803f04813a909eee62860cc6722ede451a095e6bd484fa6682b0a"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.config.RunYamlTest",
+          "symbol": "bindsDistinctInstancesOfOneRegistrationAndLocatesErrors()/block#7ab206960871f784785aaa4234b3de80004caf140f4f27ecf1b54ad0101d45ba"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/internal/data/ExclusivePoolTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Lease handoff, FIFO ordering and delayed expiry depend on the same logical clock.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.data.ExclusivePoolTest",
+          "symbol": "ownersCannotHoldTheSamePositionAndCleanupReturnsOutstandingDeliveries()/block#2220342b1806cd54e0f17cb00a088baaebd188c0f6273d442bc9e19b70bda83d"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.data.ExclusivePoolTest",
+          "symbol": "waitUsesFifoCapacityAndAnExactMonotonicDeadline()/block#5b967a697c24720c74194f9937129c636d0774edf8c9663a0fbeb581ef1018aa"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.data.ExclusivePoolTest",
+          "symbol": "expiredLeaseCanBeAcquiredAgainAndStaleReleaseCannotAffectIt()/block#5bdcd158023931dcdd221d23d3fba6d549b8759d790f047937f062ae2e4f8264"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/internal/execution/FailureHandlerTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Preserve the visible relationship between handler failure and cause.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.execution.FailureHandlerTest",
+          "symbol": "discardsRecoveryWhenTheHandlerThrows()/block#638510970aa3623a30f30c87c0311cb45e773000d995a5c83c4748735dac8ca7"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/internal/lifecycle/ScenarioScopeTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Both executions share the event list and coordinator thread identities.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.lifecycle.ScenarioScopeTest",
+          "symbol": "runsSharedHooksOnceOnTheCoordinatorAfterUserExit()/block#3e5ee0b8291cbefbb76c79e1b32e826da0b8165805c8bd2e6ec66eac7609f5fd"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/internal/measurement/HttpMeasurementsTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Successful, failed and skipped actions define one set of counters.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.measurement.HttpMeasurementsTest",
+          "symbol": "groupsByNameAndOnlyCountsExecutedActions()/block#b0c7fdeeea2a775de1389afc94ada8c760a31a2ebf0c071be4ed6f143c7e0e3e"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/internal/runtime/OpenMeasurementsTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Compare snapshots, time boundaries and overflow against the same measurement history.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.runtime.OpenMeasurementsTest",
+          "symbol": "assignsPlanAndDelayedStartToTheirOwnBucketsAndKeepsBoundedHistory()/block#431b2dc53a77d1d44a6a6ad08cad943a24c3fc0930d9e461c349ddefaa181b35"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.runtime.OpenMeasurementsTest",
+          "symbol": "distinguishesPlannedDueStartedAndPendingAndFreezesEachSnapshot()/block#006e9d7fedce16916dfec37bf0670fdb8f656990dde3b72a073f20f4ce307680"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.runtime.OpenMeasurementsTest",
+          "symbol": "keepsStartDelayDistinctAndPreservesEmptyZeroAndOverflow()/block#bcb29bddd8ca4bf58fcbbff9a24ee950238800f1554acab13ce4429ff8a626d0"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/internal/runtime/VirtualUserTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Latches intentionally separate publication from thread exit.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.runtime.VirtualUserTest",
+          "symbol": "publishesTheOutcomeBeforeConfirmingThreadExit()/block#e035d71952c4ba0b91e0da0b66aec442c7b6bd6398e25d5360dcba07773c4b21"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/internal/state/LocalSharedStorageTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Keep version changes and concurrent producer order visible in one trace.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.state.LocalSharedStorageTest",
+          "symbol": "casHasOneWinnerAndRejectsAnOldVersionAfterAba()/block#c5b6e513556ee7aa6d2e0f3a772d728a194ddaec3d5ea162959857be06e9d34b"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.internal.state.LocalSharedStorageTest",
+          "symbol": "fifoPreservesBothProducersSubmissionOrder()/block#bc41249615b6d74637d9bbb706e91b5ffec31c3f292bbfdc964cf7abd85f633b"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/run/ClosedScheduleTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Replacement and failed setup assertions refer to a single schedule.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.run.ClosedScheduleTest",
+          "symbol": "replacesNormalExitsOnlyAfterTheirTeardown()/block#eeee17e5f93cae03b964d607eb0b012fe6f4d54eec7ad8113e30013070b999a1"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.run.ClosedScheduleTest",
+          "symbol": "doesNotReplaceTerminalSetupFailures()/block#6ab647f906047b1bccf89a052a5a14e8115b0823208b88c34b1336422c4c4aeb"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/run/DeferredCleanupTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Keep the blocked teardown and the resulting cleanup snapshot together.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.run.DeferredCleanupTest",
+          "symbol": "delayedCleanupKeepsACompleteWindow()/block#e2f050c4e207c139b704c458b003556160f4a8c911aee4b0cf02c6d893e45228"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.run.DeferredCleanupTest",
+          "symbol": "delayedCleanupKeepsACompleteWindow()/block#ad34240cc8d39ef253caa52ad714e2640e97cbbdf2409018d1d96c8ea17a5e21"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/run/ForcedStopTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Keep the setup barrier and deadline delivery order explicit.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.run.ForcedStopTest",
+          "symbol": "forceStopUsesTheOriginalDeadlineAndInterruptsAUser()/block#b64e3b88aac445aabd1d7c60a8205d4ffaf3e5b522590db200f6365f92e17c27"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.core.run.ForcedStopTest",
+          "symbol": "forceStopInterruptsActivePreparation()/block#ab74cc1c4b501f3f348987515ce6749111595858360d12b54a84c990119b2161"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/run/RunnerFinalizationTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Keep the failure injection next to finalization so the exact launch attempt remains visible.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "ComplexLambdaBody",
+          "type": "io.blaster.core.run.RunnerFinalizationTest",
+          "symbol": "blockedOutcomeObserverDoesNotDelayCleanupFailure(boolean)/lambda()#a9de0903009f9878ed230c43977c63568bca202849ee4fdb93e266bf1378103e"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-core",
+      "path": "blaster-core/src/test/java/io/blaster/core/run/SharedStateRunTest.java",
+      "owner": "blaster-core maintainers",
+      "reason": "Keep all three state writes next to the setup scope access check.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "ComplexLambdaBody",
+          "type": "io.blaster.core.run.SharedStateRunTest",
+          "symbol": "scopesShareOnlyWithinTheirOwnersAcrossConcurrentRuns()/lambda(<inferred>)#6fe19606e01144d5e8d97f0ed9c000f927d722ea0b8170b55774ba32514bd389"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-data-jdbc",
+      "path": "blaster-data-jdbc/src/test/java/io/blaster/data/jdbc/JdbcDataProviderTest.java",
+      "owner": "blaster-data-jdbc maintainers",
+      "reason": "Keep both rows and EOF in one cursor traversal.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.data.jdbc.JdbcDataProviderTest",
+          "symbol": "streamsParameterizedRowsFromAnEmbeddedDatabase()/block#f01297d22caecc25b4161ddeb968a82de64305bcddaf8790db86d39642946c69"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-api",
+      "path": "blaster-http-api/src/test/java/io/blaster/http/client/HttpCancellationTest.java",
+      "owner": "blaster-http-api maintainers",
+      "reason": "Show cancellation, interruption and future completion in order.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.client.HttpCancellationTest",
+          "symbol": "waitsForTheAdapterToSettleAndRestoresTheVirtualThreadFlag()/block#c5a617f4af364d25bf94e89bb40b8b4b2f5062341f0cb76158f98e89b97a07e3"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-api",
+      "path": "blaster-http-api/src/test/java/io/blaster/http/response/JsonExtractionTest.java",
+      "owner": "blaster-http-api maintainers",
+      "reason": "All malformed inputs exercise the same extraction contract.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.response.JsonExtractionTest",
+          "symbol": "reportsDistinctExtractionFailuresWithPathAndType()/block#5805151295a05161c7027f99a4e867ada939612003a2b2300bc2db12d70e06ed"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-api",
+      "path": "blaster-http-api/src/test/java/io/blaster/http/response/JsonResponseTest.java",
+      "owner": "blaster-http-api maintainers",
+      "reason": "One JSON mutation verifies status, caching and copy independence.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.response.JsonResponseTest",
+          "symbol": "cachesTheInternalTreeAndReturnsCallerOwnedCopies()/block#94ebd8d593355bc4346d913c39f97f131a8de998cffb54a265ec92b5d7786e87"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/ClosePublicationTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "Publication and repeated close must be observed in order.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.ClosePublicationTest",
+          "symbol": "waitsForPublicationButAllowsASubscriberToJoinTheSameClose()/block#cf392f0252100ffe2dccde6a2735d821609778c3b4f36a44a23dbc433169d59e"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/ConcurrentTransportCloseTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "Both close calls depend on the same blocked event loop.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.ConcurrentTransportCloseTest",
+          "symbol": "bothClosersWaitForAnAcceptedExchangeAndTheEventLoop()/block#0c3c45731358366a72cd750b7957ae0b014398da2d25a389c4712763357eddad"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/ConnectBudgetTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "Delayed DNS and connect share one timeout budget.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.ConnectBudgetTest",
+          "symbol": "startsTheConnectBudgetOnlyAfterDnsAndClassifiesTimeout()/block#dd92ac5d0527a3571ee265752564eb4620e6eaf957d450af17889610e066f9a3"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/ExchangeDeadlineTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "The last response bytes arrive exactly at the deadline.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.ExchangeDeadlineTest",
+          "symbol": "rejectsACompleteResponseAtTheAbsoluteDeadlineEvenBeforeTheTimerRuns()/block#668045f5fc08e8ca527cc3328dadb775e589607dcb3c427c22ff0d2bb4a3674f"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/HttpActionTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "One redirect response supplies the status, location, body and request count.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.HttpActionTest",
+          "symbol": "returnsRedirectMetadataWithoutFollowingIt()/block#6922e74ac14cbe7093a9cffa41a6049f48ff8e1d8e86c7483a416e2196190804"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/HttpExchangeStateTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "The late cancel must preserve the initial write failure.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.HttpExchangeStateTest",
+          "symbol": "recordsOneAttemptAtTheWriteBoundaryAndKeepsTheFirstFailure()/block#06551c2279a39d7d6b486b932230aba4d6a5faf31a077ae06d8a78aebd712602"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/MeasuredTimeoutRecoveryTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "The exchange counters and report describe the same recovery.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.MeasuredTimeoutRecoveryTest",
+          "symbol": "reportsOneAttemptAndOneSuccessfulOutcomeAfterRecoveringAReadTimeout()/block#47ec0cc53d4ccdf3b83e20f4dc3f90e119c9604bf2bd66a8019dfcdf73992843"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/OriginBudgetTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "Three requests verify reuse of the same normalized origin.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.OriginBudgetTest",
+          "symbol": "rejectsNewOriginsBeforeDnsWhileKeepingExistingOriginUsable()/block#efcd876a592f4b1e1ae67acd1c457b968a424264c38219e2581a84e52bb7d3aa"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/OriginPoolLimitTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "The occupied socket and waiters must coexist to demonstrate independent limits and FIFO.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.OriginPoolLimitTest",
+          "symbol": "queuesInFifoOrderAndRejectsWhenTheQueueIsFull()/block#c8443c20164cd95969f18484da9e2cbf14d7db203b5ca90db345282bdf0244ed"
+        },
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.OriginPoolLimitTest",
+          "symbol": "isolatesCapacityAcrossClientsAndOrigins()/block#c4d745527497662485e45913e698b5325618e6804165dcf02e07af14e001c25e"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/QueryAndHeadersTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "One wire capture verifies URI bytes and duplicate headers.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.QueryAndHeadersTest",
+          "symbol": "sendsExactQueryBytesRepeatedHeadersAndAnOriginHost()/block#3bd52f24bb10d050727a2f290789911ca6d9258be606c9c4c1bac83d34d4c1ca"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/client/TlsTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "Timeout handling and output capture belong to the same keytool process.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.client.TlsTest",
+          "symbol": "keytool(Path,String[])/block#631f649d702c8c02a8876b316eaf0d07b884d68e67e3f3b5c4632683285fdeae"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":blaster-http-netty",
+      "path": "blaster-http-netty/src/test/java/io/blaster/http/netty/internal/wire/ResponseLimitTest.java",
+      "owner": "blaster-http-netty maintainers",
+      "reason": "Buffer release and rejection are checked at the same byte boundary.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.http.netty.internal.wire.ResponseLimitTest",
+          "symbol": "rejectsOversizedContentWhileReadingAnEofDelimitedResponse()/block#baae137356dcc949a92f3ee4354ffb498b2ce8bfdd8309cfebf840db7163adc8"
+        }
+      ]
+    },
+    {
+      "scope": "tests",
+      "module": ":examples:http",
+      "path": "examples/http/src/test/java/io/blaster/example/http/OrderScenarioTest.java",
+      "owner": "examples:http maintainers",
+      "reason": "One missing identifier accounts for the extraction error and the absence of another request.",
+      "expiresOn": "Body, signature or rule change",
+      "sites": [
+        {
+          "rule": "DenseStatementBlock",
+          "type": "io.blaster.example.http.OrderScenarioTest",
+          "symbol": "stopsOnMissingOrderIdBeforeBuildingTheConfirmation()/block#82aca98a6037f798061b5a7dfe7aab73b1d30212ea5f96a39f1efd010cf32619"
+        }
+      ]
+    }
+  ]
+}

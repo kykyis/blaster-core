@@ -6,6 +6,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -34,14 +36,8 @@ class JdbcDataProviderTest {
         var dataSource = new JdbcDataSource();
         dataSource.setURL("jdbc:h2:mem:orders");
         try (var connection = dataSource.getConnection(); var statement = connection.createStatement()) {
-            statement.execute("CREATE TABLE orders (id BIGINT, price DECIMAL(8,3), placed TIMESTAMP WITH TIME ZONE,"
-                    + " customer UUID, active BOOLEAN, note VARCHAR)");
-            statement.execute(
-                    "INSERT INTO orders VALUES (3, 5.120, TIMESTAMP WITH TIME ZONE '2026-03-29 03:00:00+02:00',"
-                            + " UUID '12345678-0000-4000-8000-000000000001', TRUE, NULL)");
-            statement.execute(
-                    "INSERT INTO orders VALUES (4, 8.200, TIMESTAMP WITH TIME ZONE '2026-03-29 09:00:00+00:00',"
-                            + " UUID '12345678-0000-4000-8000-000000000002', FALSE, 'ready')");
+            prepareOrders(statement);
+
             var settings = new JdbcDataProvider.Settings(dataSource,
                     "SELECT note, id, price, placed, customer, active FROM orders WHERE id >= ? ORDER BY id",
                     List.of(3L), 2, 10, true);
@@ -71,6 +67,17 @@ class JdbcDataProviderTest {
             }
             assertFalse(invalid.toString().contains("sensitive"));
         }
+    }
+
+    private static void prepareOrders(Statement statement) throws SQLException {
+        statement.execute("CREATE TABLE orders (id BIGINT, price DECIMAL(8,3), placed TIMESTAMP WITH TIME ZONE,"
+                + " customer UUID, active BOOLEAN, note VARCHAR)");
+        statement.execute(
+                "INSERT INTO orders VALUES (3, 5.120, TIMESTAMP WITH TIME ZONE '2026-03-29 03:00:00+02:00',"
+                        + " UUID '12345678-0000-4000-8000-000000000001', TRUE, NULL)");
+        statement.execute(
+                "INSERT INTO orders VALUES (4, 8.200, TIMESTAMP WITH TIME ZONE '2026-03-29 09:00:00+00:00',"
+                        + " UUID '12345678-0000-4000-8000-000000000002', FALSE, 'ready')");
     }
 
     @Test

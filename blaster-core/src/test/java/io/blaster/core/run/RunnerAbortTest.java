@@ -37,13 +37,7 @@ class RunnerAbortTest {
                 assertTrue(peerRunning.await(5, TimeUnit.SECONDS));
                 throw fatal;
             }
-            peerRunning.countDown();
-            try {
-                assertFalse(new CountDownLatch(1).await(5, TimeUnit.SECONDS), "Peer never interrupted");
-            } catch (InterruptedException exception) {
-                peerInterrupted.countDown();
-                throw exception;
-            }
+            awaitPeerInterruption(peerRunning, peerInterrupted);
             return null;
         }), Lifecycle.none(), hooks);
         var handle = new Runner().start(new RunPlan(List.of(scenario), new RunSettings("orders", 2)));
@@ -54,5 +48,17 @@ class RunnerAbortTest {
         assertSame(teardown, result.users().get(1L).cleanupFailures().getFirst().cause());
         assertEquals("RUN_STOP", result.users().get(2L).failure().reason());
         assertEquals(1, result.actions().stream().filter(action -> action.name().equals("step-1")).count());
+    }
+
+    private static void awaitPeerInterruption(CountDownLatch peerRunning, CountDownLatch peerInterrupted)
+            throws InterruptedException {
+        peerRunning.countDown();
+
+        try {
+            assertFalse(new CountDownLatch(1).await(5, TimeUnit.SECONDS), "Peer never interrupted");
+        } catch (InterruptedException exception) {
+            peerInterrupted.countDown();
+            throw exception;
+        }
     }
 }

@@ -49,17 +49,24 @@ class StandaloneCliTest {
             assertOpenRun(installation, outside, yaml, server);
             Files.writeString(yaml, closedYaml);
 
-            int requests = server.requests().size();
-            var validYaml = Files.readString(yaml);
-            Files.writeString(yaml, validYaml.replace("  orders: {", "  unrelated: {"));
-            var invalid = launch(installation, outside, "validate", yaml);
-            retain("invalid-configuration", invalid);
-            assertEquals(2, invalid.exit(), invalid.output());
-            assertTrue(invalid.output().contains("/clients/orders: Missing required client 'orders'"));
-            assertEquals(invalid, launch(installation, outside, "run", yaml));
-            assertUnsupportedYaml(installation, outside, yaml, validYaml);
-            assertEquals(requests, server.requests().size());
+            assertRejectedConfiguration(installation, outside, yaml, server);
         }
+    }
+
+    private static void assertRejectedConfiguration(Path installation, Path outside, Path yaml, OrderServer server)
+            throws Exception {
+        int requests = server.requests().size();
+        var validYaml = Files.readString(yaml);
+
+        Files.writeString(yaml, validYaml.replace("  orders: {", "  unrelated: {"));
+        var invalid = launch(installation, outside, "validate", yaml);
+        retain("invalid-configuration", invalid);
+        assertEquals(2, invalid.exit(), invalid.output());
+        assertTrue(invalid.output().contains("/clients/orders: Missing required client 'orders'"));
+        assertEquals(invalid, launch(installation, outside, "run", yaml));
+
+        assertUnsupportedYaml(installation, outside, yaml, validYaml);
+        assertEquals(requests, server.requests().size());
     }
 
     @Test
@@ -91,38 +98,39 @@ class StandaloneCliTest {
 
     @Test
     void compilesAndRunsTheSharedStateApplicationFromTheArchive(@TempDir Path temp) throws Exception {
-        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
-        var outside = Files.createDirectory(temp.resolve("outside working directory"));
-        var classes = Files.createDirectory(outside.resolve("classes"));
-        var example = installation.resolve("examples/shared-state");
-        var javaBin = Path.of(System.getProperty("java.home"), "bin");
-        var jars = installation.resolve("lib") + java.io.File.separator + "*";
-        var compile = launchProcess(List.of(javaBin.resolve(WINDOWS ? "javac.exe" : "javac").toString(),
-                "--release", "25", "-cp", jars, "-d", classes.toString(),
-                example.resolve("SharedStateApplication.java").toString()), outside);
-        retain("shared-state-compile", compile);
-        assertEquals(0, compile.exit(), compile.output());
+        var application = compileSharedStateApplication(temp);
 
-        var command = List.of(javaBin.resolve(WINDOWS ? "java.exe" : "java").toString(), "-cp",
-                classes + java.io.File.pathSeparator + jars, "SharedStateApplication");
-        var yaml = example.resolve("run.yaml");
-        var validation = launchProcess(sharedStateCommand(command, "validate", yaml.toString()), outside);
+        var validation = launchProcess(
+                sharedStateCommand(application.command(), "validate", application.yaml().toString()),
+                application.outside());
         retain("shared-state-validate", validation);
         assertEquals(0, validation.exit(), validation.output());
         assertTrue(validation.output().contains("Configuration valid:"), validation.output());
         assertFalse(validation.output().contains("PRODUCED"), validation.output());
 
-        var run = launchProcess(sharedStateCommand(command, "run", yaml.toString()), outside);
+        var run = launchProcess(sharedStateCommand(application.command(), "run", application.yaml().toString()),
+                application.outside());
         retain("shared-state-run", run);
         assertEquals(0, run.exit(), run.output());
         assertSharedStateTransfer(run.output());
         assertTrue(run.output().contains("Run status=COMPLETED"), run.output());
+
+        assertSharedStateStop(application);
+    }
+
+    private static void assertSharedStateStop(SharedStateApplication application) throws Exception {
+        var installation = application.installation();
+        var outside = application.outside();
+        var example = application.example();
+        var command = application.command();
+        var yaml = application.yaml();
 
         var stoppable = outside.resolve("stop.yaml");
         // Resolve the CSV relative to this second YAML file as well.
         Files.copy(example.resolve("orders.csv"), outside.resolve("orders.csv"));
         Files.writeString(stoppable, Files.readString(yaml).replace("duration: 1s", "duration: 20s")
                 .replace("duration: 2s", "duration: 20s"));
+
         var state = outside.resolve("run state");
         var output = acceptanceLog("shared-state-stop-run");
         try (var child = new Child(process(sharedStateCommand(command, "run", stoppable.toString(), "--state-dir",
@@ -138,6 +146,30 @@ class StandaloneCliTest {
             assertSharedStateTransfer(child.output());
             assertFalse(Files.exists(state.resolve(id.toString())));
         }
+    }
+
+    private record SharedStateApplication(Path installation, Path outside, Path example, List<String> command,
+            Path yaml) {
+    }
+
+    private static SharedStateApplication compileSharedStateApplication(Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        var outside = Files.createDirectory(temp.resolve("outside working directory"));
+        var classes = Files.createDirectory(outside.resolve("classes"));
+        var example = installation.resolve("examples/shared-state");
+        var javaBin = Path.of(System.getProperty("java.home"), "bin");
+        var jars = installation.resolve("lib") + java.io.File.separator + "*";
+
+        var compile = launchProcess(List.of(javaBin.resolve(WINDOWS ? "javac.exe" : "javac").toString(),
+                "--release", "25", "-cp", jars, "-d", classes.toString(),
+                example.resolve("SharedStateApplication.java").toString()), outside);
+        retain("shared-state-compile", compile);
+        assertEquals(0, compile.exit(), compile.output());
+
+        var command = List.of(javaBin.resolve(WINDOWS ? "java.exe" : "java").toString(), "-cp",
+                classes + java.io.File.pathSeparator + jars, "SharedStateApplication");
+        var yaml = example.resolve("run.yaml");
+        return new SharedStateApplication(installation, outside, example, command, yaml);
     }
 
     private static boolean sharedStateDrained(String output) {
@@ -162,23 +194,18 @@ class StandaloneCliTest {
     }
 
     @Test
-    void runsAPercentJsonProfileAndReportsCapacityDrops(@TempDir Path temp) throws Exception {
+    void runsAPercentJsonProfile(@TempDir Path temp) throws Exception {
         var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
         var outside = Files.createDirectory(temp.resolve("working directory"));
-        var profiles = Files.createDirectory(temp.resolve("profiles"));
-        Files.writeString(profiles.resolve("load.json"), """
-                {"schemaVersion":1,"scenarios":[
-                  {"name":"primary","path":"io.blaster.example.http.OrderScenario","tph":14400},
-                  {"name":"secondary","path":"io.blaster.example.http.OrderScenario","tph":7200}],
-                 "model":{"type":"open","startPercent":100,
-                    "segments":[{"kind":"ramp","toPercent":200,"duration":"1s"}]}}
-                """);
+        writePercentProfile(temp);
+
         try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
             var yaml = externalConfig(temp, server, 4);
             var validation = launch(installation, outside, "validate", yaml);
             retain("percent-validate", validation);
             assertEquals(0, validation.exit(), validation.output());
             assertTrue(server.requests().isEmpty());
+
             var result = launch(installation, outside, "run", yaml);
             retain("percent-run", result);
             assertEquals(0, result.exit(), result.output());
@@ -187,6 +214,14 @@ class StandaloneCliTest {
             assertTrue(result.output().contains("SCENARIO \"secondary\" mode=open"), result.output());
             assertHttpAttempts(result, server);
         }
+    }
+
+    @Test
+    void reportsCapacityDropsForAPercentJsonProfile(@TempDir Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        var outside = Files.createDirectory(temp.resolve("working directory"));
+        writePercentProfile(temp);
+
         try (var server = new OrderServer(OrderServer.Mode.TIMEOUT_RECOVERY)) {
             var yaml = externalConfig(temp, server, 1);
             try (var run = start(installation, outside, "saturated-run", "run", yaml.toString())) {
@@ -200,8 +235,19 @@ class StandaloneCliTest {
         }
     }
 
+    private static void writePercentProfile(Path temp) throws IOException {
+        var profiles = Files.createDirectory(temp.resolve("profiles"));
+        Files.writeString(profiles.resolve("load.json"), """
+                {"schemaVersion":1,"scenarios":[
+                  {"name":"primary","path":"io.blaster.example.http.OrderScenario","tph":14400},
+                  {"name":"secondary","path":"io.blaster.example.http.OrderScenario","tph":7200}],
+                 "model":{"type":"open","startPercent":100,
+                    "segments":[{"kind":"ramp","toPercent":200,"duration":"1s"}]}}
+                """);
+    }
+
     @Test
-    void stopsOnlyTheSelectedProcessAndRejectsAnAbandonedRegistration(@TempDir Path temp) throws Exception {
+    void stopsOnlyTheSelectedProcess(@TempDir Path temp) throws Exception {
         var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
         var root = temp.resolve("local state");
         try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
@@ -212,20 +258,32 @@ class StandaloneCliTest {
                 try (var second = start(installation, temp, "stop-run-b", "run", yaml.toString(), "--state-dir",
                         root.toString())) {
                     var secondId = second.awaitId();
+
                     assertNotEquals(firstId, secondId);
                     assertTrue(server.awaitCreate(Duration.ofSeconds(15)));
+
                     assertStop(installation, temp, root, firstId, 0, "stop-command-a");
                     assertStopped(first);
                     assertTrue(second.process().isAlive(), second::output);
                     assertFalse(Files.exists(root.resolve(secondId.toString()).resolve("stop.request")));
+
                     assertStop(installation, temp, root, firstId, 2, "stop-after-exit");
                     assertStop(installation, temp, root, secondId, 0, "stop-command-b");
                     assertStopped(second);
+
                     assertFalse(Files.exists(root.resolve(firstId.toString())));
                     assertFalse(Files.exists(root.resolve(secondId.toString())));
                 }
             }
+        }
+    }
 
+    @Test
+    void rejectsAnAbandonedRegistration(@TempDir Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        var root = temp.resolve("local state");
+        try (var server = new OrderServer(OrderServer.Mode.SUCCESS)) {
+            var yaml = stoppableConfig(temp, server);
             try (var abandoned = start(installation, temp, "abandoned-run", "run", yaml.toString(), "--state-dir",
                     root.toString())) {
                 var id = abandoned.awaitId();

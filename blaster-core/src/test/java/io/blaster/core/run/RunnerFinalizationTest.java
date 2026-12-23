@@ -37,12 +37,14 @@ class RunnerFinalizationTest {
         var closed = new AtomicBoolean();
         var resources = new ResourceScope();
         resources.register(() -> closed.set(true));
+
         var clock = new NanoClock(() -> {
             if (failClock.get()) {
                 throw fault;
             }
             return 0;
         });
+
         var lifecycle = new Lifecycle<ScopeContext, ScopeResult>(context -> {
         },
                 (context, result) -> failClock.set(true));
@@ -55,6 +57,7 @@ class RunnerFinalizationTest {
                 () -> handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
         var cleanup = assertThrows(ExecutionException.class,
                 () -> handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS)).getCause();
+
         assertSame(fault, outcome.getCause());
         assertSame(outcome, cleanup);
         assertTrue(closed.get());

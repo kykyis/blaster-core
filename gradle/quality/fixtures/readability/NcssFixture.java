@@ -6,36 +6,43 @@ final class NcssFixture {
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         return value;
     }
@@ -47,36 +54,43 @@ final class NcssFixture {
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         value++;
         value++;
         value++;
+
         value++;
         value++;
         return value;
@@ -99,6 +113,7 @@ final class NcssFixture {
         if (flag) {
             value++;
         }
+
         if (flag) {
             value++;
         }
@@ -114,6 +129,7 @@ final class NcssFixture {
         if (flag) {
             value++;
         }
+
         if (flag) {
             value++;
         }
@@ -129,6 +145,7 @@ final class NcssFixture {
         if (flag) {
             value++;
         }
+
         if (flag) {
             value++;
         }

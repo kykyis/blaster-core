@@ -11,6 +11,7 @@ import unittest
 import xml.etree.ElementTree as ET
 
 from diagnostic_pmd import ReportError, pmd, sha256
+from pmd_approvals import audit
 
 
 spec = importlib.util.spec_from_file_location('summary', Path(__file__).with_name('summarize-diagnostics.py'))
@@ -123,6 +124,43 @@ class 示例 {
         lines = '\n'.join(summary.comparison('Forbidden APIs', 'clock', ({'version': '3.11'}, [], []), previous))
         self.assertIn('incomplete baseline coverage', lines)
         self.assertNotIn('resolved', lines)
+
+    def test_clean_report_cannot_override_a_changed_filter(self):
+        config = {'SpotBugs': {'version': '4.10.3', 'configuration': 'reviewed'}}
+        self.write(QUALITY / 'bytecode-review.json', json.dumps(config))
+        with self.assertRaisesRegex(ReportError, 'Unreviewed SpotBugs configuration'):
+            summary.verify_configuration('SpotBugs', 'blaster-core',
+                                         {'version': '4.10.3', 'configuration': 'weaker'})
+
+    def test_approval_is_local_and_requires_one_match(self):
+        site = {'rule': RULE, 'type': 'Example', 'symbol': 'work()'}
+        group = {'scope': 'production', 'path': str(SOURCE), 'module': ':blaster-core',
+                 'owner': 'Core', 'reason': 'Fixture', 'expiresOn': 'Body change', 'sites': [site]}
+        config = {'version': '7', 'sourceRulesetSha256': 'abc', 'pilotInputs': {}, 'groups': [group]}
+        metadata = dict(config, rulesetSha256='abc')
+        key = (RULE, ':blaster-core', str(SOURCE), 'Example', 'work()')
+        match = (key, 'line 1')
+        moved = ((*key[:-1], 'moved()'), 'line 1')
+        self.assertEqual(audit(config, 'production', (metadata, [match, moved], [])), (1, 1))
+        self.assertEqual(audit(config, 'tests', (metadata, [match], [])), (0, 1))
+        with self.assertRaisesRegex(ReportError, 'Unapproved CognitiveComplexity'):
+            audit(config, 'production', (metadata, [match, moved], []), require_clean=True)
+        with self.assertRaisesRegex(ReportError, 'Ambiguous'):
+            audit(config, 'production', (metadata, [match], [(RULE, 'line 1')]), require_clean=True)
+        for findings in ([], [moved], [match, match]):
+            with self.assertRaisesRegex(ReportError, 'exactly one'):
+                audit(config, 'production', (metadata, findings, []))
+        with self.assertRaisesRegex(ReportError, 'thresholds'):
+            audit(config, 'production', (dict(metadata, rulesetSha256='changed'), [match], []))
+        with self.assertRaisesRegex(ReportError, 'change to pilotInputs'):
+            audit(config, 'production', (dict(metadata, pilotInputs={'rule': 'changed'}), [match], []))
+        group['expiresAt'] = '2000-01-01'
+        with self.assertRaisesRegex(ReportError, 'Expired PMD approval'):
+            audit(config, 'production', (metadata, [match], []))
+        del group['expiresAt']
+        group['sites'].append(site)
+        with self.assertRaisesRegex(ReportError, 'Duplicate'):
+            audit(config, 'production', (metadata, [match], []))
 
     def test_publish_only_after_all_required_reports_are_valid(self):
         self.make_report()

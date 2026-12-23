@@ -82,11 +82,19 @@ class CoreComponentGraphTest {
 
     @Test
     void reportProductionGraph() throws IOException {
-        var graph = productionGraph();
+        var report = graphReport(productionGraph());
+        report.forEach(System.out::println);
+
+        var path = Path.of(System.getProperty("blaster.architecture.graphReport"));
+        Files.createDirectories(path.getParent());
+        Files.write(path, report);
+    }
+
+    private static List<String> graphReport(Graph graph) {
         var owners = graph.owners();
         var witnesses = graph.witnesses();
-
         var report = new ArrayList<String>();
+
         report.add("Core class inventory: " + owners.size());
         owners.forEach((name, owner) -> report.add(owner + " : " + name));
         report.add("Strongly connected components: "
@@ -96,10 +104,8 @@ class CoreComponentGraphTest {
             report.add(edge);
             evidence.forEach(report::add);
         });
-        report.forEach(System.out::println);
-        var path = Path.of(System.getProperty("blaster.architecture.graphReport"));
-        Files.createDirectories(path.getParent());
-        Files.write(path, report);
+
+        return report;
     }
 
     private static String component(String packageName) {

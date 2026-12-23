@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VirtualUser;
+import io.blaster.core.internal.runtime.VuAdmission;
 import io.blaster.core.internal.time.ManualDeadlineTimer;
 import io.blaster.core.lifecycle.Lifecycle;
 import io.blaster.core.lifecycle.ResourceScope;
@@ -39,16 +40,11 @@ class DeferredCleanupTest {
         var closed = new AtomicInteger();
         var resources = new ResourceScope();
         resources.register(closed::incrementAndGet);
+
         var scenario = new ScenarioPlan("orders", context -> action("wait", user -> {
             entered.countDown();
-            while (true) {
-                try {
-                    assertTrue(release.await(5, TimeUnit.SECONDS));
-                    return null;
-                } catch (InterruptedException exception) {
-                    interrupted.countDown();
-                }
-            }
+            awaitReleaseIgnoringInterrupts(release, interrupted);
+            return null;
         }));
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(new RunPlan(List.of(scenario), settings()), resources);
@@ -73,6 +69,7 @@ class DeferredCleanupTest {
         } finally {
             release.countDown();
         }
+
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(1, closed.get());
         assertSame(partial, RunFixtures.result(handle));
@@ -142,10 +139,12 @@ class DeferredCleanupTest {
             assertTrue(control.openWindow());
 
             var completed = new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), null);
-            var first = control.slots().launch("orders", user -> new VirtualUser<>(user, () -> completed));
-            var second = control.slots().launch("orders", user -> new VirtualUser<>(user, () -> completed));
+            var users = launchCompletedUsers(control, completed);
+            var first = users.getFirst();
+            var second = users.getLast();
             assertTrue(first.user().join(Duration.ofSeconds(5)));
             assertTrue(second.user().join(Duration.ofSeconds(5)));
+
             var firstCall = control.actionObserver().start("http", "create");
             var secondCall = control.actionObserver().start("http", "create");
             firstCall.attempt();
@@ -160,6 +159,7 @@ class DeferredCleanupTest {
             }
             var snapshot = outcome.get(5, TimeUnit.SECONDS);
             var row = snapshot.httpMetrics().actions().get("create");
+
             assertEquals(RunOutcome.Window.PARTIAL, snapshot.window());
             assertEquals(List.of(second.id()), snapshot.pendingUsers());
             assertEquals(2, row.started());
@@ -176,6 +176,23 @@ class DeferredCleanupTest {
             assertSame(row, snapshot.httpMetrics().actions().get("create"));
             assertEquals(0, row.cancelled());
         }
+    }
+
+    private static void awaitReleaseIgnoringInterrupts(CountDownLatch release, CountDownLatch interrupted) {
+        while (true) {
+            try {
+                assertTrue(release.await(5, TimeUnit.SECONDS));
+                return;
+            } catch (InterruptedException exception) {
+                interrupted.countDown();
+            }
+        }
+    }
+
+    private static List<VuAdmission.Result> launchCompletedUsers(RunControl control, VuResult completed) {
+        var first = control.slots().launch("orders", user -> new VirtualUser<>(user, () -> completed));
+        var second = control.slots().launch("orders", user -> new VirtualUser<>(user, () -> completed));
+        return List.of(first, second);
     }
 
     private static RunSettings settings() {

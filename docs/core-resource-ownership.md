@@ -25,7 +25,16 @@ the same completion boundary. For example, cursor close still joins the
 cancellation future and scenario cleanup still precedes parent cleanup.
 The platform fallback runs outside the run state lock. The reserve publisher needs no new thread at the point of failure.
 This path can create one platform thread per rejected task. It does not
-guarantee delivery under resource exhaustion.
+guarantee delivery under resource exhaustion. A burst of rejections can
+exhaust native thread or stack capacity, especially if callbacks block.
+Bounding the fallback requires preserving independent progress for callbacks
+that wait on one another and for cancellation during cleanup.
+
+`Runner.start` constructs one `RunHandle` before handoff. Its constructor
+starts the reserve publisher once. User admission, iterations and actions
+reuse the run state without starting another reserve. The cost therefore
+scales with run starts and the number of live handles. A workload that
+starts many short runs can still pay this cost frequently.
 
 The table describes failures that propagate after this recovery attempt
 or bypass it. If the fallback launch also fails, its failure is suppressed
@@ -58,7 +67,8 @@ The supplied factory or executor remains responsible for allocation.
 constructors, starts, method references and executor factories.
 
 All eleven matches remain visible in the diagnostic output. The platform
-thread start in `RejectedSubmission` is flagged for ownership review. The
+thread start belongs to `RejectedSubmission.start` only when the primary
+scheduler rejects a lifecycle task. The
 [ownership check](../architecture-tests/src/test/java/io/blaster/architecture/ResourceOwnership.java)
 joins each scanner location to the corresponding invocation or method handle
 in the staged class file. A documented site must match the class, JVM method

@@ -34,12 +34,56 @@ On Windows, use the same tasks with `gradlew.bat`.
 
 See the [Java code style guide](docs/CODE_STYLE.md) for formatting and review conventions.
 
-Run `./gradlew -PreadabilityPilot=all diagnostics` with Python 3 on PATH to compare the
-working tree with the [diagnostic baseline](gradle/quality/diagnostic-baseline.json).
+Run `./gradlew diagnostics` with Python 3 on PATH to compare the
+working tree with the [historical baseline](gradle/quality/diagnostic-baseline.json)
+and the [Forbidden APIs snapshot](gradle/quality/forbidden-baseline.json).
 Rerun the command after edits, including new files. No commit or clean build is needed.
-Local PMD covers production, tests, standalone examples, the CLI starter and tooling.
-Linux CI adds `-PdiagnosticsPmd=production` to limit PMD to production. Both profiles
-run SpotBugs and [Forbidden APIs](docs/runtime-api-diagnostics.md).
+Locally and on Linux CI, PMD applies all four rules to production, tests,
+standalone examples, the CLI starter and tooling. The same command runs
+SpotBugs and [Forbidden APIs](docs/runtime-api-diagnostics.md).
+
+[PMD approvals](gradle/quality/pmd-approvals.json) are separate from historical
+counts. Each approved site must occur exactly once in its scope, module, file,
+class and symbol. A missing or duplicate match, changed fixture or changed rule
+requires review. The analyzer continues to report approved sites. Run
+`bash .github/scripts/test-diagnostics.sh` with dependencies cached to exercise
+inventory changes and failure handling in a temporary checkout.
+
+Use `./gradlew reviewDiagnostics` to check all five Java scopes and the
+compiled class inventories against the approved sites. Every invocation
+rebuilds the Java inventory and evaluates approvals. A scan can reuse
+local reports only when Gradle marks it up to date and SHA-256 digests of
+its input files and reports match the local record. Missing or changed
+records trigger a new scan. Run
+`./gradlew -PfreshDiagnosticReview=true reviewDiagnostics` to force all scans.
+
+Both diagnostic commands use [separate compilation tasks](gradle/quality/diagnostic-compilation.gradle).
+Each module's `compileDiagnosticJava` writes to `build/diagnostics/classes`.
+A change to source bytes triggers a full diagnostic compile of the affected
+source set, even if file sizes and timestamps stay unchanged. Standard
+`compileJava` and `compileTestJava` retain Gradle's incremental behavior.
+Running `check reviewDiagnostics` can compile the same sources twice on a cold build.
+
+Review verifies source and class digests and rejects excluded diagnostic
+compilers. To rebuild inconsistent diagnostic classes, run
+`./gradlew --rerun-tasks reviewDiagnostics`.
+The review fails on skipped scans, inputs or reports changed between scan
+and review, unexpected findings and stale approvals. Run
+`bash .github/scripts/test-diagnostic-review.sh` for controlled failures.
+Review each changed site and rule before editing an approval by hand.
+An optional `expiresAt` date expires at the start of that UTC day.
+
+The review is separate from `check`. On macOS or Linux, run
+`bash .github/scripts/measure-diagnostics.sh compare` to measure production
+diagnostics, all scopes, then three sequential fresh/warm review pairs on the
+same runner and checkout. Each fresh review forces analyzer scans. Each following
+warm review can reuse eligible local reports. Use `production`, `all`,
+`review-fresh` or `review` in place of `compare` to measure one mode.
+The table reports elapsed seconds, sampled peak process-tree RSS, summary size,
+and observed Gradle cache and network log counts. Shared memory may be counted
+more than once, and the log counts do not measure transferred bytes. A push with
+`[diagnostic-cost]` in the head commit message requests the same advisory
+measurement in the Linux verification job.
 
 Findings are advisory. Incomplete coverage or a missing or incompatible baseline
 prevents comparison for the affected scope or rule. Tooling has no baseline yet.
