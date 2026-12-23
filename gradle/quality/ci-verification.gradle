@@ -54,6 +54,9 @@ abstract class VerificationOutcomesPlugin implements Plugin<Project> {
             }.collectMany { ["${it.path}:test".toString(), "${it.path}:verifyUnitTests".toString()] }
             required += [':blaster-cli:distZip', ':blaster-cli:installDist']
             if (mode == 'linux') {
+                required += [':checkPmd', ':compileReadabilityRules', ':readabilityInputs', ':readabilityReport',
+                             ':readabilityTestsReport', ':readabilityStandaloneReport', ':readabilityStarterReport',
+                             ':readabilityToolingReport']
                 required += [':verifyJavaFormatCoverage', ':spotlessJavaCheck']
                 required += [':architecture-tests:verifyDeclaredDependencies', ':architecture-tests:verifyCoreComponentGraph']
             }

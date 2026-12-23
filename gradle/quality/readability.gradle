@@ -203,15 +203,18 @@ tasks.register('diagnostics', Exec) {
     group = 'verification'
     description = 'Compare the requested PMD and bytecode reports with the diagnostic baseline.'
     def profile = providers.gradleProperty('diagnosticsPmd').getOrElse('all')
-    if (!(profile in ['all', 'production'])) {
-        throw new GradleException('diagnosticsPmd must be all or production')
+    if (!(profile in ['all', 'production', 'none'])) {
+        throw new GradleException('diagnosticsPmd must be all, production or none')
     }
     def productionOnly = profile == 'production'
-    dependsOn(productionOnly ? productionReport : 'readabilityCalibration', 'spotBugsReport', 'forbiddenApisReport')
+    dependsOn 'spotBugsReport', 'forbiddenApisReport'
+    if (profile != 'none') {
+        dependsOn(productionOnly ? productionReport : 'readabilityCalibration')
+    }
     def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
-    environment 'BLASTER_AUDIT_PMD', (pilot == 'all' && reportLevel.get() == '20').toString()
+    environment 'BLASTER_AUDIT_PMD', (profile != 'none' && pilot == 'all' && reportLevel.get() == '20').toString()
     commandLine([python, '.github/scripts/summarize-diagnostics.py', inventoryDirectory.get().asFile,
-                 reportLevel.get()] + (productionOnly ? ['production'] : scopeNames))
+                 reportLevel.get()] + (profile == 'none' ? [] : productionOnly ? ['production'] : scopeNames))
 }
 
 tasks.register('readabilityFixtureReport', JavaExec) {

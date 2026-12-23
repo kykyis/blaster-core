@@ -67,7 +67,7 @@ jobs:
         if: runner.os == 'Linux' && !cancelled() && steps.verify.outcome == 'success'
         continue-on-error: true
         run: |
-          ./gradlew --no-daemon diagnostics || {
+          ./gradlew --no-daemon -PdiagnosticsPmd=none diagnostics || {
             echo 'Static diagnostics failed. See the Run static diagnostics step.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           }

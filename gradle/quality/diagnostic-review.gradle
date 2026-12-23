@@ -10,6 +10,7 @@ scopes.each { scope ->
     def xml = "readability/cognitive-${level}${suffix}.xml"
     filesByTask[taskName] = [xml.toString(), "${xml}.json".toString()]
 }
+def pmdTasks = filesByTask.keySet().toList()
 ['blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'].each { module ->
     def name = 'spotBugs' + module.split('-').collect { it.capitalize() }.join()
     filesByTask[name] = ["spotbugs/${module}.xml".toString()]
@@ -157,38 +158,62 @@ coverage.configure { producer ->
     }
 }
 
-tasks.register('reviewDiagnostics', Exec) {
-    group = 'verification'
-    description = 'Evaluate current reports against exact approvals without changing check.'
-    dependsOn 'readabilityCalibration', 'spotBugsReport', 'forbiddenApisReport'
-    def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
-    commandLine([python, '.github/scripts/summarize-diagnostics.py',
-                 reports.get().dir('readability/inputs').asFile, '20'] + scopes + ['--review'])
-    doFirst {
-        if (level != '20') {
-            throw new GradleException('Review requires PMD level 20. Run ./gradlew reviewDiagnostics')
+def verifyReports = { taskNames, requiredCompilers ->
+    if (level != '20') {
+        throw new GradleException('Review requires PMD level 20. Run ./gradlew reviewDiagnostics')
+    }
+    taskNames.findAll { it != 'readabilityInputs' }.each { name ->
+        def provider = producers[name]
+        def state = provider.get().state
+        if (!state.executed || (state.skipped && state.skipMessage != 'UP-TO-DATE')) {
+            throw new GradleException("SKIPPED ${name}. Run ./gradlew reviewDiagnostics")
         }
-        producers.each { name, provider ->
-            def state = provider.get().state
-            if (!state.executed || (state.skipped && state.skipMessage != 'UP-TO-DATE')) {
-                throw new GradleException("SKIPPED ${name}. Run ./gradlew reviewDiagnostics")
-            }
-            if (invocation[name] != inputDigest(provider.get())) {
-                throw new GradleException("Stale ${name} inputs. Run ./gradlew reviewDiagnostics")
-            }
-        }
-        compilers.each { verifyCompilation(it.get()) }
-        def verify = { name, File file ->
-            if (!invocation.containsKey(file.absolutePath)) {
-                throw new GradleException("SKIPPED ${name} (${file}). Run ./gradlew reviewDiagnostics")
-            }
-            if (invocation[file.absolutePath] != fingerprint(file)) {
-                throw new GradleException("Stale ${name} report (${file}). Run ./gradlew reviewDiagnostics")
-            }
-        }
-        verify(coverage.name, coverageReport)
-        filesByTask.each { name, paths ->
-            paths.each { path -> verify(name, reports.get().file(path).asFile) }
+        if (invocation[name] != inputDigest(provider.get())) {
+            throw new GradleException("Stale ${name} inputs. Run ./gradlew reviewDiagnostics")
         }
     }
+    requiredCompilers.each { verifyCompilation(it.get()) }
+    def verify = { name, File file ->
+        if (!invocation.containsKey(file.absolutePath)) {
+            throw new GradleException("SKIPPED ${name} (${file}). Run ./gradlew reviewDiagnostics")
+        }
+        if (invocation[file.absolutePath] != fingerprint(file)) {
+            throw new GradleException("Stale ${name} report (${file}). Run ./gradlew reviewDiagnostics")
+        }
+    }
+    if (coverage.name in taskNames) {
+        verify(coverage.name, coverageReport)
+    }
+    taskNames.each { name ->
+        filesByTask[name]?.each { path -> verify(name, reports.get().file(path).asFile) }
+    }
+}
+
+def registerReview = { String name, boolean pmdOnly ->
+    tasks.register(name, Exec) {
+        group = 'verification'
+        description = pmdOnly ? 'Enforce mandatory PMD rules in every Java scope.' :
+                'Evaluate all current diagnostic reports against exact approvals.'
+        dependsOn 'readabilityCalibration'
+        if (!pmdOnly) {
+            dependsOn 'spotBugsReport', 'forbiddenApisReport'
+        }
+        def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+        commandLine([python, '.github/scripts/summarize-diagnostics.py',
+                     reports.get().dir('readability/inputs').asFile, '20'] + scopes +
+                     [pmdOnly ? '--check-pmd' : '--review'])
+        doFirst {
+            if (pmdOnly) {
+                verifyReports(pmdTasks, [tasks.named('compileReadabilityRules')])
+            } else {
+                verifyReports(filesByTask.keySet().toList() + coverage.name, compilers)
+            }
+        }
+    }
+}
+
+registerReview('reviewDiagnostics', false)
+def checkPmd = registerReview('checkPmd', true)
+tasks.named('check') {
+    dependsOn checkPmd
 }
