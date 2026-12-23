@@ -86,7 +86,17 @@ def probe(root):
     run(root, expected=['### Required PMD'])
 
 
+def verify_checkout():
+    for path in Path('gradle/quality').glob('pmd*.xml'):
+        indexed = f':{path.as_posix()}'
+        original = subprocess.check_output(['git', 'cat-file', 'blob', indexed])
+        checkout = subprocess.check_output(['git', '-c', 'core.autocrlf=true', 'cat-file', '--filters', indexed])
+        if checkout != original:
+            raise SystemExit(f'Git changes approved PMD ruleset bytes on checkout: {path}')
+
+
 if __name__ == '__main__':
+    verify_checkout()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         for name in subprocess.check_output(['git', 'ls-files', '-z'], text=True).split('\0'):
