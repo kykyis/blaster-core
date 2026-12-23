@@ -22,6 +22,18 @@ def run(root, *args, expected=(), success=True):
     return report
 
 
+def probe_blocks(root):
+    source = root / 'BlockProbe.java'
+    for count in (9, 8):
+        statements = '        System.nanoTime();\n' * count
+        source.write_text('class BlockProbe {\n    void probe() {\n' + statements + '    }\n}\n', encoding='utf-8')
+        if count == 9:
+            run(root, success=False, expected=['Unapproved DenseStatementBlock at BlockProbe.java'])
+        else:
+            run(root, expected=['### Required PMD'])
+    source.unlink()
+
+
 def probe(root):
     run(root, expected=['### Required PMD'])
     scopes = ['production', 'tests', 'starter', 'standalone', 'tooling']
@@ -55,6 +67,7 @@ def probe(root):
             path.write_bytes(content)
         else:
             path.unlink()
+    probe_blocks(root)
     run(root, expected=['### Required PMD'])
 
 

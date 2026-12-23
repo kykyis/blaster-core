@@ -218,7 +218,7 @@ def verify_inventory(inventory, scopes):
         raise ReportError(f'PMD input mismatch: {sorted(delta)[:HINT_LIMIT]}')
 
 
-MANDATORY_PMD = {'CognitiveComplexity', 'NcssCount'}
+MANDATORY_PMD = {'CognitiveComplexity', 'NcssCount', 'DenseStatementBlock'}
 
 
 def check_pmd(inventory, scopes):
