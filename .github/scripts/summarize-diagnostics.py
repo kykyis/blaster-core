@@ -208,6 +208,26 @@ def review_bytecode(tool, scope, data, report):
         raise ReportError(f'Unapproved {key[0]} at {location}')
 
 
+def bytecode_inputs(reports, tool):
+    for scope in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'):
+        yield scope, reports / 'spotbugs' / f'{scope}.xml', spotbugs
+
+
+def check_bytecode(reports, tool):
+    lines = [f'### Required {tool}', '']
+    errors = []
+    for scope, path, read in bytecode_inputs(reports, tool):
+        try:
+            data = read(path, scope)
+            review_bytecode(tool, scope, data, path)
+            lines.append(f'- {scope}: passed, {len(data[1])} findings')
+        except (CoverageGap, OSError, ET.ParseError, AttributeError, KeyError, TypeError, ValueError) as error:
+            errors.append(f'{scope} ({path}): {error}')
+    if errors:
+        raise ReportError('\n'.join(errors))
+    return lines
+
+
 def verify_inventory(inventory, scopes):
     expected = {p.as_posix() for p in Path('.').rglob('*.java')
                 if not {'.git', '.gradle', 'build'}.intersection(p.parts)}
@@ -273,8 +293,7 @@ def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False
     for scope in pmd_scopes:
         suffix = '' if scope == 'production' else f'-{scope}'
         inputs.append(('PMD', scope, reports / 'readability' / f'cognitive-{level}{suffix}.xml', read_pmd))
-    inputs.extend(('SpotBugs', scope, reports / 'spotbugs' / f'{scope}.xml', spotbugs)
-                  for scope in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'))
+    inputs.extend(('SpotBugs', *entry) for entry in bytecode_inputs(reports, 'SpotBugs'))
     inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
                   for scope in ('clock', 'executor', 'resource'))
 
@@ -303,12 +322,17 @@ def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False
 
 if __name__ == '__main__':
     review = sys.argv[-1] == '--review'
-    mandatory = sys.argv[-1] == '--check-pmd'
+    mandatory = {
+        '--check-pmd': ('PMD', 'checkPmd'),
+        '--check-spotbugs': ('SpotBugs', 'checkSpotBugs'),
+    }.get(sys.argv[-1])
     status = 0
     try:
         scopes = sys.argv[3:-1] if review or mandatory else sys.argv[3:]
         if mandatory:
-            lines = check_pmd(Path(sys.argv[1]), scopes)
+            tool, task = mandatory
+            root = Path(sys.argv[1])
+            lines = check_pmd(root, scopes) if tool == 'PMD' else check_bytecode(root, tool)
         else:
             lines = summarize(Path(sys.argv[1]), sys.argv[2], scopes,
                               os.getenv('BLASTER_AUDIT_PMD') == 'true', review)
@@ -317,7 +341,7 @@ if __name__ == '__main__':
         if not mandatory:
             command = 'reviewDiagnostics' if review else 'diagnostics'
             sys.exit(f'Diagnostics failed: {error}. Run ./gradlew {command}')
-        summary = f'### Required PMD failed\n\n<pre>{html.escape(str(error))}</pre>\nRun `./gradlew checkPmd`.\n'
+        summary = f'### Required {tool} failed\n\n<pre>{html.escape(str(error))}</pre>\nRun `./gradlew {task}`.\n'
         status = 1
     if path := os.getenv('GITHUB_STEP_SUMMARY'):
         with open(path, 'a', encoding='utf-8') as output:

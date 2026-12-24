@@ -57,6 +57,10 @@ abstract class VerificationOutcomesPlugin implements Plugin<Project> {
                 required += [':checkPmd', ':compileReadabilityRules', ':readabilityInputs', ':readabilityReport',
                              ':readabilityTestsReport', ':readabilityStandaloneReport', ':readabilityStarterReport',
                              ':readabilityToolingReport']
+                required += [':checkSpotBugs', ':spotBugsBlasterCore', ':spotBugsBlasterHttpNetty',
+                             ':spotBugsBlasterDataJdbc']
+                required += [':blaster-api', ':blaster-spi', ':blaster-core', ':blaster-http-api',
+                             ':blaster-http-netty', ':blaster-data-jdbc'].collect { "${it}:compileDiagnosticJava".toString() }
                 required += [':verifyJavaFormatCoverage', ':spotlessJavaCheck']
                 required += [':architecture-tests:verifyDeclaredDependencies', ':architecture-tests:verifyCoreComponentGraph']
             }

@@ -15,6 +15,7 @@ def pmdTasks = filesByTask.keySet().toList()
     def name = 'spotBugs' + module.split('-').collect { it.capitalize() }.join()
     filesByTask[name] = ["spotbugs/${module}.xml".toString()]
 }
+def spotBugsTasks = filesByTask.keySet().toList() - pmdTasks
 ['Clock', 'Executor', 'Resource'].each { area ->
     def name = "forbidden${area}Scan".toString()
     filesByTask[name] = ["forbidden-apis/${name}.txt".toString()]
@@ -159,7 +160,7 @@ coverage.configure { producer ->
 }
 
 def verifyReports = { taskNames, requiredCompilers ->
-    if (level != '20') {
+    if ('readabilityInputs' in taskNames && level != '20') {
         throw new GradleException('Review requires PMD level 20. Run ./gradlew reviewDiagnostics')
     }
     taskNames.findAll { it != 'readabilityInputs' }.each { name ->
@@ -216,4 +217,25 @@ registerReview('reviewDiagnostics', false)
 def checkPmd = registerReview('checkPmd', true)
 tasks.named('check') {
     dependsOn checkPmd
+}
+
+def registerBytecodeCheck = { name, aggregate, scans, requiredCompilers, option ->
+    tasks.register(name, Exec) {
+        group = 'verification'
+        description = "Enforce approved bytecode rules and complete inputs for ${aggregate}."
+        dependsOn aggregate
+        def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+        commandLine python, '.github/scripts/summarize-diagnostics.py', reports.get().asFile, option
+        doFirst {
+            verifyReports(scans, requiredCompilers)
+        }
+    }
+}
+
+def spotBugsCompilers = [':blaster-api', ':blaster-spi', ':blaster-core', ':blaster-http-api',
+                         ':blaster-http-netty', ':blaster-data-jdbc'].collect { diagnosticCompilers[it] }
+def checkSpotBugs = registerBytecodeCheck('checkSpotBugs', 'spotBugsReport', spotBugsTasks,
+        spotBugsCompilers, '--check-spotbugs')
+tasks.named('check') {
+    dependsOn checkSpotBugs
 }

@@ -1,2 +1,3 @@
 *.java text eol=lf
 gradle/quality/pmd*.xml text eol=lf
+gradle/quality/spotbugs-include.xml text eol=lf
