@@ -59,8 +59,9 @@ abstract class VerificationOutcomesPlugin implements Plugin<Project> {
                              ':readabilityToolingReport']
                 required += [':checkSpotBugs', ':spotBugsBlasterCore', ':spotBugsBlasterHttpNetty',
                              ':spotBugsBlasterDataJdbc']
-                required += [':blaster-api', ':blaster-spi', ':blaster-core', ':blaster-http-api',
-                             ':blaster-http-netty', ':blaster-data-jdbc'].collect { "${it}:compileDiagnosticJava".toString() }
+                required += [':checkForbiddenApis', ':forbiddenClockScan', ':forbiddenExecutorScan',
+                             ':forbiddenResourceScan', ':architecture-tests:runtimeCoverageInventory']
+                required += project.ext.diagnosticCompilers.keySet().collect { "${it}:compileDiagnosticJava".toString() }
                 required += [':verifyJavaFormatCoverage', ':spotlessJavaCheck']
                 required += [':architecture-tests:verifyDeclaredDependencies', ':architecture-tests:verifyCoreComponentGraph']
             }

@@ -209,8 +209,14 @@ def review_bytecode(tool, scope, data, report):
 
 
 def bytecode_inputs(reports, tool):
-    for scope in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'):
-        yield scope, reports / 'spotbugs' / f'{scope}.xml', spotbugs
+    if tool == 'SpotBugs':
+        for scope in ('blaster-core', 'blaster-http-netty', 'blaster-data-jdbc'):
+            yield scope, reports / 'spotbugs' / f'{scope}.xml', spotbugs
+    elif tool == 'Forbidden APIs':
+        for scope in ('clock', 'executor', 'resource'):
+            yield scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden
+    else:
+        raise ReportError(f'Unknown bytecode tool: {tool}')
 
 
 def check_bytecode(reports, tool):
@@ -293,9 +299,8 @@ def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False
     for scope in pmd_scopes:
         suffix = '' if scope == 'production' else f'-{scope}'
         inputs.append(('PMD', scope, reports / 'readability' / f'cognitive-{level}{suffix}.xml', read_pmd))
-    inputs.extend(('SpotBugs', *entry) for entry in bytecode_inputs(reports, 'SpotBugs'))
-    inputs.extend(('Forbidden APIs', scope, reports / 'forbidden-apis' / f'forbidden{scope.capitalize()}Scan.txt', forbidden)
-                  for scope in ('clock', 'executor', 'resource'))
+    for tool in ('SpotBugs', 'Forbidden APIs'):
+        inputs.extend((tool, *entry) for entry in bytecode_inputs(reports, tool))
 
     approvals = read_json(QUALITY / 'pmd-approvals.json') if verify_approvals or review else None
     if review:
@@ -324,6 +329,7 @@ if __name__ == '__main__':
     review = sys.argv[-1] == '--review'
     mandatory = {
         '--check-pmd': ('PMD', 'checkPmd'),
+        '--check-forbidden': ('Forbidden APIs', 'checkForbiddenApis'),
         '--check-spotbugs': ('SpotBugs', 'checkSpotBugs'),
     }.get(sys.argv[-1])
     status = 0

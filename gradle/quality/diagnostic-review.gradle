@@ -21,6 +21,8 @@ def spotBugsTasks = filesByTask.keySet().toList() - pmdTasks
     filesByTask[name] = ["forbidden-apis/${name}.txt".toString()]
 }
 
+def forbiddenTasks = filesByTask.keySet().toList() - pmdTasks - spotBugsTasks
+
 def reports = layout.buildDirectory.dir('reports')
 def invocation = new java.util.concurrent.ConcurrentHashMap<String, String>()
 def fingerprint = { File file ->
@@ -215,9 +217,6 @@ def registerReview = { String name, boolean pmdOnly ->
 
 registerReview('reviewDiagnostics', false)
 def checkPmd = registerReview('checkPmd', true)
-tasks.named('check') {
-    dependsOn checkPmd
-}
 
 def registerBytecodeCheck = { name, aggregate, scans, requiredCompilers, option ->
     tasks.register(name, Exec) {
@@ -236,6 +235,8 @@ def spotBugsCompilers = [':blaster-api', ':blaster-spi', ':blaster-core', ':blas
                          ':blaster-http-netty', ':blaster-data-jdbc'].collect { diagnosticCompilers[it] }
 def checkSpotBugs = registerBytecodeCheck('checkSpotBugs', 'spotBugsReport', spotBugsTasks,
         spotBugsCompilers, '--check-spotbugs')
+def checkForbiddenApis = registerBytecodeCheck('checkForbiddenApis', 'forbiddenApisReport',
+        forbiddenTasks + coverage.name, diagnosticCompilers.values().toList(), '--check-forbidden')
 tasks.named('check') {
-    dependsOn checkSpotBugs
+    dependsOn checkPmd, checkSpotBugs, checkForbiddenApis
 }
