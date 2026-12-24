@@ -1,6 +1,10 @@
 # Core runtime API diagnostics
 
-Run `./gradlew forbiddenApisReport` with JDK 25 to scan production bytecode.
+Run `./gradlew checkForbiddenApis` with JDK 25 to reproduce the mandatory
+Core check. Clock and Executor require zero findings. Resource requires
+exactly the 11 documented sites. Moving, duplicating or removing a site
+fails verification. Incomplete coverage and scanner errors also fail.
+Use `./gradlew forbiddenApisReport` to generate only the reports.
 Run `./gradlew forbiddenApisProbe` to verify the diagnostic against compiled
 fixtures. The reports are under `build/reports/forbidden-apis`.
 

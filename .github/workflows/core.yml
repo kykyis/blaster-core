@@ -63,15 +63,6 @@ jobs:
           BLASTER_LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash .github/scripts/lint-workflows.sh "$BLASTER_LINT_BASE"
 
-      - name: Run static diagnostics
-        if: runner.os == 'Linux' && !cancelled() && steps.verify.outcome == 'success'
-        continue-on-error: true
-        run: |
-          ./gradlew --no-daemon -PdiagnosticsPmd=none diagnostics || {
-            echo 'Static diagnostics failed. See the Run static diagnostics step.' >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          }
-
       - name: Measure diagnostic costs
         if: >-
           runner.os == 'Linux' && github.event_name == 'push' && !cancelled() &&

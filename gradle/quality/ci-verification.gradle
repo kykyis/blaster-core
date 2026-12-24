@@ -57,6 +57,11 @@ abstract class VerificationOutcomesPlugin implements Plugin<Project> {
                 required += [':checkPmd', ':compileReadabilityRules', ':readabilityInputs', ':readabilityReport',
                              ':readabilityTestsReport', ':readabilityStandaloneReport', ':readabilityStarterReport',
                              ':readabilityToolingReport']
+                required += [':checkSpotBugs', ':spotBugsBlasterCore', ':spotBugsBlasterHttpNetty',
+                             ':spotBugsBlasterDataJdbc']
+                required += [':checkForbiddenApis', ':forbiddenClockScan', ':forbiddenExecutorScan',
+                             ':forbiddenResourceScan', ':architecture-tests:runtimeCoverageInventory']
+                required += project.ext.diagnosticCompilers.keySet().collect { "${it}:compileDiagnosticJava".toString() }
                 required += [':verifyJavaFormatCoverage', ':spotlessJavaCheck']
                 required += [':architecture-tests:verifyDeclaredDependencies', ':architecture-tests:verifyCoreComponentGraph']
             }

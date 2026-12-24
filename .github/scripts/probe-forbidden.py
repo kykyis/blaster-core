@@ -71,6 +71,13 @@ def run(root, *tasks, failure=None):
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if (failure is None and result.returncode) or (failure and (not result.returncode or failure not in result.stdout)):
         raise RuntimeError(result.stdout[-3000:])
+    return result.stdout
+
+
+def reject(root, *messages):
+    output = run(root, 'checkForbiddenApis', failure=':checkForbiddenApis FAILED')
+    for message in messages:
+        assert message in output, output[-3000:]
 
 
 def report(root, name):
@@ -105,7 +112,7 @@ def mutations(root):
     control = source / 'io/blaster/core/internal/runtime/RunControl.java'
     original = control.read_text(encoding='utf-8')
     control.write_text('// Line shift\n' + original, encoding='utf-8')
-    run(root, 'forbiddenApisReport')
+    reject(root, 'clock (', 'executor (', 'resource (')
     verify(root, True)
     clock = report(root, 'Clock')
     executor = report(root, 'Executor')
@@ -133,6 +140,15 @@ tasks.named('runtimeCoverageInventory') {
         print(f'PASS inventory fault {fault}', flush=True)
     build.write_text(saved, encoding='utf-8')
     probe.unlink()
+    run(root, 'checkForbiddenApis')
+    for scope, body in [('clock', 'System.currentTimeMillis();'),
+                        ('executor', 'java.util.concurrent.ForkJoinPool.commonPool();')]:
+        probe.write_text('package independent;\nclass Isolated {\n    void run() {\n        '
+                         + body + '\n    }\n}\n', encoding='utf-8')
+        reject(root, f'{scope} (', 'Unapproved')
+        probe.unlink()
+        run(root, 'checkForbiddenApis')
+        print(f'PASS isolated {scope}', flush=True)
 
     start = 'Thread.startVirtualThread(publication);'
     assert original.count(start) == 1
@@ -147,7 +163,7 @@ tasks.named('runtimeCoverageInventory') {
                 '                launch.accept(publication);'), 1, 1),
             ('remove', original.replace(start, 'java.util.concurrent.CompletableFuture.runAsync(publication);'), 0, 1)]:
         control.write_text(changed, encoding='utf-8')
-        run(root, 'forbiddenResourceScan')
+        reject(root, 'Resource ownership differs')
         text = report(root, 'Resource')
         assert text.count('Documented owner: ' + FALLBACK_SITE) == 1
         assert text.count('Ownership review:') == reviews and text.count('Missing ownership site:') == missing, label
@@ -172,7 +188,7 @@ tasks.named('runtimeCoverageInventory') {
             ('fallback target', original.replace(start, 'Thread.startVirtualThread(task);'), 1, 1),
             ('fallback remove', original.replace(start, 'task.run();'), 0, 1)]:
         fallback.write_text(changed, encoding='utf-8')
-        run(root, 'forbiddenResourceScan')
+        reject(root, 'Resource ownership differs')
         text = report(root, 'Resource')
         assert 'Documented owner: ' + FALLBACK_SITE not in text, label
         assert text.count('Ownership review:') == reviews, label
@@ -181,10 +197,24 @@ tasks.named('runtimeCoverageInventory') {
         print(f'PASS Resource {label}', flush=True)
 
     fallback.write_text(original, encoding='utf-8')
-    run(root, 'clean', 'forbiddenApisReport', '--no-build-cache')
+    run(root, 'clean', 'checkForbiddenApis', '--no-build-cache')
+    for task in ('forbiddenClockScan', 'forbiddenExecutorScan', 'forbiddenResourceScan'):
+        run(root, 'checkForbiddenApis', '-x', task, failure=f'SKIPPED {task}')
     verify(root, False)
     run(root, 'forbiddenCoverageScannerError', failure='methodMissingFromJdk25')
     print('PASS scanner error', flush=True)
+
+    matrix = next((root / 'architecture-tests/src').rglob('ResourceMatrix.java'))
+    original = matrix.read_text(encoding='utf-8')
+    overload = 'new LinkedBlockingQueue<>(), factory);'
+    assert original.count(overload) == 1
+    matrix.write_text(original.replace(overload, 'new LinkedBlockingQueue<>(), handler);'), encoding='utf-8')
+    run(root, 'forbiddenResourceMatrix', failure='Unexpected Forbidden APIs result')
+    text = (root / REPORTS / 'forbiddenResourceMatrix.txt').read_text(encoding='utf-8')
+    assert text.count('Forbidden method invocation: ') == 48
+    matrix.write_text(original, encoding='utf-8')
+    run(root, 'forbiddenResourceMatrix', 'checkForbiddenApis')
+    print('PASS Resource constructor substitution', flush=True)
 
 
 if __name__ == '__main__':

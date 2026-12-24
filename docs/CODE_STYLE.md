@@ -20,7 +20,7 @@ standalone examples and CLI starter sources. Run checks without the IDE hook.
 Inspect changes to comments, text blocks, and imports alongside the formatter
 output.
 
-The root `check` runs Spotless, PMD and ArchUnit, along with the product tests and
+The root `check` runs Spotless, PMD, SpotBugs, Forbidden APIs and ArchUnit, along with the product tests and
 verification of required test cases. ArchUnit checks project dependencies,
 ownership of internal packages, and supported Java signatures. Use
 `:architecture-tests:test` to run the architecture tests on their own. Run
@@ -155,7 +155,9 @@ context, including lifecycle ordering, concurrency, diagnostics, and hot-path
 cost. Prefer a change that clarifies ownership or a phase of work. Record the
 behavioral test that protects the change.
 
-Treat `spotBugsReport` and `forbiddenApisReport` as diagnostic inputs.
+Run `./gradlew checkSpotBugs checkForbiddenApis` for the required bytecode
+decisions. Use `spotBugsReport` and `forbiddenApisReport` to generate the
+underlying reports separately.
 
 ## Changes to mandatory checks
 
