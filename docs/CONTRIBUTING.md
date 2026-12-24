@@ -28,7 +28,7 @@ Use JDK 25 via JAVA_HOME, Python 3 for check and diagnostics and the checked-in 
 - Diagnostic review: ./gradlew -PreadabilityPilot=all diagnostics
 - Documentation-only changes: inspect the diff, verify links and commands; report product tests as not run if unchanged.
 
-See [README](../README.md) for platform verification and diagnostic profiles. Mandatory checks include compilation, formatting, architecture, required tests and the PMD rules listed in the [build instructions](../README.md#build). SpotBugs and Forbidden APIs are advisory. Investigate new findings and incomplete coverage. Follow the [approval policy](CODE_STYLE.md#changes-to-mandatory-checks) before changing protections or baselines.
+See [README](../README.md) for platform verification and diagnostic profiles. Mandatory checks include compilation, formatting, architecture, required tests and the PMD, SpotBugs and Forbidden APIs rules listed in the [build instructions](../README.md#build). Investigate new findings and incomplete coverage. Follow the [approval policy](CODE_STYLE.md#changes-to-mandatory-checks) before changing protections or baselines.
 
 ## Pull requests and review
 

@@ -48,14 +48,27 @@ and the scope results in the Linux Job Summary. With dependencies cached, run
 `python3 .github/scripts/test-required-pmd.py` on macOS or Linux to exercise
 the thresholds in a temporary checkout.
 
+The root `check` and Linux verification also require both bytecode checks.
+Run them together with `./gradlew checkSpotBugs checkForbiddenApis`.
+
+| Task | Required result | Reports under `build/reports/` |
+| --- | --- | --- |
+| `checkSpotBugs` | No findings for the [nine rules](gradle/quality/spotbugs-include.xml) in production Core, HTTP Netty and JDBC classes | `spotbugs/*.xml` |
+| `checkForbiddenApis` | No Clock or Executor findings in Core and exactly the 11 [documented Resource sites](docs/runtime-api-diagnostics.md) | `forbidden-apis/forbidden*Scan.txt` |
+
+Both checks reject missing classes, incomplete scans, tool errors and changes
+to approved configurations. Linux verifies each compiler, inventory, scan and
+decision task and lists their outcomes in the Job Summary. The standard job
+scans each scope once. Run `bash .github/scripts/test-required-spotbugs.sh`
+and `python3 .github/scripts/probe-forbidden.py` with cached dependencies to
+exercise failure cases in disposable copies.
+
 Run `./gradlew diagnostics` with Python 3 on PATH to compare the
 working tree with the [historical baseline](gradle/quality/diagnostic-baseline.json)
 and the [Forbidden APIs snapshot](gradle/quality/forbidden-baseline.json).
 Rerun the command after edits, including new files. No commit or clean build is needed.
 This command runs all four PMD rules, SpotBugs and
-[Forbidden APIs](docs/runtime-api-diagnostics.md). After successful verification,
-Linux CI runs `./gradlew -PdiagnosticsPmd=none diagnostics` for the two bytecode
-tools so each Java scope is scanned by PMD only once.
+[Forbidden APIs](docs/runtime-api-diagnostics.md).
 
 [PMD approvals](gradle/quality/pmd-approvals.json) are separate from historical
 counts. Each approved site must occur exactly once in its scope, module, file,
@@ -72,12 +85,13 @@ its input files and reports match the local record. Missing or changed
 records trigger a new scan. Run
 `./gradlew -PfreshDiagnosticReview=true reviewDiagnostics` to force all scans.
 
-Both diagnostic commands use [separate compilation tasks](gradle/quality/diagnostic-compilation.gradle).
+The mandatory bytecode checks and both diagnostic commands use [separate compilation tasks](gradle/quality/diagnostic-compilation.gradle).
 Each module's `compileDiagnosticJava` writes to `build/diagnostics/classes`.
 A change to source bytes triggers a full diagnostic compile of the affected
 source set, even if file sizes and timestamps stay unchanged. Standard
 `compileJava` and `compileTestJava` retain Gradle's incremental behavior.
-Running `check reviewDiagnostics` can compile the same sources twice on a cold build.
+A cold `check` compiles standard and diagnostic classes separately.
+Running `check reviewDiagnostics` shares the scan tasks in one Gradle invocation.
 
 Review verifies source and class digests and rejects excluded diagnostic
 compilers. To rebuild inconsistent diagnostic classes, run
@@ -100,10 +114,9 @@ more than once, and the log counts do not measure transferred bytes. A push with
 `[diagnostic-cost]` in the head commit message requests the same advisory
 measurement in the Linux verification job.
 
-Historical comparisons and bytecode diagnostics are advisory. Incomplete coverage or a missing or incompatible baseline
+Historical comparisons are advisory. Incomplete coverage or a missing or incompatible baseline
 prevents comparison for the affected scope or rule. Tooling has no baseline yet.
-A technical error fails the command before publication. CI records the failure
-without blocking verification. For individual reports, run `readabilityReport`,
+A technical error fails the command before publication. For individual reports, run `readabilityReport`,
 `readabilityCalibration`, `spotBugsReport` or `forbiddenApisReport` directly.
 
 The [Core verification workflow](.github/workflows/core.yml) runs the full `check` on Linux x64 and
