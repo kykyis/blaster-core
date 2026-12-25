@@ -18,7 +18,7 @@ repositories(configureCentral)
 def javaSourceSets = provider {
     subprojects.collectMany { project ->
         def sets = project.extensions.findByType(SourceSetContainer)
-        sets == null ? [] : [sets.main, sets.test]
+        sets == null ? [] : sets.toList()
     }
 }
 def standaloneJavaDirectories = [file('examples/java'), file('examples/shared-state')]

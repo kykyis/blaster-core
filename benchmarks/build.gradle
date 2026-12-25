@@ -1,0 +1,15 @@
+plugins {
+    id 'base'
+}
+
+tasks.register('jmhSmoke') {
+    group = 'benchmark'
+    description = 'Check benchmark discovery and run one short unobserved action benchmark.'
+    dependsOn ':blaster-core:jmhSmoke'
+}
+
+tasks.register('jmh') {
+    group = 'benchmark'
+    description = 'Run throughput, average time and allocation measurements in sequence.'
+    dependsOn ':blaster-core:jmhAllocation'
+}
