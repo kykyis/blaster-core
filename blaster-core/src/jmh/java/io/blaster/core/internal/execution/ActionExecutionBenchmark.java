@@ -1,11 +1,13 @@
 package io.blaster.core.internal.execution;
 
+import java.util.Optional;
 import java.util.UUID;
 
 import io.blaster.api.action.Action;
 import io.blaster.api.action.ActionOutcome;
 import io.blaster.api.check.CheckResult;
 import io.blaster.api.context.UserContext;
+import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 
@@ -21,9 +23,10 @@ import org.openjdk.jmh.annotations.TearDown;
 public class ActionExecutionBenchmark {
     private static final String NAME = "lookup";
 
-    @Param("none")
+    @Param({"none", "http"})
     public String observer;
 
+    private HttpMeasurements measurements;
     private ActionExecutor executor;
     private UserContext user;
     private Action<Integer> action;
@@ -50,7 +53,16 @@ public class ActionExecutionBenchmark {
             return ActionOutcome.success(statuses[index]);
         }).check("status", status -> status == 200 || status == 204 ? CheckResult.pass() : CheckResult.fail());
 
-        executor = new ActionExecutor(NanoClock.system(), new Object(), () -> null, this::record, ActionObserver.NONE);
+        var lock = new Object();
+        measurements = switch (observer) {
+            case "none" -> null;
+            case "http" -> new HttpMeasurements(lock);
+            default -> throw new IllegalArgumentException("Unknown observer " + observer);
+        };
+        executor = new ActionExecutor(NanoClock.system(), lock, () -> null, this::record,
+                measurements == null ? ActionObserver.NONE : measurements);
+
+        // Prime the action and its metrics row before timing. Include this call in all counts.
         execute();
     }
 
@@ -74,6 +86,15 @@ public class ActionExecutionBenchmark {
     public void verify() {
         if (results != calls || failures != 0) {
             throw new IllegalStateException("Calls=" + calls + ", results=" + results + ", failures=" + failures);
+        }
+
+        if (measurements != null) {
+            var row = measurements.freeze(Optional.empty()).actions().get(NAME);
+
+            if (row == null || row.started() != calls || row.attempts() != calls || row.successes() != calls) {
+                throw new IllegalStateException("Expected one HTTP start, attempt and success per call. Calls="
+                        + calls + ", row=" + row);
+            }
         }
     }
 }
