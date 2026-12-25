@@ -1,3 +1,5 @@
+import java.nio.file.Files
+
 plugins {
     id 'java-library'
 }
@@ -37,16 +39,46 @@ dependencies {
 }
 
 def reports = project(':benchmarks').layout.buildDirectory.dir('reports/jmh')
+def configureJmh = { JavaExec task ->
+    task.javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    task.classpath = sourceSets.jmh.runtimeClasspath
+    task.mainClass = 'org.openjdk.jmh.Main'
+    task.args 'ActionExecutionBenchmark.execute$', '-foe', 'true', '-t', '1', '-rf', 'json'
+}
+
 tasks.register('jmhSmoke', JavaExec) {
-    javaLauncher = javaToolchains.launcherFor(java.toolchain)
-    classpath = sourceSets.jmh.runtimeClasspath
-    mainClass = 'org.openjdk.jmh.Main'
-    args 'ActionExecutionBenchmark.execute$', '-foe', 'true', '-t', '1', '-rf', 'json',
-            '-p', 'observer=none', '-f', '1', '-wi', '1', '-w', '1s', '-i', '1', '-r', '1s',
+    configureJmh(it)
+    args '-p', 'observer=none', '-f', '1', '-wi', '1', '-w', '1s', '-i', '1', '-r', '1s',
             '-bm', 'avgt', '-tu', 'ns'
     doFirst {
         def directory = reports.get().asFile
         directory.mkdirs()
         args '-rff', new File(directory, 'smoke.json')
+    }
+}
+
+def seriesDirectory
+def previousPass
+[
+        throughput: ['-bm', 'thrpt', '-tu', 's'],
+        latency: ['-bm', 'avgt', '-tu', 'ns'],
+        allocation: ['-bm', 'thrpt', '-tu', 's', '-prof', 'gc']
+].each { pass, options ->
+    def prerequisite = previousPass
+    previousPass = tasks.register("jmh${pass.capitalize()}", JavaExec) {
+        if (prerequisite != null) {
+            dependsOn prerequisite
+        }
+        configureJmh(it)
+        args '-f', '3', '-wi', '5', '-w', '1s', '-i', '5', '-r', '1s'
+        args options
+        doFirst {
+            if (seriesDirectory == null) {
+                def parent = Files.createDirectories(reports.get().asFile.toPath())
+                def utc = new Date().format("yyyyMMdd'T'HHmmss'Z'", TimeZone.getTimeZone('UTC'))
+                seriesDirectory = Files.createTempDirectory(parent, "${utc}-")
+            }
+            args '-rff', seriesDirectory.resolve("${pass}.json").toFile()
+        }
     }
 }
