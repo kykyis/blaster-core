@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import sys
@@ -31,11 +32,16 @@ XML_NS = 'http://pmd.sourceforge.net/report/2.0.0'
 
 class DiagnosticFixtures(unittest.TestCase):
     def setUp(self):
-        checkout = TemporaryDirectory()
+        checkout = TemporaryDirectory(prefix='diagnostic checkout ')
         self.addCleanup(checkout.cleanup)
         cwd = Path.cwd()
         self.addCleanup(os.chdir, cwd)
         os.chdir(checkout.name)
+        self.root = Path.cwd()
+        self.scripts = self.root / '.github/scripts'
+        self.scripts.mkdir(parents=True)
+        for name in ('summarize-diagnostics.py', 'diagnostic_pmd.py', 'pmd_approvals.py', 'DiagnosticIdentity.java'):
+            shutil.copyfile(Path(summary.__file__).with_name(name), self.scripts / name)
         self.write(QUALITY / 'pmd.xml', '<ruleset/>')
         self.write(INVENTORY, f'{SOURCE}\n')
 
@@ -62,6 +68,114 @@ class 示例 {
             'reportSha256': sha256(REPORT),
             'sourceRulesetSha256': sha256(QUALITY / 'pmd.xml'),
         }))
+
+    def cli(self, *args):
+        return [sys.executable, str(self.scripts / 'summarize-diagnostics.py'), *args]
+
+    def run_cli(self, *args, **kwargs):
+        return subprocess.run(self.cli(*args), capture_output=True, encoding='utf-8', **kwargs)
+
+    def test_rejects_old_and_invalid_arguments(self):
+        for args in ((), ('--diagnostics',), ('--diagnostics', 'production'),
+                     ('--diagnostics', 'invalid', '20'), ('--diagnostics', 'all', '21'),
+                     ('--diagnostics', '20', 'production'), ('--review', 'extra'),
+                     ('--check-pmd', 'extra'), ('--check-spotbugs', 'extra'),
+                     ('--check-forbidden', 'extra'), ('--unknown',),
+                     ('--diagnostics', 'production', '20', 'production'),
+                     (str(INVENTORY.parent), '20', 'production'),
+                     ('../fixture', '20', *summary.ALL_SCOPES, '--review'),
+                     (str(self.root / 'build-other'), '20', *summary.ALL_SCOPES, '--check-pmd')):
+            with self.subTest(args=args):
+                result = self.run_cli(*args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Invalid diagnostic arguments', result.stderr)
+                self.assertEqual(result.stdout, '')
+
+    def complete_inventory(self):
+        for scope in ('tests', 'starter', 'standalone', 'tooling'):
+            self.write(INVENTORY.parent / f'{scope}.txt', '')
+        self.write(QUALITY / 'pmd-approvals.json', json.dumps({'groups': []}))
+
+    def test_rejects_working_directory_outside_checkout(self):
+        other = self.root / 'other'
+        other.mkdir()
+        result = self.run_cli('--check-pmd', cwd=other)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Unsafe diagnostic path', result.stdout + result.stderr)
+
+    def test_inventory_mismatch_does_not_disclose_paths(self):
+        self.complete_inventory()
+        secret = 'private-sensitive-source-name'
+        self.write(INVENTORY, f'{secret}.java\n')
+        for mode in ('--review', '--check-pmd'):
+            output = self.root / 'summary.md'
+            output.write_text('', encoding='utf-8')
+            result = self.run_cli(mode, env=dict(os.environ, GITHUB_STEP_SUMMARY=str(output)))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn('PMD input mismatch', result.stdout + result.stderr)
+            self.assertNotIn(secret, result.stdout + result.stderr + output.read_text(encoding='utf-8'))
+
+    def test_rejects_symlink_paths_before_reading(self):
+        self.check_unsafe_link('file')
+        self.check_unsafe_link('directory')
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows junctions require Windows')
+    def test_rejects_junction_before_reading(self):
+        self.check_unsafe_link('junction')
+
+    def check_unsafe_link(self, kind):
+        self.complete_inventory()
+        target = self.root / 'outside'
+        target.mkdir(exist_ok=True)
+        self.write(target / 'secret.txt', 'private contents')
+        link = self.root / 'build' / 'reports' / 'readability' / 'inputs'
+        link.rename(self.root / f'original-{kind}')
+
+        try:
+            if kind == 'junction':
+                result = subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(target)],
+                                        capture_output=True)
+                if result.returncode:
+                    self.skipTest('Cannot create a Windows junction')
+            elif kind == 'directory':
+                link.symlink_to(target, target_is_directory=True)
+            else:
+                link.mkdir()
+                (link / 'production.txt').symlink_to(target / 'secret.txt')
+        except PermissionError as error:
+            if os.name != 'nt':
+                raise
+            self.skipTest(f'Cannot create {kind} link: {error}')
+        hook = self.root / 'audit'
+        hook.mkdir(exist_ok=True)
+        self.write(hook / 'sitecustomize.py', """import os
+import sys
+target = os.path.realpath(os.environ['AUDIT_TARGET'])
+fd = os.open(os.environ['AUDIT_MARKER'], os.O_WRONLY | os.O_CREAT, 0o600)
+def audit(event, args):
+    if event == 'open' and isinstance(args[0], (str, bytes)):
+        path = os.path.realpath(os.fsdecode(args[0]))
+        if path == target or path.startswith(target + os.sep):
+            os.write(fd, b'read')
+sys.addaudithook(audit)
+""")
+        marker = self.root / 'audit-marker'
+        env = dict(os.environ, PYTHONPATH=str(hook), PYTHONDONTWRITEBYTECODE='1',
+                   AUDIT_TARGET=str(target), AUDIT_MARKER=str(marker))
+        try:
+            for mode in ('--review', '--check-pmd'):
+                result = self.run_cli(mode, env=env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('Unsafe diagnostic path', result.stdout + result.stderr)
+                self.assertEqual(marker.read_bytes(), b'')
+        finally:
+            if kind == 'junction':
+                os.rmdir(link)
+            elif kind == 'directory':
+                link.unlink()
+            else:
+                (link / 'production.txt').unlink()
+                link.rmdir()
 
     def test_pmd_overloads_repeated_keys_and_line_shift(self):
         self.make_report()
@@ -184,7 +298,7 @@ class 示例 {
                        'Scanned 1 class file(s) for forbidden API invocations (in 0.1s), 0 error(s).\n')
 
         output = Path('summary.md')
-        command = [sys.executable, summary.__file__, str(INVENTORY.parent), '20', 'production']
+        command = self.cli('--diagnostics', 'production', '20')
         env = dict(os.environ, GITHUB_STEP_SUMMARY=str(output))
         self.write(REPORT.parent / 'cognitive-20-tests.xml', '<ignored')
         result = subprocess.run(command, env=env, capture_output=True, encoding='utf-8')
@@ -193,6 +307,13 @@ class 示例 {
         self.assertIn('resource** · 0 findings · baseline missing', result.stdout)
         self.assertNotIn('PMD / tests', result.stdout)
         self.assertEqual(output.read_text().strip(), result.stdout.strip())
+
+        for level in ('15', '25'):
+            result = self.run_cli('--diagnostics', 'none', level, env=env)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn('PMD /', result.stdout)
+            self.assertIn('SpotBugs / blaster-core', result.stdout)
+            self.assertIn('Forbidden APIs / clock', result.stdout)
 
         resource = reports / 'forbiddenResourceScan.txt'
         for content in (None, 'broken'):

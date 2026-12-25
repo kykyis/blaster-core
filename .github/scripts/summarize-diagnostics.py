@@ -6,6 +6,7 @@ import html
 import os
 from pathlib import Path
 import re
+import stat
 import sys
 import xml.etree.ElementTree as ET
 
@@ -15,6 +16,31 @@ from diagnostic_pmd import ReportError, pmd, read_json, sha256
 
 QUALITY = Path('gradle/quality')
 HINT_LIMIT = 5
+REPORTS = Path('build/reports')
+INVENTORY = REPORTS / 'readability/inputs'
+ALL_SCOPES = ('production', 'tests', 'standalone', 'starter', 'tooling')
+PROFILES = {'all': ALL_SCOPES, 'production': ('production',), 'none': ()}
+LEVELS = {'15': '15', '20': '20', '25': '25'}
+
+
+def require_report(path):
+    # The checkout is private to the build. Reject existing redirections at every level.
+    current = Path('.')
+    for part in path.parts:
+        current /= part
+        info = current.lstat()
+        expected = stat.S_ISREG if current == path else stat.S_ISDIR
+        if not expected(info.st_mode) or (getattr(info, 'st_file_attributes', 0)
+                                          & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ReportError(f'Unsafe diagnostic path: {current}')
+    return path
+
+
+def read_pmd(report, scope):
+    require_report(report)
+    require_report(report.with_suffix('.xml.json'))
+    return pmd(report, scope, require_report(INVENTORY / f'{scope}.txt'))
+
 
 
 def spotbugs(report, scope):
@@ -224,7 +250,7 @@ def check_bytecode(reports, tool):
     errors = []
     for scope, path, read in bytecode_inputs(reports, tool):
         try:
-            data = read(path, scope)
+            data = read(require_report(path), scope)
             review_bytecode(tool, scope, data, path)
             lines.append(f'- {scope}: passed, {len(data[1])} findings')
         except (CoverageGap, OSError, ET.ParseError, AttributeError, KeyError, TypeError, ValueError) as error:
@@ -234,29 +260,31 @@ def check_bytecode(reports, tool):
     return lines
 
 
-def verify_inventory(inventory, scopes):
+def verify_inventory(scopes):
     expected = {p.as_posix() for p in Path('.').rglob('*.java')
                 if not {'.git', '.gradle', 'build'}.intersection(p.parts)}
     observed = Counter(path for scope in scopes
-                       for path in (inventory / f'{scope}.txt').read_text(encoding='utf-8').splitlines())
+                       for path in require_report(INVENTORY / f'{scope}.txt').read_text(encoding='utf-8').splitlines())
     if observed != Counter(expected):
-        delta = (Counter(expected) - observed) + (observed - Counter(expected))
-        raise ReportError(f'PMD input mismatch: {sorted(delta)[:HINT_LIMIT]}')
+        missing = sum((Counter(expected) - observed).values())
+        extra = sum((observed - Counter(expected)).values())
+        raise ReportError(f'PMD input mismatch: {missing} missing, {extra} unexpected')
 
 
 MANDATORY_PMD = {'CognitiveComplexity', 'NcssCount', 'DenseStatementBlock', 'ComplexLambdaBody'}
 
 
-def check_pmd(inventory, scopes):
+def check_pmd():
+    scopes = ALL_SCOPES
     approvals = read_json(QUALITY / 'pmd-approvals.json')
-    verify_pmd_inputs(inventory, scopes, approvals)
+    verify_pmd_inputs(scopes, approvals)
     lines = ['### Required PMD', '', '- Rules: ' + ', '.join(sorted(MANDATORY_PMD))]
     errors = []
     for scope in scopes:
         suffix = '' if scope == 'production' else f'-{scope}'
-        path = inventory.parent / f'cognitive-20{suffix}.xml'
+        path = INVENTORY.parent / f'cognitive-20{suffix}.xml'
         try:
-            data = pmd(path, scope, inventory / f'{scope}.txt')
+            data = read_pmd(path, scope)
             metadata, _, _ = data
             if set(metadata['rules']) != MANDATORY_PMD:
                 raise ReportError(f"Unexpected PMD rule set: {sorted(metadata['rules'])}")
@@ -269,16 +297,16 @@ def check_pmd(inventory, scopes):
     return lines
 
 
-def verify_pmd_inputs(inventory, pmd_scopes, approvals):
-    if set(pmd_scopes) != {'production', 'tests', 'starter', 'standalone', 'tooling'}:
+def verify_pmd_inputs(pmd_scopes, approvals):
+    if tuple(pmd_scopes) != ALL_SCOPES:
         raise ReportError('PMD review requires all five scopes')
-    verify_inventory(inventory, pmd_scopes)
+    verify_inventory(pmd_scopes)
     if any(group['scope'] not in pmd_scopes for group in approvals['groups']):
         raise ReportError('PMD approval outside the reviewed scopes')
 
 
-def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False):
-    reports = inventory.parent.parent
+def summarize(level, pmd_scopes, verify_approvals=False, review=False):
+    reports = REPORTS
     baseline_path = QUALITY / 'diagnostic-baseline.json'
     baseline = read_json(baseline_path) if baseline_path.exists() else {}
     compatible = baseline.get('schemaVersion') == 2
@@ -292,9 +320,6 @@ def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False
         scopes['Forbidden APIs'] = snapshot['scopes']['Forbidden APIs']
         lines.append(f"- Forbidden APIs baseline {quoted(snapshot['sha'])}")
 
-    def read_pmd(path, scope):
-        return pmd(path, scope, inventory / f'{scope}.txt')
-
     inputs = []
     for scope in pmd_scopes:
         suffix = '' if scope == 'production' else f'-{scope}'
@@ -304,10 +329,10 @@ def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False
 
     approvals = read_json(QUALITY / 'pmd-approvals.json') if verify_approvals or review else None
     if review:
-        verify_pmd_inputs(inventory, pmd_scopes, approvals)
+        verify_pmd_inputs(pmd_scopes, approvals)
     for tool, scope, path, read in inputs:
         try:
-            data = read(path, scope)
+            data = read(require_report(path), scope)
             lines.extend(comparison(tool, scope, data, scopes.get(tool, {}).get(scope)))
             if approvals is not None and tool == 'PMD':
                 approved, pending = audit(approvals, scope, data, require_clean=review)
@@ -326,22 +351,29 @@ def summarize(inventory, level, pmd_scopes, verify_approvals=False, review=False
 
 
 if __name__ == '__main__':
-    review = sys.argv[-1] == '--review'
+    args = sys.argv[1:]
+    review = args == ['--review']
     mandatory = {
         '--check-pmd': ('PMD', 'checkPmd'),
         '--check-forbidden': ('Forbidden APIs', 'checkForbiddenApis'),
         '--check-spotbugs': ('SpotBugs', 'checkSpotBugs'),
-    }.get(sys.argv[-1])
+    }.get(args[0]) if len(args) == 1 else None
+    if mandatory:
+        tool, task = mandatory
     status = 0
     try:
-        scopes = sys.argv[3:-1] if review or mandatory else sys.argv[3:]
+        if Path.cwd() != Path(__file__).resolve().parents[2]:
+            raise ReportError('Unsafe diagnostic path: run from the checkout root')
         if mandatory:
-            tool, task = mandatory
-            root = Path(sys.argv[1])
-            lines = check_pmd(root, scopes) if tool == 'PMD' else check_bytecode(root, tool)
+            lines = check_pmd() if tool == 'PMD' else check_bytecode(REPORTS, tool)
+        elif review:
+            lines = summarize('20', ALL_SCOPES, review=True)
+        elif (len(args) == 3 and args[0] == '--diagnostics'
+              and args[1] in PROFILES and args[2] in LEVELS):
+            lines = summarize(LEVELS[args[2]], PROFILES[args[1]],
+                              os.getenv('BLASTER_AUDIT_PMD') == 'true')
         else:
-            lines = summarize(Path(sys.argv[1]), sys.argv[2], scopes,
-                              os.getenv('BLASTER_AUDIT_PMD') == 'true', review)
+            raise ReportError('Invalid diagnostic arguments')
         summary = '\n'.join(lines) + '\n'
     except (OSError, ValueError, KeyError, TypeError) as error:
         if not mandatory:

@@ -1,3 +1,7 @@
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 import groovy.json.JsonOutput
 
 // A valid local report needs both Gradle input tracking and matching report bytes.
@@ -24,6 +28,27 @@ def spotBugsTasks = filesByTask.keySet().toList() - pmdTasks
 def forbiddenTasks = filesByTask.keySet().toList() - pmdTasks - spotBugsTasks
 
 def reports = layout.buildDirectory.dir('reports')
+// Python consumes only the standard checkout layout. Check before writing or reusing outputs.
+def validateOutputs = { files ->
+    if (layout.buildDirectory.get().asFile != new File(rootDir, 'build')) {
+        throw new GradleException('Diagnostics require the standard build directory')
+    }
+    files.each { output ->
+        def current = rootDir.toPath()
+        for (def component : current.relativize(output.toPath())) {
+            current = current.resolve(component)
+            try {
+                def attributes = Files.readAttributes(current, BasicFileAttributes, LinkOption.NOFOLLOW_LINKS)
+                if (!(current == output.toPath() ? attributes.regularFile : attributes.directory) ||
+                        attributes.other || attributes.symbolicLink) {
+                    throw new GradleException("Unsafe diagnostic path: ${current}")
+                }
+            } catch (NoSuchFileException ignored) {
+                break
+            }
+        }
+    }
+}
 def invocation = new java.util.concurrent.ConcurrentHashMap<String, String>()
 def fingerprint = { File file ->
     if (!file.isFile() || !file.length()) {
@@ -70,6 +95,7 @@ def configureProducer = { provider, List<File> files ->
         producer.outputs.file(receipt)
         producer.outputs.doNotCacheIf('Review receipts belong to this checkout') { true }
         producer.outputs.upToDateWhen {
+            validateOutputs(files)
             if (fresh.get().toBoolean() || !receipt.get().asFile.isFile() ||
                     files.any { !it.isFile() || !it.length() }) {
                 return false
@@ -85,6 +111,7 @@ def configureProducer = { provider, List<File> files ->
             true
         }
         producer.doFirst {
+            validateOutputs(files)
             invocation[name] = inputDigest(producer)
         }
         producer.doLast {
@@ -102,6 +129,7 @@ filesByTask.each { name, paths ->
     if (name == 'readabilityInputs') {
         // Discover new paths and changes of scope on every invocation.
         tasks.named(name) {
+            doFirst { validateOutputs(files) }
             doLast {
                 files.each { file -> invocation[file.absolutePath] = fingerprint(file) }
             }
@@ -202,9 +230,7 @@ def registerReview = { String name, boolean pmdOnly ->
             dependsOn 'spotBugsReport', 'forbiddenApisReport'
         }
         def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
-        commandLine([python, '.github/scripts/summarize-diagnostics.py',
-                     reports.get().dir('readability/inputs').asFile, '20'] + scopes +
-                     [pmdOnly ? '--check-pmd' : '--review'])
+        commandLine python, '.github/scripts/summarize-diagnostics.py', pmdOnly ? '--check-pmd' : '--review'
         doFirst {
             if (pmdOnly) {
                 verifyReports(pmdTasks, [tasks.named('compileReadabilityRules')])
@@ -224,7 +250,7 @@ def registerBytecodeCheck = { name, aggregate, scans, requiredCompilers, option 
         description = "Enforce approved bytecode rules and complete inputs for ${aggregate}."
         dependsOn aggregate
         def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
-        commandLine python, '.github/scripts/summarize-diagnostics.py', reports.get().asFile, option
+        commandLine python, '.github/scripts/summarize-diagnostics.py', option
         doFirst {
             verifyReports(scans, requiredCompilers)
         }
