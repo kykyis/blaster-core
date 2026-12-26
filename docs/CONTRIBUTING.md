@@ -30,6 +30,8 @@ Use JDK 25 via JAVA_HOME, Python 3 for check and diagnostics and the checked-in 
 
 See [README](../README.md) for platform verification and diagnostic profiles. Mandatory checks include compilation, formatting, architecture, required tests and the PMD, SpotBugs and Forbidden APIs rules listed in the [build instructions](../README.md#build). Investigate new findings and incomplete coverage. Follow the [approval policy](CODE_STYLE.md#changes-to-mandatory-checks) before changing protections or baselines.
 
+For performance-sensitive changes, follow the [Performance Verification Policy](PERFORMANCE_VERIFICATION.md). Include the Before/After comparison and evidence in the verification table. Record a reason for out-of-scope changes. Resolve inconclusive results before merge and link explicit owner approval for any accepted degradation.
+
 ## Pull requests and review
 
 Describe purpose, implementation, rationale, contract impact, tests and exact results, skipped checks, known limitations and breaking changes. Review correctness, lifecycle, concurrency, resource ownership, security, performance and compatibility where relevant. Do not mix unrelated work. CI failures must be investigated, not suppressed.

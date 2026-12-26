@@ -59,6 +59,14 @@ Use English for all project content, including code comments, Javadoc, documenta
 - Track diagnostic service runs separately from the required checks. Record the verified SHA, accepted evidence, and outstanding authorization or verification in the stage report when handing work to another session.
 - Follow the [mandatory check approval policy](docs/CODE_STYLE.md#changes-to-mandatory-checks) when changing a verification rule, its scope, or its exceptions.
 
+### Performance Verification
+
+All changes affecting performance-sensitive components
+MUST comply with [Performance Verification Policy](docs/PERFORMANCE_VERIFICATION.md).
+
+Required performance verification MUST NOT be skipped
+or marked as passed without supporting evidence.
+
 ## Contribution workflow and reporting
 
 Read [CONTRIBUTING.md](docs/CONTRIBUTING.md), [TESTING.md](docs/TESTING.md) and [ARCHITECTURE.md](docs/ARCHITECTURE.md) before implementation. The contribution guide is the source of truth for branch naming, commit naming, PR workflow and release conventions.

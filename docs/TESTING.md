@@ -12,7 +12,7 @@ For concurrency, coordinate events with latches or barriers and bounded waits. A
 
 ## Fixtures and performance
 
-Keep scenario data visible, isolate mutable fixtures, close resources and use loopback services where practical. Do not rely on external services for standard checks. For hot-path changes evaluate allocation, contention and throughput; use reproducible measurements when making performance claims. Do not impose benchmarks on unrelated changes.
+Keep scenario data visible, isolate mutable fixtures, close resources and use loopback services where practical. Do not rely on external services for standard checks. Follow the [Performance Verification Policy](PERFORMANCE_VERIFICATION.md) to decide when to measure and how to report a comparison.
 
 ## Verification
 
