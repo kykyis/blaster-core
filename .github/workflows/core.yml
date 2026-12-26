@@ -31,9 +31,10 @@ jobs:
           - platform: windows-x64
             runner: windows-2025
             mode: platform
-          - platform: macos-arm64
-            runner: macos-15
-            mode: platform
+          # Hosted ARM64 capacity is limited. Restore this entry before final release verification.
+          # - platform: macos-arm64
+          #   runner: macos-15
+          #   mode: platform
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
