@@ -127,23 +127,20 @@ class 示例 {
         self.complete_inventory()
         target = self.root / 'outside'
         target.mkdir(exist_ok=True)
-        self.write(target / 'secret.txt', 'private contents')
+        self.write(target / 'production.txt', 'private contents')
         link = self.root / 'build' / 'reports' / 'readability' / 'inputs'
         link.rename(self.root / f'original-{kind}')
 
         try:
             if kind == 'junction':
-                result = subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(target)],
-                                        capture_output=True)
-                if result.returncode:
-                    self.skipTest('Cannot create a Windows junction')
+                subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(target)], check=True)
             elif kind == 'directory':
                 link.symlink_to(target, target_is_directory=True)
             else:
                 link.mkdir()
-                (link / 'production.txt').symlink_to(target / 'secret.txt')
+                (link / 'production.txt').symlink_to(target / 'production.txt')
         except PermissionError as error:
-            if os.name != 'nt':
+            if os.name != 'nt' or kind == 'junction':
                 raise
             self.skipTest(f'Cannot create {kind} link: {error}')
         hook = self.root / 'audit'
@@ -162,9 +159,17 @@ sys.addaudithook(audit)
         marker = self.root / 'audit-marker'
         env = dict(os.environ, PYTHONPATH=str(hook), PYTHONDONTWRITEBYTECODE='1',
                    AUDIT_TARGET=str(target), AUDIT_MARKER=str(marker))
+        output = self.root / 'summary.md'
+        env['GITHUB_STEP_SUMMARY'] = str(output)
         try:
+            subprocess.run([sys.executable, '-c', "open('build/reports/readability/inputs/production.txt').close()"],
+                           env=env, check=True)
+            self.assertEqual(marker.read_bytes(), b'read')
+            marker.write_bytes(b'')
             for mode in ('--review', '--check-pmd'):
+                output.write_bytes(b'')
                 result = self.run_cli(mode, env=env)
+                self.assertNotIn('private contents', result.stdout + result.stderr + output.read_text(encoding='utf-8'))
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('Unsafe diagnostic path', result.stdout + result.stderr)
                 self.assertEqual(marker.read_bytes(), b'')

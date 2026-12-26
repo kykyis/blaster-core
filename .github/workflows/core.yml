@@ -63,6 +63,17 @@ jobs:
           BLASTER_LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash .github/scripts/lint-workflows.sh "$BLASTER_LINT_BASE"
 
+      - name: Verify diagnostic junctions
+        if: >-
+          runner.os == 'Windows' && github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[diagnostic-paths]')
+        run: |
+          python --version
+          java -version
+          python -B .github/scripts/test_diagnostic_summary.py -v DiagnosticFixtures.test_rejects_junction_before_reading
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B .github/scripts/test-diagnostic-paths.py
+
       - name: Measure diagnostic costs
         if: >-
           runner.os == 'Linux' && github.event_name == 'push' && !cancelled() &&
