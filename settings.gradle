@@ -22,3 +22,4 @@ include 'blaster-data-local'
 
 include 'blaster-data-jdbc'
 include 'architecture-tests'
+include 'benchmarks'

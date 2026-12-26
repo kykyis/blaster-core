@@ -120,9 +120,11 @@ A technical error fails the command before publication. For individual reports, 
 `readabilityCalibration`, `spotBugsReport` or `forbiddenApisReport` directly.
 
 The [Core verification workflow](.github/workflows/core.yml) runs the full `check` on Linux x64 and
-`./gradlew platformCheck assemble :blaster-cli:installDist` on macOS ARM64. On Windows x64, it runs the
-same platform tasks with `gradlew.bat`. The platform profile includes the product tests and the acceptance
-tests for the unpacked CLI on loopback. Spotless and ArchUnit run in the full profile.
+`gradlew.bat platformCheck assemble :blaster-cli:installDist` on Windows x64. Hosted macOS ARM64
+verification is temporarily paused due to runner availability and must resume before final release
+verification. On macOS, run `./gradlew platformCheck assemble :blaster-cli:installDist` locally.
+The platform profile includes the product tests and acceptance tests for the unpacked CLI on loopback.
+Spotless and ArchUnit run in the full profile.
 
 Run `./gradlew check -Pcoverage coverageReport` to produce the Linux profile's JaCoCo reports locally.
 The aggregate XML is `build/reports/jacoco/aggregate/coverage.xml`. Each product module writes
@@ -131,6 +133,11 @@ CLI processes started as separate JVMs are outside the coverage scope.
 
 Run `bash .github/scripts/lint-workflows.sh` on Linux x64 or macOS to validate GitHub Actions
 workflows with the pinned actionlint release. CI requires lint when workflow or lint files change.
+
+Core verification and Sonar restore public Gradle dependency files from the default branch.
+Only successful Core pushes to `kykyis/blaster-core` on `main` save a new entry. A missing cache
+falls back to normal downloads. These workflows leave the Wrapper distribution, compiled scripts
+and task outputs out of the cache. Dependency submission and CodeQL manage their own caches.
 
 The workflow records the verified commit, required tasks, and diagnostic findings in Job Summary.
 JUnit XML, the distribution ZIP, and CLI logs stay in the checkout used for the build. Local CLI logs
@@ -164,6 +171,47 @@ legacy unprefixed numeric tags; use the v-prefixed convention for new releases. 
 accumulated changes before pushing the next release tag; the release analysis establishes the next
 Sonar Previous version period. Check the server Quality Gate and analysis SHA separately from the
 workflow result. The local `check` and Core verification matrix run independently.
+
+## Measure action execution locally
+
+Set `JAVA_HOME` to JDK 25 and run from a clean checkout on an idle machine with a stable power source.
+These manual tasks use JMH 1.37. The standard build and CI do not run them.
+
+```sh
+./gradlew :benchmarks:jmhSmoke
+./gradlew :benchmarks:jmh
+```
+
+The smoke test checks discovery and execution with `observer=none`, one thread, one fork,
+one second of warmup and one second of measurement. Look for one positive finite average in
+`benchmarks/build/reports/jmh/smoke.json` with JDK 25 and `ActionExecutionBenchmark.execute`.
+
+The second command creates a new UTC-stamped directory with a unique suffix under
+`benchmarks/build/reports/jmh/`. Each pass runs both observers on one thread with three fresh
+forks per observer. Each fork warms up for five one-second iterations and measures five more.
+All passes use fail-on-error. Allow a little over three minutes per series.
+
+| File | JMH options | Read from JSON |
+| --- | --- | --- |
+| throughput.json | `-bm thrpt -tu s` | ops/s |
+| latency.json | `-bm avgt -tu ns` | ns/op |
+| allocation.json | `-bm thrpt -tu s -prof gc` | `gc.alloc.rate` in MB/sec and `gc.alloc.rate.norm` in B/op |
+
+One invocation executes a successful measured HTTP action, marks one attempt, checks an alternating
+200 or 204 status and returns the last result. There is no network traffic. Each iteration starts
+with fresh thread-local state and one untimed priming call. Teardown checks result counts and success.
+With `http`, it also freezes the HTTP metrics and checks starts, attempts and successes including
+the priming call. With `none`, the executor uses the no-op observer.
+
+JMH times the whole invocation, including result publication and bookkeeping after the internal
+action timer stops. The difference includes observer work and JVM optimization effects. The GC
+profiler can include fixture and JVM allocations. These averages cannot establish p99, network
+latency or whole-engine capacity.
+
+Before cleaning, preserve the three JSON files including raw fork samples, console log, revision,
+working tree status, machine and JVM settings, power and load conditions, and SHA-256 checksums.
+Verify both rows and all 15 samples per metric and observer. If GC metrics are missing, record them
+as unavailable, check profiler support and rerun the series. Compare only matching profiles and conditions.
 
 ## Java package imports
 

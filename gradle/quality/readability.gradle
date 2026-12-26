@@ -213,8 +213,7 @@ tasks.register('diagnostics', Exec) {
     }
     def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
     environment 'BLASTER_AUDIT_PMD', (profile != 'none' && pilot == 'all' && reportLevel.get() == '20').toString()
-    commandLine([python, '.github/scripts/summarize-diagnostics.py', inventoryDirectory.get().asFile,
-                 reportLevel.get()] + (profile == 'none' ? [] : productionOnly ? ['production'] : scopeNames))
+    commandLine python, '.github/scripts/summarize-diagnostics.py', '--diagnostics', profile, reportLevel.get()
 }
 
 tasks.register('readabilityFixtureReport', JavaExec) {

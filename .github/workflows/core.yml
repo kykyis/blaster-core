@@ -31,9 +31,10 @@ jobs:
           - platform: windows-x64
             runner: windows-2025
             mode: platform
-          - platform: macos-arm64
-            runner: macos-15
-            mode: platform
+          # Hosted ARM64 capacity is limited. Restore this entry before final release verification.
+          # - platform: macos-arm64
+          #   runner: macos-15
+          #   mode: platform
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -44,7 +45,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: gradle
+
+      - name: Restore public Gradle dependencies
+        id: dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: gradle-public-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/build.gradle', 'settings.gradle', 'gradle.properties', 'gradle/quality/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-public-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Verify Core
         id: verify
@@ -63,6 +71,17 @@ jobs:
           BLASTER_LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash .github/scripts/lint-workflows.sh "$BLASTER_LINT_BASE"
 
+      - name: Verify diagnostic junctions
+        if: >-
+          runner.os == 'Windows' && github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[diagnostic-paths]')
+        run: |
+          python --version
+          java -version
+          python -B .github/scripts/test_diagnostic_summary.py -v DiagnosticFixtures.test_rejects_junction_before_reading
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B .github/scripts/test-diagnostic-paths.py
+
       - name: Measure diagnostic costs
         if: >-
           runner.os == 'Linux' && github.event_name == 'push' && !cancelled() &&
@@ -73,3 +92,13 @@ jobs:
       - name: Probe mandatory guardrail failures
         if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'
         run: bash .github/scripts/probe-guardrails.sh
+
+      - name: Save public Gradle dependencies
+        if: >-
+          success() && github.repository == 'kykyis/blaster-core' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          steps.dependencies.outputs.cache-hit != 'true' && steps.dependencies.outputs.cache-primary-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
