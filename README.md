@@ -120,9 +120,11 @@ A technical error fails the command before publication. For individual reports, 
 `readabilityCalibration`, `spotBugsReport` or `forbiddenApisReport` directly.
 
 The [Core verification workflow](.github/workflows/core.yml) runs the full `check` on Linux x64 and
-`./gradlew platformCheck assemble :blaster-cli:installDist` on macOS ARM64. On Windows x64, it runs the
-same platform tasks with `gradlew.bat`. The platform profile includes the product tests and the acceptance
-tests for the unpacked CLI on loopback. Spotless and ArchUnit run in the full profile.
+`gradlew.bat platformCheck assemble :blaster-cli:installDist` on Windows x64. Hosted macOS ARM64
+verification is temporarily paused due to runner availability and must resume before final release
+verification. On macOS, run `./gradlew platformCheck assemble :blaster-cli:installDist` locally.
+The platform profile includes the product tests and acceptance tests for the unpacked CLI on loopback.
+Spotless and ArchUnit run in the full profile.
 
 Run `./gradlew check -Pcoverage coverageReport` to produce the Linux profile's JaCoCo reports locally.
 The aggregate XML is `build/reports/jacoco/aggregate/coverage.xml`. Each product module writes

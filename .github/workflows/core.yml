@@ -31,9 +31,10 @@ jobs:
           - platform: windows-x64
             runner: windows-2025
             mode: platform
-          - platform: macos-arm64
-            runner: macos-15
-            mode: platform
+          # Hosted ARM64 capacity is limited. Restore this entry before final release verification.
+          # - platform: macos-arm64
+          #   runner: macos-15
+          #   mode: platform
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -62,6 +63,17 @@ jobs:
         env:
           BLASTER_LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: bash .github/scripts/lint-workflows.sh "$BLASTER_LINT_BASE"
+
+      - name: Verify diagnostic junctions
+        if: >-
+          runner.os == 'Windows' && github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[diagnostic-paths]')
+        run: |
+          python --version
+          java -version
+          python -B .github/scripts/test_diagnostic_summary.py -v DiagnosticFixtures.test_rejects_junction_before_reading
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B .github/scripts/test-diagnostic-paths.py
 
       - name: Measure diagnostic costs
         if: >-

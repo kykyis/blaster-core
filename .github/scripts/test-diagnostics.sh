@@ -22,6 +22,19 @@ check_inventory() {
     cat "$inventory"/{production,tests,starter,standalone,tooling}.txt | sort | diff -u expected.txt -
 }
 
+# The producer must reject redirection before deleting or writing any lists.
+mkdir -p build/reports/readability sibling
+printf 'unchanged\n' > sibling/production.txt
+ln -s "$checkout/sibling" "$inventory"
+if ./gradlew --offline readabilityInputs > producer.log 2>&1; then
+    echo 'Expected rejection of a redirected inventory' >&2
+    exit 1
+fi
+grep -F 'Unsafe diagnostic path' producer.log
+grep -Fx 'unchanged' sibling/production.txt
+test "$(find sibling -type f | wc -l)" -eq 1
+unlink "$inventory"
+
 scan readabilityFixtureReport
 python3 .github/scripts/probe-readability.py --pilot all
 check_inventory

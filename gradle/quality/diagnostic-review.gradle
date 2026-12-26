@@ -1,3 +1,7 @@
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 import groovy.json.JsonOutput
 
 // A valid local report needs both Gradle input tracking and matching report bytes.
@@ -24,6 +28,42 @@ def spotBugsTasks = filesByTask.keySet().toList() - pmdTasks
 def forbiddenTasks = filesByTask.keySet().toList() - pmdTasks - spotBugsTasks
 
 def reports = layout.buildDirectory.dir('reports')
+// Python consumes only the standard checkout layout. Check before writing or reusing outputs.
+def validateOutputs = { files ->
+    if (layout.buildDirectory.get().asFile != new File(rootDir, 'build')) {
+        throw new GradleException('Diagnostics require the standard build directory')
+    }
+    files.each { output ->
+        def current = rootDir.toPath()
+        for (def component : current.relativize(output.toPath())) {
+            current = current.resolve(component)
+            try {
+                def attributes = Files.readAttributes(current, BasicFileAttributes, LinkOption.NOFOLLOW_LINKS)
+                if (!(current == output.toPath() ? attributes.regularFile : attributes.directory) ||
+                        attributes.other || attributes.symbolicLink) {
+                    throw new GradleException("Unsafe diagnostic path: ${current}")
+                }
+            } catch (NoSuchFileException ignored) {
+                break
+            }
+        }
+    }
+}
+// Check before Gradle handles declared outputs (including cache restores), and again at I/O.
+def validateReceipt = { owner, File receipt ->
+    if (owner.layout.buildDirectory.get().asFile != new File(owner.projectDir, 'build') ||
+            !receipt.toPath().startsWith(rootDir.toPath())) {
+        throw new GradleException('Diagnostics require the standard build directory')
+    }
+    validateOutputs([receipt])
+}
+def guardReceipt = { task, owner, File receipt ->
+    task.outputs.file(receipt)
+    task.onlyIf("Safe diagnostic receipt path: ${receipt}") {
+        validateReceipt(owner, receipt)
+        true
+    }
+}
 def invocation = new java.util.concurrent.ConcurrentHashMap<String, String>()
 def fingerprint = { File file ->
     if (!file.isFile() || !file.length()) {
@@ -58,7 +98,7 @@ def producers = [:]
 def configureProducer = { provider, List<File> files ->
     def name = provider.name
     producers[name] = provider
-    def receipt = layout.buildDirectory.file("diagnostic-review/${name}.json")
+    def receipt = layout.buildDirectory.file("diagnostic-review/${name}.json").get().asFile
     def capture = {
         files.collectEntries { file -> [(file.absolutePath): fingerprint(file)] }
     }
@@ -67,17 +107,20 @@ def configureProducer = { provider, List<File> files ->
         producer.inputs.property('reviewJavaHome', System.getProperty('java.home'))
         producer.inputs.property('reviewJavaVersion', System.getProperty('java.runtime.version'))
         producer.inputs.property('reviewJavaVendor', System.getProperty('java.vendor'))
-        producer.outputs.file(receipt)
+        guardReceipt(producer, rootProject, receipt)
         producer.outputs.doNotCacheIf('Review receipts belong to this checkout') { true }
         producer.outputs.upToDateWhen {
-            if (fresh.get().toBoolean() || !receipt.get().asFile.isFile() ||
+            validateOutputs(files)
+            validateReceipt(rootProject, receipt)
+            if (fresh.get().toBoolean() || !receipt.isFile() ||
                     files.any { !it.isFile() || !it.length() }) {
                 return false
             }
             def current = capture()
             def inputsHash = inputDigest(producer)
             def expected = JsonOutput.toJson([inputs: inputsHash, reports: current])
-            if (receipt.get().asFile.getText('UTF-8') != expected) {
+            validateReceipt(rootProject, receipt)
+            if (receipt.getText('UTF-8') != expected) {
                 return false
             }
             invocation[name] = inputsHash
@@ -85,13 +128,14 @@ def configureProducer = { provider, List<File> files ->
             true
         }
         producer.doFirst {
+            validateOutputs(files)
             invocation[name] = inputDigest(producer)
         }
         producer.doLast {
             def current = capture()
-            def output = receipt.get().asFile
-            output.parentFile.mkdirs()
-            output.setText(JsonOutput.toJson([inputs: invocation[name], reports: current]), 'UTF-8')
+            validateReceipt(rootProject, receipt)
+            receipt.parentFile.mkdirs()
+            receipt.setText(JsonOutput.toJson([inputs: invocation[name], reports: current]), 'UTF-8')
             invocation.putAll(current)
         }
     }
@@ -102,6 +146,7 @@ filesByTask.each { name, paths ->
     if (name == 'readabilityInputs') {
         // Discover new paths and changes of scope on every invocation.
         tasks.named(name) {
+            doFirst { validateOutputs(files) }
             doLast {
                 files.each { file -> invocation[file.absolutePath] = fingerprint(file) }
             }
@@ -129,13 +174,15 @@ compilers.each { provider ->
         def sources = providers.provider { fileDigest(compiler.source.files) }
         compiler.inputs.property('reviewSourceDigest', sources)
         def receipt = compileReceipt(compiler)
-        compiler.outputs.file(receipt)
+        guardReceipt(compiler, compiler.project, receipt)
         compiler.doFirst {
             invocation[compiler.path] = sources.get()
         }
         compiler.doLast {
+            def evidence = compileEvidence(compiler, invocation[compiler.path])
+            validateReceipt(compiler.project, receipt)
             receipt.parentFile.mkdirs()
-            receipt.setText(compileEvidence(compiler, invocation[compiler.path]), 'UTF-8')
+            receipt.setText(evidence, 'UTF-8')
         }
     }
 }
@@ -147,6 +194,7 @@ def verifyCompilation = { compiler ->
     }
     def receipt = compileReceipt(compiler)
     def current = compileEvidence(compiler, fileDigest(compiler.source.files))
+    validateReceipt(compiler.project, receipt)
     if (!receipt.isFile() || receipt.getText('UTF-8') != current) {
         throw new GradleException("Stale ${compiler.path} output. Run ./gradlew --rerun-tasks reviewDiagnostics")
     }
@@ -202,9 +250,7 @@ def registerReview = { String name, boolean pmdOnly ->
             dependsOn 'spotBugsReport', 'forbiddenApisReport'
         }
         def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
-        commandLine([python, '.github/scripts/summarize-diagnostics.py',
-                     reports.get().dir('readability/inputs').asFile, '20'] + scopes +
-                     [pmdOnly ? '--check-pmd' : '--review'])
+        commandLine python, '.github/scripts/summarize-diagnostics.py', pmdOnly ? '--check-pmd' : '--review'
         doFirst {
             if (pmdOnly) {
                 verifyReports(pmdTasks, [tasks.named('compileReadabilityRules')])
@@ -224,7 +270,7 @@ def registerBytecodeCheck = { name, aggregate, scans, requiredCompilers, option 
         description = "Enforce approved bytecode rules and complete inputs for ${aggregate}."
         dependsOn aggregate
         def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
-        commandLine python, '.github/scripts/summarize-diagnostics.py', reports.get().asFile, option
+        commandLine python, '.github/scripts/summarize-diagnostics.py', option
         doFirst {
             verifyReports(scans, requiredCompilers)
         }
