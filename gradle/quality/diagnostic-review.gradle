@@ -49,6 +49,21 @@ def validateOutputs = { files ->
         }
     }
 }
+// Check before Gradle handles declared outputs (including cache restores), and again at I/O.
+def validateReceipt = { owner, File receipt ->
+    if (owner.layout.buildDirectory.get().asFile != new File(owner.projectDir, 'build') ||
+            !receipt.toPath().startsWith(rootDir.toPath())) {
+        throw new GradleException('Diagnostics require the standard build directory')
+    }
+    validateOutputs([receipt])
+}
+def guardReceipt = { task, owner, File receipt ->
+    task.outputs.file(receipt)
+    task.onlyIf("Safe diagnostic receipt path: ${receipt}") {
+        validateReceipt(owner, receipt)
+        true
+    }
+}
 def invocation = new java.util.concurrent.ConcurrentHashMap<String, String>()
 def fingerprint = { File file ->
     if (!file.isFile() || !file.length()) {
@@ -83,7 +98,7 @@ def producers = [:]
 def configureProducer = { provider, List<File> files ->
     def name = provider.name
     producers[name] = provider
-    def receipt = layout.buildDirectory.file("diagnostic-review/${name}.json")
+    def receipt = layout.buildDirectory.file("diagnostic-review/${name}.json").get().asFile
     def capture = {
         files.collectEntries { file -> [(file.absolutePath): fingerprint(file)] }
     }
@@ -92,18 +107,20 @@ def configureProducer = { provider, List<File> files ->
         producer.inputs.property('reviewJavaHome', System.getProperty('java.home'))
         producer.inputs.property('reviewJavaVersion', System.getProperty('java.runtime.version'))
         producer.inputs.property('reviewJavaVendor', System.getProperty('java.vendor'))
-        producer.outputs.file(receipt)
+        guardReceipt(producer, rootProject, receipt)
         producer.outputs.doNotCacheIf('Review receipts belong to this checkout') { true }
         producer.outputs.upToDateWhen {
             validateOutputs(files)
-            if (fresh.get().toBoolean() || !receipt.get().asFile.isFile() ||
+            validateReceipt(rootProject, receipt)
+            if (fresh.get().toBoolean() || !receipt.isFile() ||
                     files.any { !it.isFile() || !it.length() }) {
                 return false
             }
             def current = capture()
             def inputsHash = inputDigest(producer)
             def expected = JsonOutput.toJson([inputs: inputsHash, reports: current])
-            if (receipt.get().asFile.getText('UTF-8') != expected) {
+            validateReceipt(rootProject, receipt)
+            if (receipt.getText('UTF-8') != expected) {
                 return false
             }
             invocation[name] = inputsHash
@@ -116,9 +133,9 @@ def configureProducer = { provider, List<File> files ->
         }
         producer.doLast {
             def current = capture()
-            def output = receipt.get().asFile
-            output.parentFile.mkdirs()
-            output.setText(JsonOutput.toJson([inputs: invocation[name], reports: current]), 'UTF-8')
+            validateReceipt(rootProject, receipt)
+            receipt.parentFile.mkdirs()
+            receipt.setText(JsonOutput.toJson([inputs: invocation[name], reports: current]), 'UTF-8')
             invocation.putAll(current)
         }
     }
@@ -157,13 +174,15 @@ compilers.each { provider ->
         def sources = providers.provider { fileDigest(compiler.source.files) }
         compiler.inputs.property('reviewSourceDigest', sources)
         def receipt = compileReceipt(compiler)
-        compiler.outputs.file(receipt)
+        guardReceipt(compiler, compiler.project, receipt)
         compiler.doFirst {
             invocation[compiler.path] = sources.get()
         }
         compiler.doLast {
+            def evidence = compileEvidence(compiler, invocation[compiler.path])
+            validateReceipt(compiler.project, receipt)
             receipt.parentFile.mkdirs()
-            receipt.setText(compileEvidence(compiler, invocation[compiler.path]), 'UTF-8')
+            receipt.setText(evidence, 'UTF-8')
         }
     }
 }
@@ -175,6 +194,7 @@ def verifyCompilation = { compiler ->
     }
     def receipt = compileReceipt(compiler)
     def current = compileEvidence(compiler, fileDigest(compiler.source.files))
+    validateReceipt(compiler.project, receipt)
     if (!receipt.isFile() || receipt.getText('UTF-8') != current) {
         throw new GradleException("Stale ${compiler.path} output. Run ./gradlew --rerun-tasks reviewDiagnostics")
     }
