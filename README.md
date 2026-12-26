@@ -134,6 +134,11 @@ CLI processes started as separate JVMs are outside the coverage scope.
 Run `bash .github/scripts/lint-workflows.sh` on Linux x64 or macOS to validate GitHub Actions
 workflows with the pinned actionlint release. CI requires lint when workflow or lint files change.
 
+Core verification and Sonar restore public Gradle dependency files from the default branch.
+Only successful Core pushes to `kykyis/blaster-core` on `main` save a new entry. A missing cache
+falls back to normal downloads. These workflows leave the Wrapper distribution, compiled scripts
+and task outputs out of the cache. Dependency submission and CodeQL manage their own caches.
+
 The workflow records the verified commit, required tasks, and diagnostic findings in Job Summary.
 JUnit XML, the distribution ZIP, and CLI logs stay in the checkout used for the build. Local CLI logs
 are under `blaster-cli/build/reports/cli-acceptance/`.

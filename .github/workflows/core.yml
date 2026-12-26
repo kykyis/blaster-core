@@ -45,7 +45,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: gradle
+
+      - name: Restore public Gradle dependencies
+        id: dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: gradle-public-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/build.gradle', 'settings.gradle', 'gradle.properties', 'gradle/quality/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-public-v1-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Verify Core
         id: verify
@@ -85,3 +92,13 @@ jobs:
       - name: Probe mandatory guardrail failures
         if: runner.os == 'Linux' && github.event_name == 'push' && github.ref_name == 'codex/gri-13-ci'
         run: bash .github/scripts/probe-guardrails.sh
+
+      - name: Save public Gradle dependencies
+        if: >-
+          success() && github.repository == 'kykyis/blaster-core' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          steps.dependencies.outputs.cache-hit != 'true' && steps.dependencies.outputs.cache-primary-key != ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/modules-2/files-2.1
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
