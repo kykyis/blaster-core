@@ -3,17 +3,14 @@ name: Core verification
 on:
   push:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
 
-concurrency:
-  group: core-verification-${{ github.sha }}
-  cancel-in-progress: false
-
 jobs:
   linux:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: Core ${{ github.event_name }} (linux-x64)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -114,7 +111,7 @@ jobs:
         run: python .github/scripts/core_result.py
 
   windows:
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    name: Core ${{ github.event_name }} (windows-x64)
     runs-on: windows-2025
     timeout-minutes: 20
     env:
@@ -125,3 +122,48 @@ jobs:
     outputs:
       confirmation: ${{ steps.confirm.outputs.confirmation }}
     steps: *verification
+
+  required:
+    name: ${{ github.event_name == 'pull_request' && 'Core required' || 'Core push (no PR decision)' }}
+    if: always() && github.event_name == 'pull_request'
+    needs: [linux, windows]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Reject a cancelled workflow
+        if: cancelled()
+        run: exit 1
+
+      - name: Require both platform confirmations
+        if: always()
+        shell: python
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          import json
+          import os
+
+          results = json.loads(os.environ['RESULTS'])
+          sha = os.environ['GITHUB_SHA']
+          run = os.environ['GITHUB_RUN_ID']
+          attempt = os.environ['GITHUB_RUN_ATTEMPT']
+          profiles = {'linux': 'Linux-X64:linux', 'windows': 'Windows-X64:platform'}
+          passed = set(results) == set(profiles)
+          lines = ['## Core required', '', f'- Merge SHA `{sha}`',
+                   f"- Head SHA `{os.environ['HEAD_SHA']}`", f"- Base SHA `{os.environ['BASE_SHA']}`",
+                   f'- Run {run}, attempt {attempt}']
+          for job, profile in profiles.items():
+              result = results.get(job, {})
+              expected = f'{profile}:{sha}:{run}:{attempt}'
+              confirmed = result.get('outputs', {}).get('confirmation') == expected
+              status = result.get('result', 'missing')
+              lines.append(f'- {profile}: {status}, confirmed: {confirmed}')
+              passed = passed and status == 'success' and confirmed
+          summary = '\n'.join(lines)
+          print(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
+              print(summary, file=output)
+          if not passed:
+              raise SystemExit('Core requires both successful jobs from this attempt')

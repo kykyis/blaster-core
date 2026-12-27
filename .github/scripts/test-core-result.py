@@ -8,6 +8,7 @@ from pathlib import Path
 import runpy
 import subprocess
 import tempfile
+import textwrap
 import unittest
 from unittest.mock import patch
 
@@ -76,6 +77,37 @@ class CoreResults(unittest.TestCase):
             os.environ['RUNNER_OS'] = 'Windows'
             self.assertEqual(verify('platform'), 0)
             publish.assert_called_once_with('verified', core.identity('Windows'))
+
+
+    def test_pr_decision(self):
+        workflow = Path(__file__).resolve().parents[1] / 'workflows/core.yml'
+        script = workflow.read_text().split('  required:\n', 1)[1].split('        run: |\n', 1)[1]
+        decision = compile(textwrap.dedent(script), str(workflow), 'exec')
+        os.environ.update(HEAD_SHA='b' * 40, BASE_SHA='c' * 40,
+                          GITHUB_STEP_SUMMARY=str(self.output))
+
+        def evaluate(results):
+            os.environ['RESULTS'] = json.dumps(results)
+            with contextlib.redirect_stdout(io.StringIO()):
+                exec(decision, {})
+
+        jobs = {os_name.lower(): {'result': 'success', 'outputs': {'confirmation': core.identity(os_name)}}
+                for os_name in core.PROFILES}
+        evaluate(jobs)
+        self.assertRaises(SystemExit, evaluate, {})
+        for job, data in jobs.items():
+            other = 'windows' if job == 'linux' else 'linux'
+            self.assertRaises(SystemExit, evaluate, {job: data})
+            self.assertRaises(SystemExit, evaluate, {job: data, other: data})
+            for status in ('failure', 'skipped', 'neutral', 'cancelled', 'timed_out', 'pending', ''):
+                with self.subTest(job=job, status=status):
+                    self.assertRaises(SystemExit, evaluate, {**jobs, job: {**data, 'result': status}})
+            for outputs in ({}, {'confirmation': ''}):
+                self.assertRaises(SystemExit, evaluate, {**jobs, job: {**data, 'outputs': outputs}})
+        for key, value in [('GITHUB_SHA', 'd' * 40), ('GITHUB_RUN_ATTEMPT', '3'),
+                           ('GITHUB_RUN_ID', '456')]:
+            with patch.dict(os.environ, {key: value}):
+                self.assertRaises(SystemExit, evaluate, jobs)
 
 
 if __name__ == '__main__':
