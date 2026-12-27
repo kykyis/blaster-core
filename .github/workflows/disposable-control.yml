@@ -1,0 +1,9 @@
+name: Disposable other check
+on: pull_request
+permissions: {}
+jobs:
+  control:
+    name: Core required
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo 'Disposable check in an isolated PR'
