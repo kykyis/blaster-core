@@ -12,36 +12,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify:
-    # The push check already verifies the head SHA of a same-repository PR.
+  linux:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
+      BLASTER_MODE: linux
+      BLASTER_CHECK_NAME: Verify (linux-x64)
       BLASTER_USE_REPO1: 'false'
-      BLASTER_CHECK_NAME: Verify (${{ matrix.platform }})
       BLASTER_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: linux-x64
-            runner: ubuntu-24.04
-            mode: linux
-          - platform: windows-x64
-            runner: windows-2025
-            mode: platform
-          # Hosted ARM64 capacity is limited. Restore this entry before final release verification.
-          # - platform: macos-arm64
-          #   runner: macos-15
-          #   mode: platform
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+    outputs:
+      confirmation: ${{ steps.confirm.outputs.confirmation }}
+    steps: &verification
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+      - id: java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '25'
@@ -54,9 +44,16 @@ jobs:
           key: gradle-public-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/build.gradle', 'settings.gradle', 'gradle.properties', 'gradle/quality/*.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-public-v1-${{ runner.os }}-${{ runner.arch }}-
 
+      - name: Test Core verification
+        id: fixtures
+        if: runner.os == 'Linux'
+        run: python -B .github/scripts/test-core-result.py
+
       - name: Verify Core
         id: verify
-        run: python .github/scripts/verify-core.py ${{ matrix.mode }}
+        env:
+          BLASTER_RECORD_CORE: 'true'
+        run: python .github/scripts/verify-core.py ${{ env.BLASTER_MODE }}
 
       - name: Report skipped verification
         if: always() && steps.verify.outcome == 'skipped'
@@ -66,6 +63,7 @@ jobs:
             "$BLASTER_CHECK_NAME" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Lint changed workflows
+        id: lint
         if: runner.os == 'Linux' && !cancelled()
         env:
           BLASTER_LINT_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -102,3 +100,28 @@ jobs:
         with:
           path: ~/.gradle/caches/modules-2/files-2.1
           key: ${{ steps.dependencies.outputs.cache-primary-key }}
+
+      - name: Confirm Core verification
+        id: confirm
+        env:
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          JAVA: ${{ steps.java.outcome }}
+          DEPENDENCIES: ${{ steps.dependencies.outcome }}
+          FIXTURES: ${{ steps.fixtures.outcome }}
+          VERIFY: ${{ steps.verify.outcome }}
+          VERIFIED: ${{ steps.verify.outputs.verified }}
+          LINT: ${{ steps.lint.outcome }}
+        run: python .github/scripts/core_result.py
+
+  windows:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      BLASTER_MODE: platform
+      BLASTER_CHECK_NAME: Verify (windows-x64)
+      BLASTER_USE_REPO1: 'false'
+      BLASTER_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    outputs:
+      confirmation: ${{ steps.confirm.outputs.confirmation }}
+    steps: *verification

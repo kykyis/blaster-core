@@ -10,6 +10,8 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
+from core_result import record_verification
+
 
 def failed_test_names(root):
     failures = []
@@ -102,6 +104,8 @@ def verify(mode):
     if summary_path := os.getenv('GITHUB_STEP_SUMMARY'):
         with open(summary_path, 'a', encoding='utf-8') as output:
             output.write(summary)
+    if passed and os.getenv('BLASTER_RECORD_CORE') == 'true':
+        record_verification(mode, sha)
     return 0 if passed else 1
 
 

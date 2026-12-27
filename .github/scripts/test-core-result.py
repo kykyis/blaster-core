@@ -1,0 +1,82 @@
+"""Regression fixtures for the Core workflow outputs."""
+
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import core_result as core
+
+
+verify = runpy.run_path(str(Path(__file__).with_name('verify-core.py')))['verify']
+SHA = 'a' * 40
+
+
+class CoreResults(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.output = Path(directory.name) / 'outputs'
+        environment = patch.dict(os.environ, {
+            'GITHUB_SHA': SHA, 'GITHUB_RUN_ID': '123', 'GITHUB_RUN_ATTEMPT': '2',
+            'GITHUB_OUTPUT': str(self.output), 'RUNNER_OS': 'Linux', 'RUNNER_ARCH': 'X64',
+            'BLASTER_RECORD_CORE': 'true', 'GITHUB_REPOSITORY': 'owner/project',
+            'GITHUB_SERVER_URL': 'https://github.com', 'CHECKOUT': 'success', 'JAVA': 'success',
+            'DEPENDENCIES': 'success', 'VERIFY': 'success', 'FIXTURES': 'success', 'LINT': 'success',
+        }, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def test_platform_outputs(self):
+        for platform, mode in core.PROFILES.items():
+            os.environ['RUNNER_OS'] = platform
+            core.record_verification(mode, SHA)
+            os.environ['VERIFIED'] = self.output.read_text().splitlines()[-1].split('=', 1)[1]
+            core.confirm()
+        confirmations = [line for line in self.output.read_text().splitlines() if line.startswith('confirmation=')]
+        self.assertEqual(confirmations, [f'confirmation=Linux-X64:linux:{SHA}:123:2',
+                                         f'confirmation=Windows-X64:platform:{SHA}:123:2'])
+
+    def test_required_step(self):
+        os.environ['VERIFIED'] = core.identity('Linux')
+        for step in ('CHECKOUT', 'JAVA', 'DEPENDENCIES', 'VERIFY', 'FIXTURES', 'LINT'):
+            for outcome in ('failure', 'skipped'):
+                with self.subTest(step=step, outcome=outcome), patch.dict(os.environ, {step: outcome}):
+                    self.assertRaises(ValueError, core.confirm)
+        self.assertFalse(self.output.exists())
+
+    def test_wrong_identity(self):
+        self.assertRaises(ValueError, core.record_verification, 'linux', 'b' * 40)
+        self.assertRaises(ValueError, core.record_verification, 'platform', SHA)
+        for value in ('', core.identity('Windows'), core.identity('Linux')[:-1] + '1'):
+            os.environ['VERIFIED'] = value
+            self.assertRaises(ValueError, core.confirm)
+        self.assertFalse(self.output.exists())
+
+    def test_incomplete_build(self):
+        def gradle(*args, env, **kwargs):
+            Path(env['BLASTER_CI_OUTCOMES']).write_text(json.dumps(outcomes))
+            return subprocess.CompletedProcess(args, 0)
+
+        original = Path.cwd()
+        self.addCleanup(os.chdir, original)
+        os.chdir(self.output.parent)
+        with patch('subprocess.check_output', return_value=SHA), patch('subprocess.run', gradle), \
+                patch('core_result.publish') as publish, contextlib.redirect_stdout(io.StringIO()):
+            for required, tasks in [([], {}), ([':new:test'], {}), ([':absent:test'], {':absent:test': 'passed'})]:
+                outcomes = {'required': required, 'tasks': tasks}
+                self.assertEqual(verify('linux'), 1)
+                publish.assert_not_called()
+            os.environ['RUNNER_OS'] = 'Windows'
+            self.assertEqual(verify('platform'), 0)
+            publish.assert_called_once_with('verified', core.identity('Windows'))
+
+
+if __name__ == '__main__':
+    unittest.main()
