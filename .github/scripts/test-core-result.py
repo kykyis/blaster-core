@@ -78,12 +78,22 @@ class CoreResults(unittest.TestCase):
             self.assertEqual(verify('platform'), 0)
             publish.assert_called_once_with('verified', core.identity('Windows'))
 
+    def test_required_job_wiring(self):
+        workflows = Path(__file__).resolve().parents[1] / 'workflows'
+        workflow = (workflows / 'core.yml').read_text()
+        job = workflow.split('  required:\n', 1)[1].split('    steps:', 1)[0]
+        self.assertIn('    if: always()\n', job)
+        self.assertIn('    needs: [linux, windows]\n', job)
+        self.assertIn("github.event_name == 'pull_request' && 'Core required' || 'Core push result'", job)
+        names = [path.name for path in workflows.glob('*.y*ml') for line in path.read_text().splitlines()
+                 if line.strip().startswith('name:') and 'Core required' in line]
+        self.assertEqual(names, ['core.yml'])
 
     def test_pr_decision(self):
         workflow = Path(__file__).resolve().parents[1] / 'workflows/core.yml'
         script = workflow.read_text().split('  required:\n', 1)[1].split('        run: |\n', 1)[1]
         decision = compile(textwrap.dedent(script), str(workflow), 'exec')
-        os.environ.update(HEAD_SHA='b' * 40, BASE_SHA='c' * 40,
+        os.environ.update(GITHUB_EVENT_NAME='pull_request', HEAD_SHA='b' * 40, BASE_SHA='c' * 40,
                           GITHUB_STEP_SUMMARY=str(self.output))
 
         def evaluate(results):
@@ -93,7 +103,11 @@ class CoreResults(unittest.TestCase):
 
         jobs = {os_name.lower(): {'result': 'success', 'outputs': {'confirmation': core.identity(os_name)}}
                 for os_name in core.PROFILES}
+        with patch.dict(os.environ, {'GITHUB_EVENT_NAME': 'push'}):
+            evaluate(jobs)
+            self.assertNotIn('Core required', self.output.read_text())
         evaluate(jobs)
+        self.assertIn('## Core required', self.output.read_text())
         self.assertRaises(SystemExit, evaluate, {})
         for job, data in jobs.items():
             other = 'windows' if job == 'linux' else 'linux'

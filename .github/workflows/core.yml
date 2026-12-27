@@ -124,8 +124,8 @@ jobs:
     steps: *verification
 
   required:
-    name: ${{ github.event_name == 'pull_request' && 'Core required' || 'Core push (no PR decision)' }}
-    if: always() && github.event_name == 'pull_request'
+    name: ${{ github.event_name == 'pull_request' && 'Core required' || 'Core push result' }}
+    if: always()
     needs: [linux, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -151,9 +151,12 @@ jobs:
           attempt = os.environ['GITHUB_RUN_ATTEMPT']
           profiles = {'linux': 'Linux-X64:linux', 'windows': 'Windows-X64:platform'}
           passed = set(results) == set(profiles)
-          lines = ['## Core required', '', f'- Merge SHA `{sha}`',
-                   f"- Head SHA `{os.environ['HEAD_SHA']}`", f"- Base SHA `{os.environ['BASE_SHA']}`",
-                   f'- Run {run}, attempt {attempt}']
+          if os.environ['GITHUB_EVENT_NAME'] == 'pull_request':
+              lines = ['## Core required', '', f'- Merge SHA `{sha}`',
+                       f"- Head SHA `{os.environ['HEAD_SHA']}`", f"- Base SHA `{os.environ['BASE_SHA']}`"]
+          else:
+              lines = ['## Core push result', '', f'- Push SHA `{sha}`']
+          lines.append(f'- Run {run}, attempt {attempt}')
           for job, profile in profiles.items():
               result = results.get(job, {})
               expected = f'{profile}:{sha}:{run}:{attempt}'
