@@ -40,3 +40,4 @@ jobs:
     with:
       base_sha: ${{ github.event.before }}
       head_sha: ${{ github.sha }}
+      submission: ${{ needs.submit-dependency-graph.result }}
