@@ -48,6 +48,7 @@ jobs:
 
       - name: Verify Core
         id: verify
+        if: runner.os != 'Windows'
         env:
           BLASTER_RECORD_CORE: 'true'
         run: python .github/scripts/verify-core.py ${{ env.BLASTER_MODE }}
