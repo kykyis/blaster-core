@@ -55,7 +55,7 @@ Use English for all project content, including code comments, Javadoc, documenta
 - Use controlled clocks and explicit timer delivery in deadline tests. Use latches or barriers with bounded waits to order concurrent events. Reproduce a reported bug through the affected entry point and keep the regression check when existing tests missed it.
 - Run the relevant checks before committing. For distribution acceptance, build from a clean checkout and run the unpacked launcher outside the source tree against a loopback fixture. Cover both ordinary completion and shutdown, and preserve logs that explain a failure.
 - Verify CI against the full commit SHA. Start with the completed check statuses and Job Summary. For failures, inspect the reported step or test and record the affected platform. A configured matrix, queued workflow, and completed matrix are distinct results.
-- For a same-repository pull request, use the completed push checks for its head SHA. Verify fork pull requests through the dedicated read-only event run.
+- For every pull request, verify Core required and both platform jobs on the current test merge SHA. Match head, base, run and attempt in Job Summary. Verify push checks separately on the pushed SHA.
 - Track diagnostic service runs separately from the required checks. Record the verified SHA, accepted evidence, and outstanding authorization or verification in the stage report when handing work to another session.
 - Follow the [mandatory check approval policy](docs/CODE_STYLE.md#changes-to-mandatory-checks) when changing a verification rule, its scope, or its exceptions.
 

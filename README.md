@@ -143,9 +143,30 @@ The workflow records the verified commit, required tasks, and diagnostic finding
 JUnit XML, the distribution ZIP, and CLI logs stay in the checkout used for the build. Local CLI logs
 are under `blaster-cli/build/reports/cli-acceptance/`.
 
-A pull request from this repository uses the push checks for its head SHA. A fork pull request runs
-the verification matrix with read-only permissions. For same-repository pull requests, the pull-request-triggered
-Core job is intentionally skipped to avoid duplicating the push checks. Match the SHA in Job Summary to the revision under review.
+Every push verifies its own commit on Linux and Windows, including pushes without a pull request.
+Opening, synchronizing, reopening or editing a pull request runs both profiles independently on
+GitHub's test merge commit. Edits include base changes and metadata edits. A simultaneous push
+and pull request therefore run four platform jobs. Even when the trees match, the push diff can
+omit earlier workflow changes included in the pull request. Linux checks the full diff from the PR base.
+Both internal and fork pull requests use read-only repository permissions without persisted checkout
+credentials. A fork may need approval before jobs start.
+
+Look for **Core required** on the pull request. Compare the head, base and merge SHAs in Job Summary
+with the current PR. The decision requires successful Linux and Windows jobs with matching profiles,
+merge SHA, run ID and attempt. Re-run all jobs together after a failure. A partial retry cannot
+reuse confirmations from a previous attempt. If the base advances, update the branch and verify the
+new merge commit. A push result alone cannot establish that the merged tree passed.
+
+The final job always evaluates both platforms, including after a skipped or failed job.
+Pushes report **Core push result** separately. Reserve **Core required** for the PR decision
+in this workflow. The branch rule expects that check from GitHub Actions, an up-to-date branch
+and a pull request. It allows solo development without a required reviewer and blocks force
+pushes and deletion. It has no bypass list.
+
+This protects against ordinary build failures and missing results. GitHub can accept a skipped
+final job and identifies the Actions app across workflows. A deliberate workflow change or a
+different workflow using the same check name can defeat this control. Administrators can edit
+the rule. Review CI changes with those limits in mind.
 
 The [Dependency Review workflow](.github/workflows/dependency-review.yml) runs for pull requests
 targeting `main`, including fork pull requests, with a read-only token. Pushes to `main` also run the
