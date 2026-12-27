@@ -69,10 +69,10 @@ class DependencyReviewTest(unittest.TestCase):
     def setUpClass(cls):
         cls.script = load_script()
 
-    def run_workflow(self, graph_pages, comparison=None):
+    def run_workflow(self, graph_pages, comparison=None, submission='not requested for PR'):
         opener = Opener(graph_pages, comparison if comparison is not None else {'files': []})
         with tempfile.NamedTemporaryFile() as output:
-            env = {'BASE_SHA': BASE, 'HEAD_SHA': HEAD, 'GH_TOKEN': 'test-token',
+            env = {'SUBMISSION': submission, 'BASE_SHA': BASE, 'HEAD_SHA': HEAD, 'GH_TOKEN': 'test-token',
                    'REPOSITORY': 'owner/repo', 'GITHUB_STEP_SUMMARY': output.name}
             log = io.StringIO()
             with patch.dict(os.environ, env), patch.object(urllib.request, 'build_opener', return_value=opener), contextlib.redirect_stdout(log):
@@ -97,6 +97,31 @@ class DependencyReviewTest(unittest.TestCase):
                                       'advisory_summary': '<script>alert(1)</script>'}]}
         value.update(overrides)
         return value
+
+    def test_unrelated_changes_do_not_require_maven_diff(self):
+        for name, items in [('README.md', []), ('.github/workflows/core.yml', [self.item(ecosystem='actions')])]:
+            summary, _ = self.run_workflow([(items, {})], {'files': [{'filename': name}]})
+            self.assertNotIn('INCOMPLETE', summary)
+            self.assertIn('no tracked Gradle inputs changed', summary)
+            self.assertIn('does not establish full snapshot coverage', summary)
+
+    def test_incomplete_inputs_or_failed_submission(self):
+        for comparison in ({'files': [], 'total_files': 1},
+                           {'files': [{'filename': 'gradle/libs.versions.toml'}]},
+                           {'files': [{'filename': 'new.txt', 'previous_filename': 'build.gradle'}]}):
+            summary, _ = self.run_workflow([([], {})], comparison)
+            self.assertIn('INCOMPLETE', summary)
+            self.assertNotIn('no tracked Gradle inputs changed', summary)
+        summary, _ = self.run_workflow([([], {})], submission='failure')
+        self.assertIn('INCOMPLETE', summary)
+        self.assertIn('Submission: failure', summary)
+
+    def test_same_coordinate_in_two_modules_requires_both_manifests(self):
+        files = [{'filename': module + '/build.gradle', 'patch': "+implementation 'org.yaml:snakeyaml:2.7'"}
+                 for module in ('one', 'two')]
+        summary, _ = self.run_workflow([([self.item(manifest='one/build.gradle')], {})], {'files': files})
+        self.assertIn('DECLARED (unverified) two/build.gradle', summary)
+        self.assertNotIn('DECLARED (unverified) one/build.gradle', summary)
 
     def test_graph_vulnerability_and_escaping(self):
         summary, calls = self.run_workflow([([self.item()], {})])
@@ -179,7 +204,7 @@ class DependencyReviewTest(unittest.TestCase):
             self.assertIn(expected, summary)
         self.assertEqual(len(calls), 2)
 
-    def test_complete_gradle_graph_matches_across_manifests(self):
+    def test_aggregate_manifest_cannot_confirm_module_changes(self):
         diff = "@@ -1 +1 @@\n-    implementation 'org.yaml:snakeyaml:2.4'\n+    implementation 'org.yaml:snakeyaml:2.7'"
         comparison = {'files': [{'filename': 'blaster-config/build.gradle', 'patch': diff,
                                  'additions': 1, 'deletions': 1}]}
@@ -190,19 +215,17 @@ class DependencyReviewTest(unittest.TestCase):
             'GRAPH removed | settings.gradle | maven | org.yaml:snakeyaml | 2.4 | unknown | License: MIT',
             'GRAPH added | settings.gradle | maven | org.yaml:snakeyaml | 2.7 | unknown | License: Apache-2.0',
         ])
-        self.assertNotIn('INCOMPLETE', summary)
-        self.assertNotIn('DECLARED (unverified)', summary)
-        self.assertIn('Returned graph only: 1 introduced graph entries checked; 0 advisories', summary)
-        summary, _ = self.run_workflow([([added], {})], comparison)
         self.assertIn('INCOMPLETE', summary)
-        self.assertIn('org.yaml:snakeyaml:2.4', summary)
-        self.assertNotIn('DECLARED (unverified) blaster-config/build.gradle | added', summary)
+        self.assertIn('graph may aggregate modules', summary)
+        self.assertIn('DECLARED (unverified) blaster-config/build.gradle | removed', summary)
+        self.assertIn('DECLARED (unverified) blaster-config/build.gradle | added', summary)
+        self.assertIn('Returned graph only: 1 introduced graph entries checked; 0 advisories', summary)
 
     def test_missing_netty_bom_with_matched_snakeyaml(self):
         diff = ("@@ -1 +1 @@\n+implementation 'org.yaml:snakeyaml:2.7'\n"
                 "+implementation platform('io.netty:netty-bom:4.1.118.Final')")
         comparison = {'files': [{'filename': 'blaster-http-netty/build.gradle', 'patch': diff}]}
-        summary, _ = self.run_workflow([([self.item(vulnerabilities=[])], {})], comparison)
+        summary, _ = self.run_workflow([([self.item(manifest='blaster-http-netty/build.gradle', vulnerabilities=[])], {})], comparison)
         self.assertIn('INCOMPLETE', summary)
         self.assertIn('DECLARED (unverified) blaster-http-netty/build.gradle | added | io.netty:netty-bom:4.1.118.Final', summary)
         self.assertNotIn('DECLARED (unverified) blaster-http-netty/build.gradle | added | org.yaml', summary)
@@ -222,7 +245,7 @@ class DependencyReviewTest(unittest.TestCase):
         for form in forms:
             with self.subTest(form=form):
                 comparison = {'files': [{'filename': 'build.gradle.kts', 'patch': '@@ -0,0 +1 @@\n+' + form}]}
-                summary, _ = self.run_workflow([([self.item(manifest='settings.gradle', vulnerabilities=[])], {})], comparison)
+                summary, _ = self.run_workflow([([self.item(manifest='build.gradle.kts', vulnerabilities=[])], {})], comparison)
                 self.assertNotIn('INCOMPLETE', summary)
                 self.assertNotIn('DECLARED (unverified)', summary)
 
