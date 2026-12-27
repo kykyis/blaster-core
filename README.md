@@ -179,10 +179,16 @@ compared commits, dependency changes returned by GitHub, and known vulnerabiliti
 `low` or higher across all dependency scopes. Findings are diagnostic and merging does not depend
 on this check. The workflow bounds the size of Job Summary and uploads zero Actions artifacts.
 
-When GitHub cannot confirm Gradle coverage, the summary marks the review incomplete. It also shows
-literal Maven coordinate changes found in Gradle declarations when available. The resolved graph
-and vulnerability coverage depend on the snapshots available for the compared commits. Review the
-licenses of added or updated dependencies manually, including missing or ambiguous license information.
+The summary separates the main submission result, tracked Gradle inputs and GitHub's returned
+dependency changes. A documentation-only or workflow-only change can have an empty Maven diff.
+An empty diff cannot establish that two resolved graphs are identical. Pull requests do not
+submit a head snapshot. Successful submission on main does not guarantee a complete comparison.
+
+Review marks missing evidence as **INCOMPLETE**, including API failures, snapshot warnings,
+truncated patches and unsupported Gradle expressions. Literal changes are matched by manifest,
+direction, coordinate and version. GitHub may aggregate modules under `settings.gradle`, leaving
+individual declarations unverified. Advisory counts apply only to returned entries. Review
+licenses of added or updated dependencies manually, including missing or ambiguous information.
 
 The [Sonar diagnostic workflow](.github/workflows/sonar.yml) uses the aggregate JaCoCo report.
 Maintainers can run it manually on `main` before releasing. Manual analysis uses the nearest reachable
