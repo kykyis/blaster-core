@@ -157,6 +157,17 @@ merge SHA, run ID and attempt. Re-run all jobs together after a failure. A parti
 reuse confirmations from a previous attempt. If the base advances, update the branch and verify the
 new merge commit. A push result alone cannot establish that the merged tree passed.
 
+The final job always evaluates both platforms, including after a skipped or failed job.
+Pushes report **Core push result** separately. Reserve **Core required** for the PR decision
+in this workflow. The branch rule expects that check from GitHub Actions, an up-to-date branch
+and a pull request. It allows solo development without a required reviewer and blocks force
+pushes and deletion. It has no bypass list.
+
+This protects against ordinary build failures and missing results. GitHub can accept a skipped
+final job and identifies the Actions app across workflows. A deliberate workflow change or a
+different workflow using the same check name can defeat this control. Administrators can edit
+the rule. Review CI changes with those limits in mind.
+
 The [Dependency Review workflow](.github/workflows/dependency-review.yml) runs for pull requests
 targeting `main`, including fork pull requests, with a read-only token. Pushes to `main` also run the
 same review after the dependency submission attempt, comparing the previous and new branch heads.
