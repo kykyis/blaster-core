@@ -19,6 +19,51 @@ Name the affected operation, expected direction, workload and primary metric bef
 
 Run these commands in **each** clean checkout. Smoke validates discovery only. The measured action uses one thread without network traffic. It cannot establish transport performance, tail latency, saturation or contention under load. For those changes, agree on a focused benchmark or controlled loopback scenario that actually exercises the change. Record concurrency, payload, load model, duration, failures and relevant percentiles. Keep an uncovered path **inconclusive** until representative evidence exists.
 
+## Compare two local revisions
+
+From the repository root, use Python 3.9 or later, Git, and JDK 25 via `JAVA_HOME`.
+Choose two **trusted** local commits. Each checkout executes its own Wrapper and build scripts
+with your account permissions. Commit your changes first. Uncommitted edits are not measured.
+
+```sh
+python3 -B benchmarks/compare.py main HEAD ../blaster-results
+```
+
+For A/A, supply the same revision twice. For an order check, append `--reverse` to run After
+first while preserving the original labels and delta signs.
+
+```sh
+python3 -B benchmarks/compare.py HEAD HEAD ../blaster-results
+python3 -B benchmarks/compare.py main HEAD ../blaster-results --reverse
+```
+
+The command creates a unique results directory outside the checkout. It resolves commit and
+tree IDs, compares the benchmark source and Gradle profile files, then runs the existing smoke
+and full tasks sequentially in two detached worktrees. It rejects different harnesses, root
+build scripts, Gradle settings, properties, Wrapper or `gradle/` contents. For an intentional
+change to these inputs, follow the manual procedure below and document the differences.
+The tool cannot detect changes in background activity or all machine settings. Record power,
+load and any relevant local differences alongside the report.
+
+Allow about seven minutes per pair on a typical development machine. Keep the printed directory.
+It contains `run.json`, commands and logs, smoke and three measured JSON files for each side,
+`checksums.json`, `comparison.json` with fork means, and `comparison.md`. A failed run preserves
+available evidence and records the error in `failure.json`. If archiving fails, the command prints
+the worktree to recover before cleanup. Treat logs and host paths as local data.
+
+To verify checksums and recalculate the Markdown without another build, pass the printed directory.
+Run the offline fixtures separately.
+
+```sh
+python3 -B benchmarks/jmh_report.py "$RESULTS_DIRECTORY"
+python3 -B benchmarks/test_compare.py
+```
+
+Positive time and throughput percentages both mean slower execution. Memory metrics show absolute
+differences, including for a zero baseline. A valid measurement exits successfully regardless of
+the delta. One A/A pair illustrates run-to-run variation and cannot establish a stable noise floor.
+JMH remains independent of CI and ordinary Gradle verification.
+
 ## Reproduce the comparison
 
 1. Use the current target revision as Before and the proposed change on that revision as After. Record both full commit IDs and tree IDs. Use clean worktrees, the same harness, inputs, observer settings, fork counts, warmup and measurement settings. If a harness must be backported, record its patch hash and apply it identically. Remeasure after relevant code, dependency or base changes. For an evidence-only revision document why measured inputs are identical.
