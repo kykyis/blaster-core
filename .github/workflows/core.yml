@@ -50,7 +50,10 @@ jobs:
         id: verify
         env:
           BLASTER_RECORD_CORE: 'true'
-        run: python .github/scripts/verify-core.py ${{ env.BLASTER_MODE }}
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then exit 1; fi
+          python .github/scripts/verify-core.py "$BLASTER_MODE"
 
       - name: Report skipped verification
         if: always() && steps.verify.outcome == 'skipped'
