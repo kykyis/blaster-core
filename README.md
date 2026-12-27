@@ -204,6 +204,11 @@ workflow result. The local `check` and Core verification matrix run independentl
 Set `JAVA_HOME` to JDK 25 and run from a clean checkout on an idle machine with a stable power source.
 These manual tasks use JMH 1.37. The standard build and CI do not run them.
 
+For a [local comparison](docs/PERFORMANCE_VERIFICATION.md#compare-two-local-revisions) of two
+trusted, committed revisions, run `python3 -B benchmarks/compare.py main HEAD ../blaster-results`.
+Use the same revision twice for A/A. The command saves raw data and a report. To run a single
+series in the current checkout, use the underlying Gradle tasks below.
+
 ```sh
 ./gradlew :benchmarks:jmhSmoke
 ./gradlew :benchmarks:jmh
