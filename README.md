@@ -650,4 +650,4 @@ All contributions follow the [contribution workflow](docs/CONTRIBUTING.md), incl
 
 See the [Java code style](docs/CODE_STYLE.md), [testing guide](docs/TESTING.md), [architecture guide](docs/ARCHITECTURE.md) and [development rules](AGENTS.md).
 
-<!-- Disposable CI probe cancel -->
+<!-- Disposable CI probe green -->
