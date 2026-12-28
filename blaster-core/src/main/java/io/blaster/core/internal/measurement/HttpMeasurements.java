@@ -37,8 +37,11 @@ public final class HttpMeasurements implements ActionObserver {
             if (!accepting()) {
                 return Measurement.NONE;
             }
-            var actions = "http".equals(kind) ? rows : protocols.computeIfAbsent(kind, ignored -> new HashMap<>());
-            var row = actions.computeIfAbsent(name, ignored -> new Row());
+
+            var row = "http".equals(kind)
+                    ? rows.computeIfAbsent(name, ignored -> new Row(true))
+                    : protocols.computeIfAbsent(kind, ignored -> new HashMap<>())
+                            .computeIfAbsent(name, ignored -> new Row(false));
             row.started++;
             return new Call(row);
         }
@@ -48,7 +51,7 @@ public final class HttpMeasurements implements ActionObserver {
         synchronized (lock) {
             if (frozen == null) {
                 Map<String, HttpActionCounts> actions = new TreeMap<>();
-                var total = new Row();
+                var total = new Row(true);
                 rows.forEach((name, row) -> {
                     actions.put(name, row.counts());
                     total.add(row);
@@ -125,13 +128,14 @@ public final class HttpMeasurements implements ActionObserver {
                     row.latency.record(durationNanos);
                 }
                 if (status != Status.SUCCESS) {
-                    row.reasons.merge(reason, 1L, Long::sum);
+                    row.reasons.merge(row.http ? reason : OperationCounts.reasonCode(reason), 1L, Long::sum);
                 }
             }
         }
     }
 
     private static final class Row {
+        private final boolean http;
         private long started;
         private long attempts;
         private long successes;
@@ -139,6 +143,10 @@ public final class HttpMeasurements implements ActionObserver {
         private long cancelled;
         private final Map<String, Long> reasons = new HashMap<>();
         private final LatencyAccumulator latency = new LatencyAccumulator();
+
+        Row(boolean http) {
+            this.http = http;
+        }
 
         void add(Row row) {
             started += row.started;

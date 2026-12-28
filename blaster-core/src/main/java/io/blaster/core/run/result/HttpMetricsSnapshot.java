@@ -38,10 +38,14 @@ public record HttpMetricsSnapshot(Map<String, HttpActionCounts> actions, HttpAct
 
     /** Finalized actions per second for a row in this snapshot. */
     public OptionalDouble throughput(HttpActionCounts row) {
+        return throughput(row.completed());
+    }
+
+    OptionalDouble throughput(long completed) {
         if (windowDuration.isEmpty() || windowDuration.get().isZero()) {
             return OptionalDouble.empty();
         }
         double seconds = windowDuration.get().toNanos() / 1_000_000_000.0;
-        return OptionalDouble.of(row.completed() / seconds);
+        return OptionalDouble.of(completed / seconds);
     }
 }
