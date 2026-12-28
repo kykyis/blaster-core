@@ -10,12 +10,16 @@ import java.util.function.BooleanSupplier;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.run.result.HttpActionCounts;
 import io.blaster.core.run.result.HttpMetricsSnapshot;
+import io.blaster.core.run.result.OperationCounts;
+import io.blaster.core.run.result.OperationKey;
 
 /** Run-owned counts, ordered with action admission and finalization under the run state lock. */
 public final class HttpMeasurements implements ActionObserver {
     private final Object lock;
     private final BooleanSupplier withinWindow;
     private HttpMetricsSnapshot frozen;
+    private Map<OperationKey, OperationCounts> operations;
+    private final Map<String, Map<String, Row>> protocols = new HashMap<>();
     private final Map<String, Row> rows = new TreeMap<>();
 
     public HttpMeasurements(Object lock) {
@@ -29,14 +33,15 @@ public final class HttpMeasurements implements ActionObserver {
 
     @Override
     public Measurement start(String kind, String name) {
-        if (!"http".equals(kind)) {
-            return Measurement.NONE;
-        }
         synchronized (lock) {
             if (!accepting()) {
                 return Measurement.NONE;
             }
-            var row = rows.computeIfAbsent(name, ignored -> new Row());
+
+            var row = "http".equals(kind)
+                    ? rows.computeIfAbsent(name, ignored -> new Row(true))
+                    : protocols.computeIfAbsent(kind, ignored -> new HashMap<>())
+                            .computeIfAbsent(name, ignored -> new Row(false));
             row.started++;
             return new Call(row);
         }
@@ -46,16 +51,39 @@ public final class HttpMeasurements implements ActionObserver {
         synchronized (lock) {
             if (frozen == null) {
                 Map<String, HttpActionCounts> actions = new TreeMap<>();
-                var total = new Row();
+                var total = new Row(true);
                 rows.forEach((name, row) -> {
                     actions.put(name, row.counts());
                     total.add(row);
                 });
                 frozen = new HttpMetricsSnapshot(actions, total.counts(), duration);
+                operations = snapshotOperations();
                 rows.clear();
+                protocols.clear();
             }
             return frozen;
         }
+    }
+
+    public Map<OperationKey, OperationCounts> operations() {
+        synchronized (lock) {
+            if (operations == null) {
+                throw new IllegalStateException("Freeze measurements before reading operations");
+            }
+            return operations;
+        }
+    }
+
+    private Map<OperationKey, OperationCounts> snapshotOperations() {
+        var http = frozen.operations();
+        if (protocols.isEmpty()) {
+            return http;
+        }
+
+        var result = new HashMap<>(http);
+        protocols.forEach((kind, actions) -> actions
+                .forEach((name, row) -> result.put(new OperationKey(kind, name), row.operationCounts())));
+        return Map.copyOf(result);
     }
 
     private boolean accepting() {
@@ -85,7 +113,7 @@ public final class HttpMeasurements implements ActionObserver {
         public void finish(Status status, String reason, long durationNanos) {
             synchronized (lock) {
                 if (finished) {
-                    throw new IllegalStateException("HTTP action was already finalized");
+                    throw new IllegalStateException("Protocol action was already finalized");
                 }
                 finished = true;
                 if (!accepting()) {
@@ -100,13 +128,14 @@ public final class HttpMeasurements implements ActionObserver {
                     row.latency.record(durationNanos);
                 }
                 if (status != Status.SUCCESS) {
-                    row.reasons.merge(reason, 1L, Long::sum);
+                    row.reasons.merge(row.http ? reason : OperationCounts.reasonCode(reason), 1L, Long::sum);
                 }
             }
         }
     }
 
     private static final class Row {
+        private final boolean http;
         private long started;
         private long attempts;
         private long successes;
@@ -114,6 +143,10 @@ public final class HttpMeasurements implements ActionObserver {
         private long cancelled;
         private final Map<String, Long> reasons = new HashMap<>();
         private final LatencyAccumulator latency = new LatencyAccumulator();
+
+        Row(boolean http) {
+            this.http = http;
+        }
 
         void add(Row row) {
             started += row.started;
@@ -123,6 +156,10 @@ public final class HttpMeasurements implements ActionObserver {
             cancelled += row.cancelled;
             row.reasons.forEach((reason, count) -> reasons.merge(reason, count, Long::sum));
             latency.add(row.latency);
+        }
+
+        OperationCounts operationCounts() {
+            return new OperationCounts(started, successes, errors, cancelled, reasons, latency.snapshot());
         }
 
         HttpActionCounts counts() {

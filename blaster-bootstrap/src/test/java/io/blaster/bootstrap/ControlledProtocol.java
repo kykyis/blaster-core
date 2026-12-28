@@ -1,7 +1,7 @@
 package io.blaster.bootstrap;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import io.blaster.spi.ClientHandle;
 import io.blaster.spi.ProtocolProvider;
@@ -17,12 +17,17 @@ final class ControlledProtocol implements ProtocolProvider<ControlledProtocol.Re
     }
 
     final Fault fault;
-    final List<String> events = new ArrayList<>();
+    final List<String> events;
     long now;
     int opened;
     int released;
 
     ControlledProtocol(Fault fault) {
+        this(fault, new CopyOnWriteArrayList<>());
+    }
+
+    ControlledProtocol(Fault fault, List<String> events) {
+        this.events = events;
         this.fault = fault;
     }
 

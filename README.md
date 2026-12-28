@@ -288,6 +288,16 @@ iteration line reports zero successes and two failures. Use `iterationCounts()` 
 results, and define a separate acceptance criterion for CI when appropriate. Action durations measure the body and
 checks up to the preliminary outcome. Time spent in `onFailure` belongs to iteration time.
 
+Use `Action.measuredProtocolAction(kind, name, body)` with static, non-sensitive labels. The runner
+publishes immutable `operations()` maps on the run and scheduled scenario results, keyed by
+`OperationKey(kind, name)`. Each row counts starts, successes, errors, cancellations and unfinished
+work. Latency includes successes and errors. A partial result excludes late completions.
+HTTP attempts remain available through `httpMetrics()`. HTTP-only reports retain their existing
+layout. Mixed reports label HTTP rows explicitly and print other operations in kind and name order.
+Use `PREPARATION_FAILED`, `ACQUIRE_FAILED`, `ACQUIRE_TIMEOUT`, `TIMEOUT`, `TRANSPORT_FAILED`,
+`PROTOCOL_FAILED`, `CODEC_FAILED` or `CHECK_FAILED` for adapter errors. The console groups unknown
+reason codes under `OTHER`. Keep payloads, addresses and query parameters out of labels.
+
 Use `chain(first).continueOnFailure().then(next)` to run independent steps after a required failure. The first
 required failure remains the iteration result. Use `chain(first).then(next).optional()` to mark only the
 `next` occurrence as optional. Its failure still appears in Action results. A dependent factory is skipped

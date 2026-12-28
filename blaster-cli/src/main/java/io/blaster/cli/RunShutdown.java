@@ -10,6 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.blaster.core.run.RunHandle;
 import io.blaster.core.run.result.ConsoleReport;
+import io.blaster.core.run.result.OperationCounts;
 import io.blaster.core.run.result.RunOutcome;
 
 final class RunShutdown {
@@ -53,7 +54,8 @@ final class RunShutdown {
             try {
                 out.print(ConsoleReport.format(outcome));
                 if (outcome.failure() != null) {
-                    err.println("Run failure: " + outcome.failure().reason() + " (" + outcome.failure().phase() + ")");
+                    err.println("Run failure: " + OperationCounts.reasonCode(outcome.failure().reason()) + " ("
+                            + outcome.failure().phase() + ")");
                 }
                 out.flush();
                 err.flush();

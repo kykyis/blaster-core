@@ -1,5 +1,6 @@
 package io.blaster.core.run.result;
 
+import java.util.Comparator;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
@@ -26,10 +27,15 @@ public final class ConsoleReport {
         report.append('\n');
 
         outcome.scheduling().ifPresent(scheduling -> appendScheduling(report, scheduling));
-        appendRow(report, "TOTAL", metrics.total(), metrics);
-        new TreeMap<>(metrics.actions())
-                .forEach((name, row) -> appendRow(report, "ACTION " + quote(name), row, metrics));
+        boolean mixed = outcome.operations().keySet().stream().anyMatch(key -> !"http".equals(key.kind()));
+        if (!mixed || !metrics.actions().isEmpty()) {
+            var prefix = mixed ? "HTTP " : "";
+            appendRow(report, prefix + "TOTAL", metrics.total(), metrics);
+            new TreeMap<>(metrics.actions())
+                    .forEach((name, row) -> appendRow(report, prefix + "ACTION " + quote(name), row, metrics));
+        }
 
+        appendOperations(report, "", outcome.operations(), metrics);
         outcome.scenarioMetrics().forEach((id, scenario) -> appendScenario(report, id, scenario, outcome));
         return report.toString();
     }
@@ -59,6 +65,18 @@ public final class ConsoleReport {
                 scenario.iterationsStarted(), iterations.succeeded(), iterations.failed(), iterations.cancelled(),
                 scenario.iterationsStarted() - iterations.total()));
         appendRow(report, "  HTTP", scenario.http().total(), scenario.http());
+        appendOperations(report, "  ", scenario.operations(), scenario.http());
+    }
+
+    private static void appendOperations(StringBuilder report, String indent,
+            Map<OperationKey, OperationCounts> operations, HttpMetricsSnapshot metrics) {
+        var order = Comparator.comparing(OperationKey::kind).thenComparing(OperationKey::name);
+        var keys = operations.keySet().stream().filter(key -> !"http".equals(key.kind())).sorted(order).toList();
+
+        for (var key : keys) {
+            var label = indent + "OPERATION " + quote(key.kind()) + " " + quote(key.name());
+            appendCounts(report, label, operations.get(key), "", metrics);
+        }
     }
 
     private static void appendScheduling(StringBuilder report, SchedulingSnapshot scheduling) {
@@ -104,17 +122,25 @@ public final class ConsoleReport {
 
     private static void appendRow(StringBuilder report, String label, HttpActionCounts row,
             HttpMetricsSnapshot metrics) {
-        var rate = metrics.throughput(row);
+        var counts = new OperationCounts(row.started(), row.successes(), row.errors(), row.cancelled(),
+                row.reasons(), row.latency());
+        appendCounts(report, label, counts, " attempts=" + row.attempts(), metrics);
+    }
+
+    private static void appendCounts(StringBuilder report, String label, OperationCounts row, String attempts,
+            HttpMetricsSnapshot metrics) {
+        var rate = metrics.throughput(row.completed());
         var throughput = rate.isPresent() ? String.format(Locale.ROOT, "%.2f actions/s", rate.getAsDouble()) : "n/a";
         var latency = row.latency();
         report.append(String.format(Locale.ROOT,
-                "%s started=%d completed=%d attempts=%d successes=%d errors=%d cancelled=%d unfinished=%d "
+                "%s started=%d completed=%d%s successes=%d errors=%d cancelled=%d unfinished=%d "
                         + "throughput=%s p50=%s p95=%s p99=%s overflow=%d",
-                label, row.started(), row.completed(), row.attempts(), row.successes(), row.errors(), row.cancelled(),
+                label, row.started(), row.completed(), attempts, row.successes(), row.errors(), row.cancelled(),
                 row.unfinished(), throughput, percentile(latency.p50()), percentile(latency.p95()),
                 percentile(latency.p99()), latency.overflow())).append('\n');
 
-        var reasons = new TreeMap<>(row.reasons());
+        var reasons = new TreeMap<String, Long>();
+        row.reasons().forEach((code, count) -> reasons.merge(OperationCounts.reasonCode(code), count, Long::sum));
         reasons.values().removeIf(count -> count == 0);
         if (!reasons.isEmpty()) {
             report.append("  reasons");

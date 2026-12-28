@@ -136,6 +136,16 @@ def requiredAcceptanceCases = [
     ],
     ':blaster-bootstrap': [
         'io.blaster.bootstrap.BootstrapTest.isolatesTransportOwnershipBetweenOverlappingRuns()': 'GRC-01',
+        'io.blaster.bootstrap.ControlledProtocolContractTest.lifecycle()': 'PSP-03a',
+        'io.blaster.bootstrap.ControlledProtocolContractTest.concurrency()': 'PSP-03a',
+        'io.blaster.bootstrap.ControlledProtocolContractTest.cancellation()': 'PSP-03a',
+        'io.blaster.bootstrap.ControlledProtocolContractTest.timeout()': 'PSP-03a',
+        'io.blaster.bootstrap.ControlledProtocolContractTest.resources()': 'PSP-03a',
+        'io.blaster.bootstrap.HttpProtocolContractTest.lifecycle()': 'PSP-03a',
+        'io.blaster.bootstrap.HttpProtocolContractTest.concurrency()': 'PSP-03a',
+        'io.blaster.bootstrap.HttpProtocolContractTest.cancellation()': 'PSP-03a',
+        'io.blaster.bootstrap.HttpProtocolContractTest.timeout()': 'PSP-03a',
+        'io.blaster.bootstrap.HttpProtocolContractTest.resources()': 'PSP-03a',
     ],
     ':blaster-config': [
         'io.blaster.config.DataConfigurationTest.reportsMissingEnvironmentBeforeDuplicateSourceColumn()': 'GRC-03',

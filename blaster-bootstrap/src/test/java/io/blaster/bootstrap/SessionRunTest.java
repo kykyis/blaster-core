@@ -84,12 +84,34 @@ class SessionRunTest {
     }
 
     @Test
+    void failedSessionOpeningRemainsPrimaryWhenEarlierSessionCloseFails() throws Exception {
+        provider.failSessionClose = true;
+        var hooks = new Lifecycle<UserContext, VuResult>(user -> fail(), (user, result) -> fail());
+        var scenario = new ScenarioPlan("single", user -> fail(), Lifecycle.none(), hooks);
+        var broken = new ClientSpec<>("two", "session", Session.class, -1);
+
+        var plan = new RunPlan(List.of(scenario), new RunSettings("single", 1));
+        var handle = bootstrap.start(plan, List.of(first, broken));
+        var result = handle.outcome().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        var cleanup = assertThrows(java.util.concurrent.ExecutionException.class,
+                () -> handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS));
+        assertSame(provider.closeProblem, cleanup.getCause().getCause());
+
+        var user = result.users().values().iterator().next();
+        assertSame(provider.problem, user.failure().cause());
+        assertEquals(1, user.cleanupFailures().size());
+        assertSame(provider.closeProblem, user.cleanupFailures().getFirst().cause());
+        assertEquals(0, result.iterationCounts().total());
+        assertEquals(List.of("session one", "factory two", "factory one", "transport"), provider.closed);
+    }
+
+    @Test
     void stopWakesOnlyTheActiveWaitAndDefersSharedCleanupUntilOwnerExit() throws Exception {
         var entered = new CountDownLatch(1);
         var wakeup = new CompletableFuture<SessionContext.Cancellation>();
         var release = new CompletableFuture<Boolean>();
         var signals = new CopyOnWriteArrayList<SessionContext.Cancellation>();
-        var shared = new ControlledProtocol(ControlledProtocol.Fault.NONE);
+        var shared = new ControlledProtocol(ControlledProtocol.Fault.NONE, provider.closed);
         var mixed = new Bootstrap(new Runner(), ProviderCatalog.of(shared, provider));
         var probe = new ClientSpec<>("probe", shared.id(), shared.clientType(), 1);
         var scenario = new ScenarioPlan("held", user -> action("wait", context -> {
@@ -114,7 +136,7 @@ class SessionRunTest {
             assertEquals(RunOutcome.Status.STOP_INCOMPLETE, partial.status());
             assertEquals(SessionContext.Cancellation.RUN_STOP, wakeup.get(5, TimeUnit.SECONDS));
             assertFalse(handle.cleanup().toCompletableFuture().isDone());
-            assertTrue(provider.closed.isEmpty());
+            assertEquals(List.of("open transport", "open probe", "io probe"), shared.events);
             assertEquals(0, shared.released);
             handle.stop();
         } finally {
@@ -123,9 +145,8 @@ class SessionRunTest {
 
         handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
         assertEquals(List.of(SessionContext.Cancellation.RUN_STOP), signals);
-        assertEquals(List.of("session one", "factory one", "transport"), provider.closed);
-        assertEquals(List.of("open transport", "open probe", "io probe", "close probe", "close transport"),
-                shared.events);
+        assertEquals(List.of("open transport", "open probe", "io probe", "session one", "factory one",
+                "close probe", "transport", "close transport"), shared.events);
     }
 
     private record Session(Thread owner, SessionContext context) {
@@ -137,6 +158,8 @@ class SessionRunTest {
     private static final class Sessions implements SessionProvider<Session, Integer> {
         private final List<String> closed = new CopyOnWriteArrayList<>();
         private final IOException problem = new IOException("Session opening failed");
+        private final IOException closeProblem = new IOException("Session closing failed");
+        private boolean failSessionClose;
 
         public String id() {
             return "session";
@@ -172,6 +195,9 @@ class SessionRunTest {
             return new ClientHandle<>(session, () -> {
                 session.use();
                 closed.add("session " + name);
+                if (failSessionClose) {
+                    throw closeProblem;
+                }
             });
         }
     }

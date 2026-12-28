@@ -26,3 +26,13 @@ Record exact commands, commit SHA, platform and PASS, FAIL, NOT RUN or BLOCKED. 
 | --- | --- | --- | --- | --- |
 | HTTP via Netty | One transport per run, concurrent named client | HttpClientSettings with base URL, timeouts and pool limits | Request and remaining VU budgets | SharedClientsTest interrupts an in-flight loopback exchange and checks a peer response. ControlledOrderTimeoutTest advances the exchange clock. |
 | Control | Run-owned concurrent probe, visible to both users | Integer | VU budget only, no transport timer | SharedClientsTest checks lifetime across user exit. BootstrapTest uses a fault-injecting provider to verify zero opens on type errors, partial rollback, original cause and reverse cleanup. |
+
+### Required protocol groups
+
+The bootstrap test source set runs the same five inherited tests against the control
+provider and Netty loopback. Each group must use its fixture. For another adapter,
+implement the fixture in a concrete test subclass of `ProtocolContract` and register
+its five XML case IDs in `requiredAcceptanceCases` in the root build. Run
+`./gradlew :blaster-bootstrap:check` to verify discovery, execution and XML results.
+Keep adapters on the test classpath. The HTTP deadline case uses the public
+Netty transport with an exchange clock advanced after loopback receipt.
