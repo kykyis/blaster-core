@@ -1,7 +1,7 @@
 """Offline fixtures for the local JMH comparison command."""
 
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import shutil
 import subprocess
 import tempfile
@@ -33,11 +33,11 @@ def row(name, observer):
                                  'gc.alloc.rate.norm': metric('B/op', 0)}}
 
 
-def fixture(side, commit):
+def fixture(side, commit, wrapper='./gradlew'):
     side.mkdir()
     commands = []
     for task in ('jmhSmoke', 'jmh'):
-        command = ['./gradlew', '--no-daemon', '--console=plain', ':benchmarks:' + task]
+        command = [wrapper, '--no-daemon', '--console=plain', ':benchmarks:' + task]
         commands.append({'command': command, 'exit': 0})
         (side / (task + '.log')).write_text('successful')
     compare.save(side / 'commands.json', commands)
@@ -92,6 +92,23 @@ class ComparisonTest(unittest.TestCase):
         with patch.object(compare, 'revision', side_effect=[{'harness': 'a'}, {'harness': 'b'}]):
             self.assertRaises(ValueError, compare.compare, 'a', 'b', self.root, False)
 
+    def test_windows_manifest_round_trip(self):
+        host = {'os': 'Windows', 'release': '11', 'arch': 'x64', 'cpu': 'test'}
+        relative_to = Path.relative_to
+
+        def windows_relative(path, directory):
+            return PureWindowsPath(relative_to(path, directory))
+
+        def windows_fixture(side, commit):
+            fixture(side, commit, r'.\gradlew.bat')
+
+        with patch.object(compare, 'environment', return_value=host), patch.object(
+                compare, 'measure', windows_fixture), patch.object(Path, 'relative_to', windows_relative):
+            compare.compare('HEAD', 'HEAD', self.root, False)
+        directory, = self.root.iterdir()
+        self.assertIn('before/smoke.json', report.read(directory / 'checksums.json'))
+        self.assertEqual(report.comparison(directory), report.read(directory / 'comparison.json'))
+
     def test_reverse_order_report_and_checksum(self):
         host = {'os': 'Test', 'release': '1', 'arch': 'x64', 'cpu': 'test'}
         with patch.object(compare, 'environment', return_value=host), patch.object(compare, 'measure', fixture):
@@ -103,7 +120,7 @@ class ComparisonTest(unittest.TestCase):
         text = report.markdown(data)
         self.assertIn('A/A', text)
         self.assertIn('+80 %', text)
-        self.assertEqual(text, (directory / 'comparison.md').read_text())
+        self.assertEqual(text, (directory / 'comparison.md').read_text(encoding='utf-8'))
         self.assertRaises(FileExistsError, report.report, directory)
         (directory / 'after/latency.json').write_text('[]')
         self.assertRaisesRegex(ValueError, 'Checksum mismatch', report.comparison, directory)
