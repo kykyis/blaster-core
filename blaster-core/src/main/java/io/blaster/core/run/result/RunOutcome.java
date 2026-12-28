@@ -14,7 +14,8 @@ public record RunOutcome(UUID runId, Status status, Window window, Failure failu
         Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
         PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
         HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling,
-        Map<String, ScopeResult> scenarios, Map<String, ScenarioMetrics> scenarioMetrics) {
+        Map<String, ScopeResult> scenarios, Map<String, ScenarioMetrics> scenarioMetrics,
+        Map<OperationKey, OperationCounts> operations) {
     public enum Status {
         COMPLETED, STOPPED, FAILED, STOP_INCOMPLETE, ABORTED
     }
@@ -67,7 +68,18 @@ public record RunOutcome(UUID runId, Status status, Window window, Failure failu
                 actionCounts, iterationCounts, httpMetrics, vuHistory, scheduling, scenarios, Map.of());
     }
 
+    public RunOutcome(UUID runId, Status status, Window window, Failure failure, List<Failure> cleanupFailures,
+            Map<Long, VuResult> users, List<ActionResult<?>> actions, List<Long> pendingUsers,
+            PendingStage pendingStage, ResultCounts actionCounts, ResultCounts iterationCounts,
+            HttpMetricsSnapshot httpMetrics, VuHistory vuHistory, Optional<SchedulingSnapshot> scheduling,
+            Map<String, ScopeResult> scenarios, Map<String, ScenarioMetrics> scenarioMetrics) {
+        this(runId, status, window, failure, cleanupFailures, users, actions, pendingUsers, pendingStage, actionCounts,
+                iterationCounts, httpMetrics, vuHistory, scheduling, scenarios, scenarioMetrics,
+                httpMetrics.operations());
+    }
+
     public RunOutcome {
+        operations = Map.copyOf(operations);
         cleanupFailures = List.copyOf(cleanupFailures);
         users = Collections.unmodifiableMap(new LinkedHashMap<>(users));
         actions = List.copyOf(actions);

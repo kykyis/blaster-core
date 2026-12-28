@@ -9,6 +9,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.blaster.api.action.Action;
+import io.blaster.api.action.ActionOutcome;
 import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.internal.runtime.RunControl;
 import io.blaster.core.internal.runtime.VirtualUser;
@@ -22,6 +24,7 @@ import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.OperationKey;
 import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.result.VuResult;
 
@@ -41,11 +44,12 @@ class DeferredCleanupTest {
         var resources = new ResourceScope();
         resources.register(closed::incrementAndGet);
 
-        var scenario = new ScenarioPlan("orders", context -> action("wait", user -> {
-            entered.countDown();
-            awaitReleaseIgnoringInterrupts(release, interrupted);
-            return null;
-        }));
+        var scenario = new ScenarioPlan("orders",
+                context -> Action.measuredProtocolAction("controlled", "wait", (user, invocation) -> {
+                    entered.countDown();
+                    awaitReleaseIgnoringInterrupts(release, interrupted);
+                    return ActionOutcome.success("late");
+                }));
         var runner = new Runner(clock.clock, Thread.ofVirtual().factory(), time -> clock);
         var handle = runner.start(new RunPlan(List.of(scenario), settings()), resources);
 
@@ -59,13 +63,9 @@ class DeferredCleanupTest {
             assertTrue(clock.runNextReady());
             partial = RunFixtures.result(handle);
 
-            assertEquals(RunOutcome.Status.STOP_INCOMPLETE, partial.status());
-            assertEquals(RunOutcome.Window.PARTIAL, partial.window());
-            assertEquals(RunOutcome.PendingStage.VIRTUAL_USERS, partial.pendingStage());
-            assertEquals(List.of(1L), partial.pendingUsers());
+            assertPending(partial);
             assertFalse(handle.cleanup().toCompletableFuture().isDone());
             assertEquals(0, closed.get());
-            assertTrue(partial.httpMetrics().actions().isEmpty());
         } finally {
             release.countDown();
         }
@@ -74,6 +74,21 @@ class DeferredCleanupTest {
         assertEquals(1, closed.get());
         assertSame(partial, RunFixtures.result(handle));
         assertTrue(partial.users().isEmpty());
+        assertPending(partial);
+    }
+
+    private static void assertPending(RunOutcome partial) {
+        assertEquals(RunOutcome.Status.STOP_INCOMPLETE, partial.status());
+        assertEquals(RunOutcome.Window.PARTIAL, partial.window());
+        assertEquals(RunOutcome.PendingStage.VIRTUAL_USERS, partial.pendingStage());
+        assertEquals(List.of(1L), partial.pendingUsers());
+        assertTrue(partial.httpMetrics().actions().isEmpty());
+
+        var key = new OperationKey("controlled", "wait");
+        assertThrows(UnsupportedOperationException.class, () -> partial.operations().clear());
+        assertEquals(1, partial.operations().get(key).unfinished());
+        assertEquals(0, partial.operations().get(key).completed());
+        assertEquals(0, partial.operations().get(key).latency().count());
     }
 
     @Test

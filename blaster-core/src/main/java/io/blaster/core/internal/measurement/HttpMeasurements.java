@@ -72,11 +72,12 @@ public final class HttpMeasurements implements ActionObserver {
     }
 
     private Map<OperationKey, OperationCounts> snapshotOperations() {
-        Map<OperationKey, OperationCounts> result = new HashMap<>();
-        frozen.actions().forEach((name, row) -> result.put(new OperationKey("http", name),
-                new OperationCounts(row.started(), row.successes(), row.errors(), row.cancelled(),
-                        row.reasons(), row.latency())));
+        var http = frozen.operations();
+        if (protocols.isEmpty()) {
+            return http;
+        }
 
+        var result = new HashMap<>(http);
         protocols.forEach((kind, actions) -> actions
                 .forEach((name, row) -> result.put(new OperationKey(kind, name), row.operationCounts())));
         return Map.copyOf(result);

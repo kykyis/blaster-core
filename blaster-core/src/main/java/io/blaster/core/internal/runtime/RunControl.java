@@ -63,7 +63,7 @@ public final class RunControl {
     private PoolBindings poolBindings;
     private RunSharedState sharedState;
     private NamedDataPools pools = NamedDataPools.empty();
-    private final HttpMeasurements httpMeasurements = new HttpMeasurements(this, this::acceptingHttpEvents);
+    private final HttpMeasurements measurements = new HttpMeasurements(this, this::acceptingMeasurementEvents);
     private final int vuSampleLimit;
     private final ResultCounter userExits = new ResultCounter();
     private long vuCleanupFailures;
@@ -158,7 +158,7 @@ public final class RunControl {
     public synchronized void configureSchedules(List<ScenarioSchedule> schedules) {
         for (var entry : schedules) {
             scenarioMetrics.put(entry.scenarioId(),
-                    new ScenarioMeasurements(entry, this, this::acceptingHttpEvents, open));
+                    new ScenarioMeasurements(entry, this, this::acceptingMeasurementEvents, open));
         }
     }
 
@@ -371,18 +371,18 @@ public final class RunControl {
     }
 
     public ActionObserver actionObserver() {
-        return httpMeasurements;
+        return measurements;
     }
 
     ActionObserver actionObserver(String id) {
         var row = scenarioMetrics.get(id);
         if (row == null) {
-            return httpMeasurements;
+            return measurements;
         }
         return (kind, name) -> {
             synchronized (this) {
-                var total = httpMeasurements.start(kind, name);
-                var local = row.http.start(kind, name);
+                var total = measurements.start(kind, name);
+                var local = row.measurements.start(kind, name);
                 return new ActionObserver.Measurement() {
                     public void attempt() {
                         synchronized (RunControl.this) {
@@ -805,10 +805,10 @@ public final class RunControl {
         var duration = window == RunOutcome.Window.NOT_STARTED
                 ? Optional.<Duration>empty()
                 : Optional.of(Duration.ofNanos(NanoClock.elapsed(windowStart, end)));
-        return httpMeasurements.freeze(duration);
+        return measurements.freeze(duration);
     }
 
-    private boolean acceptingHttpEvents() {
+    private boolean acceptingMeasurementEvents() {
         return window == RunOutcome.Window.PARTIAL
                 && (resultAt == null || NanoClock.elapsed(resultAt, clock.now()) < 0);
     }
@@ -819,7 +819,7 @@ public final class RunControl {
             publish(new RunOutcome(runId, status, window, primaryFailure(),
                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
                     actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(),
-                    scheduling(resultAt), scenarioSnapshot(), scenarioMetrics(resultAt)));
+                    scheduling(resultAt), scenarioSnapshot(), scenarioMetrics(resultAt), measurements.operations()));
         }
     }
 
@@ -911,7 +911,7 @@ public final class RunControl {
             publish(new RunOutcome(runId, status, window, primary,
                     cleanupFailures, confirmed, actions, List.of(), null,
                     actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(boundary), vuHistory(),
-                    scheduling(boundary), scenarioSnapshot(), scenarioMetrics(boundary)));
+                    scheduling(boundary), scenarioSnapshot(), scenarioMetrics(boundary), measurements.operations()));
         }
         return List.copyOf(cleanupFailures);
     }

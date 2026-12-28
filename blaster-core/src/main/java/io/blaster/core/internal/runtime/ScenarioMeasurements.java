@@ -15,7 +15,7 @@ final class ScenarioMeasurements {
     final OpenMeasurements arrivals;
     final ClosedTarget closed;
     final ResultCounter iterations = new ResultCounter();
-    final HttpMeasurements http;
+    final HttpMeasurements measurements;
     long started;
     int peakOccupied;
     int occupied;
@@ -31,7 +31,7 @@ final class ScenarioMeasurements {
         arrivals = sharedArrivals != null || schedule.open() == null
                 ? sharedArrivals
                 : new OpenMeasurements(schedule.arrivals());
-        http = new HttpMeasurements(lock, measuring);
+        measurements = new HttpMeasurements(lock, measuring);
     }
 
     void started() {
@@ -50,9 +50,9 @@ final class ScenarioMeasurements {
         long end = Math.min(boundary, Math.max(Math.min(admission, horizon), lastWorkEnd));
         int peak = closed == null ? 0 : closed.peak();
         return new ScenarioMetrics(duration, started, peakOccupied, peak, target, occupied, retired,
-                iterationsStarted, iterations.snapshot(), http.freeze(admission < 0
+                iterationsStarted, iterations.snapshot(), measurements.freeze(admission < 0
                         ? Optional.empty()
                         : Optional.of(Duration.ofNanos(end))),
-                rows, closed == null ? Optional.empty() : closed.applied());
+                rows, closed == null ? Optional.empty() : closed.applied(), measurements.operations());
     }
 }

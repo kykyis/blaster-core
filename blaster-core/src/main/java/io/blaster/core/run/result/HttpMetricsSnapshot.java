@@ -1,6 +1,7 @@
 package io.blaster.core.run.result;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.OptionalDouble;
@@ -19,6 +20,15 @@ public record HttpMetricsSnapshot(Map<String, HttpActionCounts> actions, HttpAct
 
     public HttpMetricsSnapshot {
         actions = Map.copyOf(actions);
+    }
+
+    /** Project HTTP rows into the common protocol view without recomputing latency. */
+    public Map<OperationKey, OperationCounts> operations() {
+        Map<OperationKey, OperationCounts> result = new HashMap<>();
+        actions.forEach((name, row) -> result.put(new OperationKey("http", name),
+                new OperationCounts(row.started(), row.successes(), row.errors(), row.cancelled(),
+                        row.reasons(), row.latency())));
+        return Map.copyOf(result);
     }
 
     /** Finalized HTTP actions per second within this snapshot's working window. */
