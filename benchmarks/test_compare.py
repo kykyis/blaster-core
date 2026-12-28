@@ -70,6 +70,25 @@ class ComparisonTest(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertRaises(ValueError, report.metric, {**metric('B/op', 1), key: bad}, 'B/op')
 
+    def test_score_matches_all_fork_samples(self):
+        data = metric('ops/s', 100)
+        data['rawData'] = [[1] * 5, [2] * 5, [3] * 5]
+        with self.assertRaisesRegex(ValueError, 'score'):
+            report.metric(data, 'ops/s')
+        data['score'] = 2.000000000001
+        self.assertEqual(report.metric(data, 'ops/s')['forkMeans'], [1, 2, 3])
+
+    def test_zero_samples_only_allowed_for_allocations(self):
+        for unit in ('ns/op', 'ops/s', 'B/op', 'MB/sec'):
+            with self.subTest(unit=unit):
+                data = metric(unit, 1)
+                data['rawData'][0][:2] = [0, 2]
+                if unit in ('ns/op', 'ops/s'):
+                    with self.assertRaisesRegex(ValueError, 'positive'):
+                        report.metric(data, unit)
+                else:
+                    self.assertEqual(report.metric(data, unit)['score'], 1)
+
     def test_profile_and_observers(self):
         side = self.root / 'before'
         fixture(side, 'a')

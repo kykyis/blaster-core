@@ -36,6 +36,11 @@ def metric(data, unit, smoke=False):
     require(isinstance(raw, list) and len(raw) == forks, 'Missing fork')
     require(all(isinstance(fork, list) and len(fork) == iterations and all(map(number, fork))
                 for fork in raw), 'Invalid fork samples')
+    samples = [value for fork in raw for value in fork]
+    if unit in ('ns/op', 'ops/s'):
+        require(min(samples) > 0, f'Samples must be positive for {unit}')
+    require(math.isclose(score, statistics.mean(samples), rel_tol=1e-10),
+            f'Inconsistent score and samples for {unit}')
     return {'score': score, 'error': None if smoke else error, 'unit': unit,
             'forkMeans': [statistics.mean(fork) for fork in raw]}
 
