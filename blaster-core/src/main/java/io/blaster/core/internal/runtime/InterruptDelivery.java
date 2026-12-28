@@ -7,10 +7,16 @@ import io.blaster.core.internal.lifecycle.RejectedSubmission;
 
 public final class InterruptDelivery {
     private final Thread target;
+    private final Runnable wakeup;
     private final CompletableFuture<Throwable> delivered = new CompletableFuture<>();
 
     InterruptDelivery(Thread target) {
+        this(target, null);
+    }
+
+    InterruptDelivery(Thread target, Runnable wakeup) {
         this.target = target;
+        this.wakeup = wakeup;
     }
 
     void submit(Executor primary) {
@@ -24,13 +30,34 @@ public final class InterruptDelivery {
 
     public void deliver() {
         try {
-            target.interrupt();
+            signalOwner();
             delivered.complete(null);
         } catch (RuntimeException failure) {
             delivered.complete(failure);
         } catch (Error failure) {
             delivered.complete(failure);
             throw failure;
+        }
+    }
+
+    private void signalOwner() {
+        try {
+            target.interrupt();
+        } catch (RuntimeException | Error failure) {
+            if (wakeup != null) {
+                try {
+                    wakeup.run();
+                } catch (RuntimeException | Error secondary) {
+                    if (failure != secondary) {
+                        failure.addSuppressed(secondary);
+                    }
+                }
+            }
+            throw failure;
+        }
+
+        if (wakeup != null) {
+            wakeup.run();
         }
     }
 

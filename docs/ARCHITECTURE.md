@@ -55,3 +55,13 @@ returned handle immediately in the user's ResourceScope. Setup, iterations and
 teardown share the same typed lookup. Run and scenario hooks see only shared
 clients. A failed open skips user hooks and iterations. Earlier handles close on
 the owner in reverse order, with cleanup failures recorded after the setup error.
+
+Use SessionContext.begin in a try-with-resources block around acquisition or a
+blocking operation. Check remainingBudget before each I/O and wait. Only the owner
+may register a wait. Forced stop and deadline delivery reserve its wakeup under
+the run lock and invoke it outside the lock. Cleanup waits for delivery. The
+callback must be a nonblocking, thread-safe cancellation signal. Ordinary access
+and close stay on the owner. Operation.finish returns the first terminal decision,
+including deadline expiry even when timer delivery is late. A remote side effect
+can remain unknown after cancellation. Report that uncertainty through the action
+failure detail, release late results and never automatically replay the operation.

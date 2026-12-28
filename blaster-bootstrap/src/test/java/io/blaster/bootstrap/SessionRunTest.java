@@ -1,9 +1,12 @@
 package io.blaster.bootstrap;
 
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -14,6 +17,7 @@ import io.blaster.core.run.plan.IterationPolicy;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.RunSettings;
 import io.blaster.core.run.plan.ScenarioPlan;
+import io.blaster.core.run.result.RunOutcome;
 import io.blaster.core.run.result.VuResult;
 import io.blaster.spi.ClientHandle;
 import io.blaster.spi.ProviderCatalog;
@@ -77,6 +81,51 @@ class SessionRunTest {
         assertSame(provider.problem, user.failure().cause());
         assertTrue(user.cleanupFailures().isEmpty());
         assertEquals(List.of("session one", "factory two", "factory one", "transport"), provider.closed);
+    }
+
+    @Test
+    void stopWakesOnlyTheActiveWaitAndDefersSharedCleanupUntilOwnerExit() throws Exception {
+        var entered = new CountDownLatch(1);
+        var wakeup = new CompletableFuture<SessionContext.Cancellation>();
+        var release = new CompletableFuture<Boolean>();
+        var signals = new CopyOnWriteArrayList<SessionContext.Cancellation>();
+        var shared = new ControlledProtocol(ControlledProtocol.Fault.NONE);
+        var mixed = new Bootstrap(new Runner(), ProviderCatalog.of(shared, provider));
+        var probe = new ClientSpec<>("probe", shared.id(), shared.clientType(), 1);
+        var scenario = new ScenarioPlan("held", user -> action("wait", context -> {
+            var session = context.client("one", Session.class);
+            context.client("probe", shared.clientType()).start(10);
+            try (var wait = session.context().begin(reason -> {
+                signals.add(reason);
+                wakeup.complete(reason);
+            })) {
+                entered.countDown();
+                release.orTimeout(10, TimeUnit.SECONDS).join();
+                return wait.finish();
+            }
+        }));
+
+        var settings = new RunSettings("held", 1, 1, IterationPolicy.ONCE, null, Duration.ZERO, Duration.ZERO);
+        var handle = mixed.start(new RunPlan(List.of(scenario), settings), List.of(probe, first));
+
+        try {
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            var partial = handle.stop().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            assertEquals(RunOutcome.Status.STOP_INCOMPLETE, partial.status());
+            assertEquals(SessionContext.Cancellation.RUN_STOP, wakeup.get(5, TimeUnit.SECONDS));
+            assertFalse(handle.cleanup().toCompletableFuture().isDone());
+            assertTrue(provider.closed.isEmpty());
+            assertEquals(0, shared.released);
+            handle.stop();
+        } finally {
+            release.complete(true);
+        }
+
+        handle.cleanup().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        assertEquals(List.of(SessionContext.Cancellation.RUN_STOP), signals);
+        assertEquals(List.of("session one", "factory one", "transport"), provider.closed);
+        assertEquals(List.of("open transport", "open probe", "io probe", "close probe", "close transport"),
+                shared.events);
     }
 
     private record Session(Thread owner, SessionContext context) {

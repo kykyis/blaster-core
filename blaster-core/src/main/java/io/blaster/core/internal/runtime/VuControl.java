@@ -3,6 +3,7 @@ package io.blaster.core.internal.runtime;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
@@ -16,6 +17,7 @@ public final class VuControl implements SessionContext {
     private DeadlineTimer.Ticket timer;
     private Thread owner;
     private InterruptDelivery pendingSignal;
+    private ActiveOperation active;
     private boolean cleaning;
     private boolean retiring;
 
@@ -70,7 +72,8 @@ public final class VuControl implements SessionContext {
             }
             chooseCancellation(reason);
             if (owner != null && owner.isAlive()) {
-                pendingSignal = new InterruptDelivery(owner);
+                var wakeup = active == null ? null : active.cancel(Cancellation.valueOf(cancellation));
+                pendingSignal = new InterruptDelivery(owner, wakeup);
             }
             return pendingSignal;
         }
@@ -90,13 +93,64 @@ public final class VuControl implements SessionContext {
             if (!cleaning && lock instanceof RunControl run && run.forceDue()) {
                 chooseCancellation("RUN_STOP");
             }
-            if (Thread.currentThread().isInterrupted()) {
+            if ((owner == null || Thread.currentThread() == owner) && Thread.currentThread().isInterrupted()) {
                 chooseCancellation("INTERRUPTED");
             }
             return cancellation;
         }
     }
 
+    @Override
+    public Operation begin(Consumer<Cancellation> wakeup) throws InterruptedException {
+        Objects.requireNonNull(wakeup, "wakeup");
+
+        synchronized (lock) {
+            if (Thread.currentThread() != owner || cleaning || active != null) {
+                throw new IllegalStateException("Expected an idle session on the active user thread");
+            }
+
+            var reason = currentCancellation();
+            if (reason != null) {
+                throw new InterruptedException(reason);
+            }
+
+            active = new ActiveOperation(wakeup);
+            return active;
+        }
+    }
+
+    private final class ActiveOperation implements Operation {
+        private Consumer<Cancellation> wakeup;
+        private Cancellation result;
+
+        ActiveOperation(Consumer<Cancellation> wakeup) {
+            this.wakeup = wakeup;
+        }
+
+        // Reserve delivery under the run lock. Only the signal helper invokes the callback.
+        Runnable cancel(Cancellation reason) {
+            var callback = wakeup;
+            result = reason;
+            active = null;
+            wakeup = null;
+            return () -> callback.accept(reason);
+        }
+
+        @Override
+        public Optional<Cancellation> finish() {
+            synchronized (lock) {
+                if (active == this) {
+                    var reason = currentCancellation();
+                    result = reason == null ? null : Cancellation.valueOf(reason);
+                    active = null;
+                    wakeup = null;
+                }
+                return Optional.ofNullable(result);
+            }
+        }
+    }
+
+    @Override
     public Optional<Duration> remainingBudget() {
         if (deadline == null) {
             return Optional.empty();
@@ -114,6 +168,9 @@ public final class VuControl implements SessionContext {
         String reason;
         synchronized (lock) {
             reason = currentCancellation();
+            if (active != null) {
+                active.finish();
+            }
             discard();
             workEnded.run();
             signal = pendingSignal;
