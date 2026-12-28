@@ -49,3 +49,9 @@ Bootstrap validates the access declaration before opening any transport. Each na
 SessionFactory must support concurrent opens and clean up its own failed acquisitions.
 A returned session belongs exclusively to its VU thread. The run owns factory handles
 and transports. The same ServiceLoader descriptor serves both provider kinds.
+
+Core opens sessions in declaration order before user setup and registers each
+returned handle immediately in the user's ResourceScope. Setup, iterations and
+teardown share the same typed lookup. Run and scenario hooks see only shared
+clients. A failed open skips user hooks and iterations. Earlier handles close on
+the owner in reverse order, with cleanup failures recorded after the setup error.

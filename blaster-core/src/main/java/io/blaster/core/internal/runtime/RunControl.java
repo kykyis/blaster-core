@@ -29,6 +29,7 @@ import io.blaster.core.internal.runtime.OpenMeasurements.Arrival;
 import io.blaster.core.internal.state.RunSharedState;
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.core.lifecycle.ResourceScope;
 import io.blaster.core.lifecycle.ScopeResult;
 import io.blaster.core.run.plan.ArrivalWait;
 import io.blaster.core.run.plan.ClosedRevision;
@@ -57,6 +58,7 @@ public final class RunControl {
     private final long interruptWaitNanos;
     private final HistorySettings history;
     private final NamedClients clients;
+    private SessionBindings sessions;
     private final PoolCancellation poolCancellation = new PoolCancellation();
     private PoolBindings poolBindings;
     private RunSharedState sharedState;
@@ -125,6 +127,13 @@ public final class RunControl {
     public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos,
             long interruptWaitNanos,
             HistorySettings history, NamedClients clients, int vuSampleLimit) {
+        this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, history, clients, vuSampleLimit, null);
+    }
+
+    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos,
+            long interruptWaitNanos, HistorySettings history, NamedClients clients, int vuSampleLimit,
+            SessionBindings sessions) {
+        this.sessions = sessions;
         if (vuSampleLimit <= 0) {
             throw new IllegalArgumentException("Expected a positive virtual user sample limit");
         }
@@ -323,6 +332,10 @@ public final class RunControl {
         scenarioMetrics.forEach((id, row) -> results.put(id,
                 row.snapshot(elapsed, NanoClock.elapsed(windowStart, boundary), stopped)));
         return results;
+    }
+
+    NamedClients prepareClients(VuControl control, ResourceScope resources) throws Exception {
+        return sessions == null ? clients : sessions.prepare(control, resources);
     }
 
     public NamedClients clients() {
@@ -880,10 +893,13 @@ public final class RunControl {
     public synchronized List<Failure> finish() {
         freezeIfDue();
         finished = true;
+
         pools = NamedDataPools.empty();
         poolBindings = null;
+        sessions = null;
         sharedState = null;
         sampledVuCleanup.clear();
+
         if (snapshot == null) {
             var primary = primaryFailure();
             var status = fatal != null

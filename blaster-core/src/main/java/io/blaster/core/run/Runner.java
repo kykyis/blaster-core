@@ -20,6 +20,7 @@ import io.blaster.core.internal.lifecycle.LifecycleScope;
 import io.blaster.core.internal.lifecycle.RejectedSubmission;
 import io.blaster.core.internal.lifecycle.ScenarioScope;
 import io.blaster.core.internal.runtime.RunControl;
+import io.blaster.core.internal.runtime.SessionBindings;
 import io.blaster.core.internal.runtime.UserDrive;
 import io.blaster.core.internal.state.RunSharedState;
 import io.blaster.core.internal.time.DeadlineTimer;
@@ -31,6 +32,7 @@ import io.blaster.core.run.plan.ClosedProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
 import io.blaster.core.run.plan.TestPool;
+import io.blaster.core.run.plan.UserClient;
 
 import static io.blaster.api.failure.Failure.Phase.SETUP;
 
@@ -82,11 +84,18 @@ public final class Runner {
 
     public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients,
             List<TestPool> pools, Consumer<RunHandle> onHandoff) {
+        return start(plan, externalResources, clients, pools, List.of(), onHandoff);
+    }
+
+    public RunHandle start(RunPlan plan, ResourceScope externalResources, Map<String, ?> clients,
+            List<TestPool> pools, List<UserClient<?>> sessions, Consumer<RunHandle> onHandoff) {
         Objects.requireNonNull(onHandoff, "onHandoff");
         Objects.requireNonNull(plan, "plan");
         Objects.requireNonNull(externalResources, "externalResources");
 
-        var bindings = new NamedClients(clients);
+        var shared = Map.copyOf(clients);
+        var bindings = new NamedClients(shared);
+        var factories = sessions.isEmpty() ? null : new SessionBindings(shared, sessions);
         var testPools = List.copyOf(pools);
 
         var ownership = externalResources.transferToRun();
@@ -99,7 +108,7 @@ public final class Runner {
             var timer = timers.apply(clock);
             openedTimer = timer;
 
-            var control = configureRun(runId, plan, timer, bindings);
+            var control = configureRun(runId, plan, timer, bindings, factories);
             var handle = new RunHandle(runId, control::stop, control::reviseClosed);
             published = handle;
             control.attach(handle::publish);
@@ -114,12 +123,13 @@ public final class Runner {
         }
     }
 
-    private RunControl configureRun(UUID runId, RunPlan plan, DeadlineTimer timer, NamedClients bindings) {
+    private RunControl configureRun(UUID runId, RunPlan plan, DeadlineTimer timer, NamedClients bindings,
+            SessionBindings sessions) {
         var settings = plan.settings();
         var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
                 settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(),
                 bindings,
-                plan.profileDuration() != null ? 32 : Integer.MAX_VALUE);
+                plan.profileDuration() != null ? 32 : Integer.MAX_VALUE, sessions);
 
         if (plan.openProfile() != null) {
             control.configureOpen(plan.openProfile(), plan.startDelayThreshold());

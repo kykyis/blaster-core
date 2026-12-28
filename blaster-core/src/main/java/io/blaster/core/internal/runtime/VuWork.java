@@ -140,7 +140,7 @@ public final class VuWork {
                 : shared.prepareUser(identity.scenarioId(), identity.vuId(), resources);
 
         user = new UserContext(identity.runId(), identity.scenarioId(), identity.vuId(), resources::register,
-                control::remainingBudget, run.clients(), pools,
+                control::remainingBudget, run.prepareClients(control, resources), pools,
                 resources.register(new ExclusivePool.Owner())::acquire, state);
         return new LifecycleScope<>(user, hooks, resources);
     }

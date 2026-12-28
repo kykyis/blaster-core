@@ -6,8 +6,9 @@ import java.util.Optional;
 
 import io.blaster.core.internal.time.DeadlineTimer;
 import io.blaster.core.internal.time.NanoClock;
+import io.blaster.spi.SessionContext;
 
-public final class VuControl {
+public final class VuControl implements SessionContext {
     private final Object lock;
     private final NanoClock clock;
     private final Long deadline;
