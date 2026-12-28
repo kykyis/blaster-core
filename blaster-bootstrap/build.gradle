@@ -5,6 +5,7 @@ plugins {
 dependencies {
     api project(':blaster-core')
     api project(':blaster-spi')
+    testImplementation project(':blaster-http-netty')
 }
 
 def packagedDataProvider = project(':blaster-data-local').layout.buildDirectory.file('libs/blaster-data-local.jar')

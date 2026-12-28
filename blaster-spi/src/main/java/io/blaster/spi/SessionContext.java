@@ -16,7 +16,9 @@ public interface SessionContext {
     /**
      * Register one wait on the owner before starting I/O. A cancelled user cannot
      * start another operation. The callback may only signal a thread-safe wakeup.
-     * It must not block, close the session or wait for the owner.
+     * It must not block, close the session or wait for the owner. A reserved
+     * callback may run after finish returns, so its target must remain safe.
+     * Registration is forbidden during cleanup, including user teardown.
      */
     Operation begin(Consumer<Cancellation> wakeup) throws InterruptedException;
 
@@ -24,6 +26,7 @@ public interface SessionContext {
         /**
          * Unregister and select the terminal result once. Empty means completion
          * won. A late callback must discard its result and release its own resources.
+         * This does not revoke a wakeup already reserved for delivery.
          */
         Optional<Cancellation> finish();
 
