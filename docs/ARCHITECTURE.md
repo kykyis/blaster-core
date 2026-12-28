@@ -40,3 +40,28 @@ Preserve exact aggregate counts with bounded diagnostic history. Distinguish pla
 ## Architectural changes
 
 Describe affected contracts, dependency direction, state and resource ownership, failure handling and verification before implementation. Obtain owner approval for changed architectural boundaries or public contracts. Update this guide and relevant tests when approved contracts change.
+
+### Protocol ownership
+
+Existing ProtocolProvider implementations, including HTTP, default to SHARED_CONCURRENT.
+For thread-confined clients implement SessionProvider and return a SessionTransport.
+Bootstrap validates the access declaration before opening any transport. Each named
+SessionFactory must support concurrent opens and clean up its own failed acquisitions.
+A returned session belongs exclusively to its VU thread. The run owns factory handles
+and transports. The same ServiceLoader descriptor serves both provider kinds.
+
+Core opens sessions in declaration order before user setup and registers each
+returned handle immediately in the user's ResourceScope. Setup, iterations and
+teardown share the same typed lookup. Run and scenario hooks see only shared
+clients. A failed open skips user hooks and iterations. Earlier handles close on
+the owner in reverse order, with cleanup failures recorded after the setup error.
+
+Use SessionContext.begin in a try-with-resources block around acquisition or a
+blocking operation. Check remainingBudget before each I/O and wait. Only the owner
+may register a wait. Forced stop and deadline delivery reserve its wakeup under
+the run lock and invoke it outside the lock. Cleanup waits for delivery. The
+callback must be a nonblocking, thread-safe cancellation signal. Ordinary access
+and close stay on the owner. Operation.finish returns the first terminal decision,
+including deadline expiry even when timer delivery is late. A remote side effect
+can remain unknown after cancellation. Report that uncertainty through the action
+failure detail, release late results and never automatically replay the operation.

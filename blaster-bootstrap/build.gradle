@@ -15,3 +15,12 @@ tasks.named('test', Test) {
         ["-Dblaster.data.provider.jar=${packagedDataProvider.get().asFile.absolutePath}"]
     } as CommandLineArgumentProvider)
 }
+
+def protocolFixture = project(':blaster-spi').layout.buildDirectory.file('libs/blaster-spi-test-provider.jar')
+tasks.named('test', Test) {
+    dependsOn ':blaster-spi:testProviderJar'
+    inputs.file(protocolFixture)
+    jvmArgumentProviders.add({
+        ["-Dblaster.protocol.provider.jar=${protocolFixture.get().asFile.absolutePath}"]
+    } as CommandLineArgumentProvider)
+}

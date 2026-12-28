@@ -1,5 +1,6 @@
 package io.blaster.bootstrap;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -11,9 +12,11 @@ import io.blaster.core.run.RunHandle;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.TestPool;
+import io.blaster.core.run.plan.UserClient;
+import io.blaster.spi.ClientAccess;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
-import io.blaster.spi.TransportScope;
+import io.blaster.spi.SessionProvider;
 import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.DataProviderCatalog;
 
@@ -127,8 +130,9 @@ public final class Bootstrap {
             Consumer<RunHandle> onHandoff) throws Exception {
         var resources = new ResourceScope();
         var bindings = new LinkedHashMap<String, Object>();
+        var sessions = new ArrayList<UserClient<?>>();
         try {
-            var opened = new LinkedHashMap<String, Opened<?, ?>>();
+            var opened = new LinkedHashMap<String, Opened>();
             for (var selection : selections) {
                 var id = selection.spec().providerId();
                 if (!opened.containsKey(id)) {
@@ -137,7 +141,7 @@ public final class Bootstrap {
             }
             for (var selection : selections) {
                 var spec = selection.spec();
-                bindings.put(spec.name(), opened.get(spec.providerId()).open(spec, resources));
+                opened.get(spec.providerId()).bind(spec, resources, bindings, sessions);
             }
         } catch (Exception | Error failure) {
             try {
@@ -149,7 +153,7 @@ public final class Bootstrap {
             }
             throw failure;
         }
-        return runner.start(plan, resources, bindings, pools, onHandoff);
+        return runner.start(plan, resources, bindings, pools, sessions, onHandoff);
     }
 
     private Map<String, Selection> validate(List<? extends ClientSpec<?, ?>> clients) {
@@ -161,6 +165,12 @@ public final class Bootstrap {
             ProtocolProvider<?, ?> provider;
             try {
                 provider = catalog.require(spec.providerId());
+                var expected = provider instanceof SessionProvider<?, ?>
+                        ? ClientAccess.VU_OWNER_ONLY
+                        : ClientAccess.SHARED_CONCURRENT;
+                if (provider.access() != expected) {
+                    throw new IllegalArgumentException("Inconsistent client access for provider " + spec.providerId());
+                }
             } catch (RuntimeException | LinkageError | AssertionError failure) {
                 throw new ClientValidationException(spec.name(), Field.PROVIDER, failure);
             }
@@ -190,8 +200,22 @@ public final class Bootstrap {
         provider.validate(settingsType.cast(spec.settings()));
     }
 
-    private static <C, S> Opened<C, S> open(ProtocolProvider<C, S> provider, ResourceScope resources) throws Exception {
-        return new Opened<>(provider, resources.register(provider.openTransport()));
+    private static <C, S> Opened open(ProtocolProvider<C, S> provider, ResourceScope resources) throws Exception {
+        if (provider instanceof SessionProvider<C, S> sessionProvider) {
+            var transport = resources.register(sessionProvider.openTransport());
+            return (spec, scope, shared, sessions) -> {
+                var settings = provider.settingsType().cast(spec.settings());
+                var factory = scope.register(transport.openFactory(spec.name(), settings));
+                sessions.add(new UserClient<>(spec.name(), provider.clientType(), factory.client()));
+            };
+        }
+
+        var transport = resources.register(provider.openTransport());
+        return (spec, scope, shared, sessions) -> {
+            var settings = provider.settingsType().cast(spec.settings());
+            var handle = scope.register(transport.openClient(spec.name(), settings));
+            shared.put(spec.name(), provider.clientType().cast(handle.client()));
+        };
     }
 
     public enum Field {
@@ -220,11 +244,9 @@ public final class Bootstrap {
     private record Selection(ClientSpec<?, ?> spec, ProtocolProvider<?, ?> provider) {
     }
 
-    private record Opened<C, S>(ProtocolProvider<C, S> provider, TransportScope<C, S> transport) {
-        Object open(ClientSpec<?, ?> spec, ResourceScope resources) throws Exception {
-            var handle = resources
-                    .register(transport.openClient(spec.name(), provider.settingsType().cast(spec.settings())));
-            return provider.clientType().cast(handle.client());
-        }
+    @FunctionalInterface
+    private interface Opened {
+        void bind(ClientSpec<?, ?> spec, ResourceScope scope, Map<String, Object> shared,
+                List<UserClient<?>> sessions) throws Exception;
     }
 }
