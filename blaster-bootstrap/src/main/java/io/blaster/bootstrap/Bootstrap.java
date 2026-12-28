@@ -11,8 +11,10 @@ import io.blaster.core.run.RunHandle;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.TestPool;
+import io.blaster.spi.ClientAccess;
 import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
+import io.blaster.spi.SessionProvider;
 import io.blaster.spi.TransportScope;
 import io.blaster.spi.data.DataProvider;
 import io.blaster.spi.data.DataProviderCatalog;
@@ -161,6 +163,12 @@ public final class Bootstrap {
             ProtocolProvider<?, ?> provider;
             try {
                 provider = catalog.require(spec.providerId());
+                var expected = provider instanceof SessionProvider<?, ?>
+                        ? ClientAccess.VU_OWNER_ONLY
+                        : ClientAccess.SHARED_CONCURRENT;
+                if (provider.access() != expected) {
+                    throw new IllegalArgumentException("Inconsistent client access for provider " + spec.providerId());
+                }
             } catch (RuntimeException | LinkageError | AssertionError failure) {
                 throw new ClientValidationException(spec.name(), Field.PROVIDER, failure);
             }

@@ -8,6 +8,11 @@ package io.blaster.spi;
 public interface ProtocolProvider<C, S> {
     String id();
 
+    /** Shared clients must support concurrent use by all users in the run. */
+    default ClientAccess access() {
+        return ClientAccess.SHARED_CONCURRENT;
+    }
+
     Class<C> clientType();
 
     Class<S> settingsType();

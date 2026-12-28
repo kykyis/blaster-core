@@ -40,3 +40,12 @@ Preserve exact aggregate counts with bounded diagnostic history. Distinguish pla
 ## Architectural changes
 
 Describe affected contracts, dependency direction, state and resource ownership, failure handling and verification before implementation. Obtain owner approval for changed architectural boundaries or public contracts. Update this guide and relevant tests when approved contracts change.
+
+### Protocol ownership
+
+Existing ProtocolProvider implementations, including HTTP, default to SHARED_CONCURRENT.
+For thread-confined clients implement SessionProvider and return a SessionTransport.
+Bootstrap validates the access declaration before opening any transport. Each named
+SessionFactory must support concurrent opens and clean up its own failed acquisitions.
+A returned session belongs exclusively to its VU thread. The run owns factory handles
+and transports. The same ServiceLoader descriptor serves both provider kinds.

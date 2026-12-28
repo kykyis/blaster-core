@@ -26,6 +26,7 @@ class SharedClientsTest {
     @Test
     void interruptingOneExchangeLeavesBothClientsAvailableToItsPeer() throws Exception {
         var http = ProviderCatalog.discover(getClass().getClassLoader()).require("http");
+        assertEquals(io.blaster.spi.ClientAccess.SHARED_CONCURRENT, http.access());
         var control = new ControlProvider();
         var bootstrap = new Bootstrap(new Runner(), ProviderCatalog.of(http, control));
         var first = new AtomicReference<Thread>();
