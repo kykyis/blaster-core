@@ -124,7 +124,7 @@ def compare(before, after, results, reverse):
             measure(directory / name, revisions[name]['commit'])
         if environment() != host:
             raise ValueError('Host, JDK or power source changed during measurement')
-        save(directory / 'checksums.json', {str(path.relative_to(directory)): checksum(path)
+        save(directory / 'checksums.json', {path.relative_to(directory).as_posix(): checksum(path)
                                            for path in sorted(directory.rglob('*')) if path.is_file()})
         from jmh_report import report
         report(directory)
