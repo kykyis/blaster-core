@@ -19,3 +19,10 @@ Keep scenario data visible, isolate mutable fixtures, close resources and use lo
 Run affected module tests and spotlessCheck for Java changes, full check for product changes, and architecture-tests:test when changing boundaries. For distribution acceptance build from a clean checkout and run the unpacked CLI outside the source tree against a loopback fixture, including completion and shutdown. See [README](../README.md) for platform tasks.
 
 Record exact commands, commit SHA, platform and PASS, FAIL, NOT RUN or BLOCKED. Distinguish advisory diagnostics from required checks. Never weaken a required assertion, test or verification rule without the [owner approval policy](CODE_STYLE.md#changes-to-mandatory-checks).
+
+## Shared protocol baseline
+
+| Provider | Ownership and access | Settings | Budget | Failure evidence |
+| --- | --- | --- | --- | --- |
+| HTTP via Netty | One transport per run, concurrent named client | HttpClientSettings with base URL, timeouts and pool limits | Request and remaining VU budgets | SharedClientsTest interrupts an in-flight loopback exchange and checks a peer response. ControlledOrderTimeoutTest advances the exchange clock. |
+| Control | Run-owned concurrent probe, visible to both users | Integer | VU budget only, no transport timer | SharedClientsTest checks lifetime across user exit. BootstrapTest uses a fault-injecting provider to verify zero opens on type errors, partial rollback, original cause and reverse cleanup. |
