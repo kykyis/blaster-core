@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ControlledProtocolContractTest extends ProtocolContract {
     @Override
-    Fixture fixture() throws Exception {
+    Fixture createFixture() throws Exception {
         return new ControlFixture();
     }
 

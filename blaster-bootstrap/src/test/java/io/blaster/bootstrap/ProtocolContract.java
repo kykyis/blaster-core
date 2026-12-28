@@ -23,6 +23,7 @@ import io.blaster.spi.ProtocolProvider;
 import io.blaster.spi.ProviderCatalog;
 import io.blaster.spi.TransportScope;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -94,7 +95,20 @@ abstract class ProtocolContract {
         }
     }
 
-    abstract Fixture fixture() throws Exception;
+    private boolean exercised;
+
+    abstract Fixture createFixture() throws Exception;
+
+    private Fixture fixture() throws Exception {
+        var fixture = createFixture();
+        exercised = true;
+        return fixture;
+    }
+
+    @AfterEach
+    final void requireFixture() {
+        assertTrue(exercised, "Each protocol contract group must exercise its fixture");
+    }
 
     @Test
     void lifecycle() throws Exception {

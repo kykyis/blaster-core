@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class HttpProtocolContractTest extends ProtocolContract {
     @Override
-    Fixture fixture() throws Exception {
+    Fixture createFixture() throws Exception {
         return new HttpFixture();
     }
 
