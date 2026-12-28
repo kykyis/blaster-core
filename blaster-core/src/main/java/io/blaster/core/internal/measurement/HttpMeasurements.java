@@ -10,12 +10,16 @@ import java.util.function.BooleanSupplier;
 import io.blaster.core.internal.execution.ActionObserver;
 import io.blaster.core.run.result.HttpActionCounts;
 import io.blaster.core.run.result.HttpMetricsSnapshot;
+import io.blaster.core.run.result.OperationCounts;
+import io.blaster.core.run.result.OperationKey;
 
 /** Run-owned counts, ordered with action admission and finalization under the run state lock. */
 public final class HttpMeasurements implements ActionObserver {
     private final Object lock;
     private final BooleanSupplier withinWindow;
     private HttpMetricsSnapshot frozen;
+    private Map<OperationKey, OperationCounts> operations;
+    private final Map<String, Map<String, Row>> protocols = new HashMap<>();
     private final Map<String, Row> rows = new TreeMap<>();
 
     public HttpMeasurements(Object lock) {
@@ -29,14 +33,12 @@ public final class HttpMeasurements implements ActionObserver {
 
     @Override
     public Measurement start(String kind, String name) {
-        if (!"http".equals(kind)) {
-            return Measurement.NONE;
-        }
         synchronized (lock) {
             if (!accepting()) {
                 return Measurement.NONE;
             }
-            var row = rows.computeIfAbsent(name, ignored -> new Row());
+            var actions = "http".equals(kind) ? rows : protocols.computeIfAbsent(kind, ignored -> new HashMap<>());
+            var row = actions.computeIfAbsent(name, ignored -> new Row());
             row.started++;
             return new Call(row);
         }
@@ -52,10 +54,32 @@ public final class HttpMeasurements implements ActionObserver {
                     total.add(row);
                 });
                 frozen = new HttpMetricsSnapshot(actions, total.counts(), duration);
+                operations = snapshotOperations();
                 rows.clear();
+                protocols.clear();
             }
             return frozen;
         }
+    }
+
+    public Map<OperationKey, OperationCounts> operations() {
+        synchronized (lock) {
+            if (operations == null) {
+                throw new IllegalStateException("Freeze measurements before reading operations");
+            }
+            return operations;
+        }
+    }
+
+    private Map<OperationKey, OperationCounts> snapshotOperations() {
+        Map<OperationKey, OperationCounts> result = new HashMap<>();
+        frozen.actions().forEach((name, row) -> result.put(new OperationKey("http", name),
+                new OperationCounts(row.started(), row.successes(), row.errors(), row.cancelled(),
+                        row.reasons(), row.latency())));
+
+        protocols.forEach((kind, actions) -> actions
+                .forEach((name, row) -> result.put(new OperationKey(kind, name), row.operationCounts())));
+        return Map.copyOf(result);
     }
 
     private boolean accepting() {
@@ -85,7 +109,7 @@ public final class HttpMeasurements implements ActionObserver {
         public void finish(Status status, String reason, long durationNanos) {
             synchronized (lock) {
                 if (finished) {
-                    throw new IllegalStateException("HTTP action was already finalized");
+                    throw new IllegalStateException("Protocol action was already finalized");
                 }
                 finished = true;
                 if (!accepting()) {
@@ -123,6 +147,10 @@ public final class HttpMeasurements implements ActionObserver {
             cancelled += row.cancelled;
             row.reasons.forEach((reason, count) -> reasons.merge(reason, count, Long::sum));
             latency.add(row.latency);
+        }
+
+        OperationCounts operationCounts() {
+            return new OperationCounts(started, successes, errors, cancelled, reasons, latency.snapshot());
         }
 
         HttpActionCounts counts() {
