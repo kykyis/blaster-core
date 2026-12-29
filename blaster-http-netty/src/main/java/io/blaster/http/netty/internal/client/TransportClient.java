@@ -126,6 +126,12 @@ public final class TransportClient implements HttpTransport, AutoCloseable {
         });
     }
 
+    int activeExchanges() {
+        synchronized (active) {
+            return active.size();
+        }
+    }
+
     private void retire(HttpExchange operation) {
         synchronized (active) {
             active.remove(operation);

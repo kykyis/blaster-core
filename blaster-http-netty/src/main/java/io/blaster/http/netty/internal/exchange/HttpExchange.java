@@ -353,7 +353,23 @@ public final class HttpExchange {
 
     private void publish(ExchangeResult outcome) {
         if (settled.compareAndSet(false, true)) {
-            publisher.execute(() -> result.complete(outcome));
+            Runnable publication = () -> result.complete(outcome);
+            try {
+                publisher.execute(publication);
+            } catch (RejectedExecutionException rejection) {
+                startPublicationFallback(publication, rejection);
+            }
+        }
+    }
+
+    private static void startPublicationFallback(Runnable publication, RejectedExecutionException rejection) {
+        try {
+            Thread.ofPlatform().daemon().name("blaster-http-publication-fallback").start(publication);
+        } catch (RuntimeException | Error failure) {
+            if (failure != rejection) {
+                rejection.addSuppressed(failure);
+            }
+            throw rejection;
         }
     }
 
