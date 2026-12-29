@@ -126,20 +126,21 @@ public final class HttpMeasurements implements ActionObserver {
         }
 
         @Override
-        public void finish(Status status, String reason, long durationNanos) {
+        public boolean finish(Status status, String reason, long durationNanos) {
             synchronized (lock) {
                 if (finished) {
                     throw new IllegalStateException("Protocol action was already finalized");
                 }
                 finished = true;
                 if (!accepting()) {
-                    return;
+                    return false;
                 }
 
                 row.finish(status, reason, durationNanos);
                 if (scenario != null) {
                     scenario.finish(status, reason, durationNanos);
                 }
+                return true;
             }
         }
     }

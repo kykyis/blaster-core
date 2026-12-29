@@ -1,6 +1,7 @@
 package io.blaster.core.internal.execution;
 
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -13,7 +14,6 @@ import io.blaster.api.failure.ActionFailureException;
 import io.blaster.api.failure.Failure;
 import io.blaster.api.failure.Failure.CheckDiagnostic;
 import io.blaster.core.internal.execution.ActionObserver.Measurement;
-import io.blaster.core.internal.execution.ActionObserver.Status;
 import io.blaster.core.internal.time.NanoClock;
 import io.blaster.core.run.result.ActionResult;
 
@@ -25,7 +25,7 @@ public final class ActionExecutor {
     private final NanoClock clock;
     private final Object lock;
     private final Supplier<String> cancellationReason;
-    private final Consumer<ActionResult<?>> results;
+    private final BiConsumer<Measurement, ActionResult<?>> results;
     private final ActionObserver observer;
 
     public ActionExecutor(NanoClock clock, Supplier<String> cancellationReason, Consumer<ActionResult<?>> results) {
@@ -34,6 +34,15 @@ public final class ActionExecutor {
 
     public ActionExecutor(NanoClock clock, Object lock, Supplier<String> cancellationReason,
             Consumer<ActionResult<?>> results, ActionObserver observer) {
+        this(clock, lock, cancellationReason, observer, (measurement, result) -> {
+            measurement.finish(result);
+            results.accept(result);
+        });
+        Objects.requireNonNull(results, "results");
+    }
+
+    public ActionExecutor(NanoClock clock, Object lock, Supplier<String> cancellationReason,
+            ActionObserver observer, BiConsumer<Measurement, ActionResult<?>> results) {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.lock = lock;
         this.cancellationReason = Objects.requireNonNull(cancellationReason, "cancellationReason");
@@ -204,11 +213,7 @@ public final class ActionExecutor {
     private <T> ActionOutcome<T> record(Measurement measurement, String name, long duration, Failure cancellation,
             ActionOutcome<T> outcome) {
         var chosen = cancellation == null ? outcome : ActionOutcome.<T>failed(cancellation);
-        var failure = chosen.failure();
-        var status = cancellation != null ? Status.CANCELLED : failure == null ? Status.SUCCESS : Status.ERROR;
-
-        measurement.finish(status, failure == null ? null : failure.reason(), duration);
-        results.accept(new ActionResult<>(name, chosen, duration, cancellation != null, null));
+        results.accept(measurement, new ActionResult<>(name, chosen, duration, cancellation != null, null));
         return chosen;
     }
 
