@@ -66,11 +66,8 @@ public final class RunConfiguration {
             var cause = invalid.getCause();
             boolean rejected = cause instanceof IllegalArgumentException;
             var kind = rejected ? ConfigException.Kind.SEMANTIC : ConfigException.Kind.PREFLIGHT;
-            boolean containsEnvironment = config.clients().values().stream()
-                    .anyMatch(settings -> !settings.environmentVariables().isEmpty());
-            var detail = rejected && !containsEnvironment
-                    ? ": " + invalid.getMessage()
-                    : " (" + cause.getClass().getName() + ")" + environmentSource(client);
+            // Provider messages may echo settings regardless of where their values came from.
+            var detail = " (" + cause.getClass().getName() + ")" + environmentSource(client);
             throw config.error(kind, path, "Client preflight failed" + detail);
         }
     }
