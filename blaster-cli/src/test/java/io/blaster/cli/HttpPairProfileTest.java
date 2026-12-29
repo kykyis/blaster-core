@@ -53,6 +53,32 @@ class HttpPairProfileTest {
     }
 
     @Test
+    void externalProfileResolvesBothRegisteredScenarioClasses() throws Exception {
+        Files.writeString(temp.resolve("profile.json"), """
+                {"schemaVersion":1,"scenarios":[
+                  {"name":"primary","path":"io.blaster.example.http.OrderScenario","tph":3600},
+                  {"name":"secondary","path":"io.blaster.example.http.SecondaryOrderScenario","tph":3600}],
+                 "model":{"type":"open","startPercent":100,
+                   "segments":[{"kind":"hold","duration":"1s"}]}}
+                """);
+        var file = Files.writeString(temp.resolve("external.yaml"), """
+                schemaVersion: 1
+                maxActiveUsers: 2
+                profile: profile.json
+                clients:
+                  orders: {protocol: http, baseUrl: 'http://localhost:8080'}
+                  secondary: {protocol: http, baseUrl: 'http://localhost:8081'}
+                """);
+
+        var prepared = RunConfiguration.prepare(file, OrderApplication.scenarios(), new Bootstrap());
+
+        assertEquals(List.of("primary", "secondary"),
+                prepared.plan().scenarios().stream().map(scenario -> scenario.id()).toList());
+        assertEquals(List.of("orders", "secondary"),
+                prepared.clients().stream().map(client -> client.name()).toList());
+    }
+
+    @Test
     void unknownProviderStopsBeforeRunning() throws Exception {
         var file = Files.writeString(temp.resolve("unknown.yaml"), """
                 schemaVersion: 1
