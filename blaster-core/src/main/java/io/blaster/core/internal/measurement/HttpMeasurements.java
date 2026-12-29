@@ -33,18 +33,29 @@ public final class HttpMeasurements implements ActionObserver {
 
     @Override
     public Measurement start(String kind, String name) {
+        return start(kind, name, null);
+    }
+
+    /** The run and its scenario share the same lock and one window decision per phase. */
+    public Measurement start(String kind, String name, HttpMeasurements scenario) {
         synchronized (lock) {
             if (!accepting()) {
                 return Measurement.NONE;
             }
 
-            var row = "http".equals(kind)
-                    ? rows.computeIfAbsent(name, ignored -> new Row(true))
-                    : protocols.computeIfAbsent(kind, ignored -> new HashMap<>())
-                            .computeIfAbsent(name, ignored -> new Row(false));
-            row.started++;
-            return new Call(row);
+            var total = startRow(kind, name);
+            var local = scenario == null ? null : scenario.startRow(kind, name);
+            return new Call(total, local);
         }
+    }
+
+    private Row startRow(String kind, String name) {
+        var row = "http".equals(kind)
+                ? rows.computeIfAbsent(name, ignored -> new Row(true))
+                : protocols.computeIfAbsent(kind, ignored -> new HashMap<>())
+                        .computeIfAbsent(name, ignored -> new Row(false));
+        row.started++;
+        return row;
     }
 
     public HttpMetricsSnapshot freeze(Optional<Duration> duration) {
@@ -92,10 +103,12 @@ public final class HttpMeasurements implements ActionObserver {
 
     private final class Call implements Measurement {
         private final Row row;
+        private final Row scenario;
         private boolean attempted;
         private boolean finished;
 
-        private Call(Row row) {
+        private Call(Row row, Row scenario) {
+            this.scenario = scenario;
             this.row = row;
         }
 
@@ -105,6 +118,9 @@ public final class HttpMeasurements implements ActionObserver {
                 if (!attempted && !finished && accepting()) {
                     attempted = true;
                     row.attempts++;
+                    if (scenario != null) {
+                        scenario.attempts++;
+                    }
                 }
             }
         }
@@ -119,16 +135,10 @@ public final class HttpMeasurements implements ActionObserver {
                 if (!accepting()) {
                     return;
                 }
-                switch (status) {
-                    case SUCCESS -> row.successes++;
-                    case ERROR -> row.errors++;
-                    case CANCELLED -> row.cancelled++;
-                }
-                if (status != Status.CANCELLED) {
-                    row.latency.record(durationNanos);
-                }
-                if (status != Status.SUCCESS) {
-                    row.reasons.merge(row.http ? reason : OperationCounts.reasonCode(reason), 1L, Long::sum);
+
+                row.finish(status, reason, durationNanos);
+                if (scenario != null) {
+                    scenario.finish(status, reason, durationNanos);
                 }
             }
         }
@@ -146,6 +156,20 @@ public final class HttpMeasurements implements ActionObserver {
 
         Row(boolean http) {
             this.http = http;
+        }
+
+        void finish(Status status, String reason, long durationNanos) {
+            switch (status) {
+                case SUCCESS -> successes++;
+                case ERROR -> errors++;
+                case CANCELLED -> cancelled++;
+            }
+            if (status != Status.CANCELLED) {
+                latency.record(durationNanos);
+            }
+            if (status != Status.SUCCESS) {
+                reasons.merge(http ? reason : OperationCounts.reasonCode(reason), 1L, Long::sum);
+            }
         }
 
         void add(Row row) {

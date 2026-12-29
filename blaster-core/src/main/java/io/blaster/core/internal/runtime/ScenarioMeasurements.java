@@ -2,7 +2,6 @@ package io.blaster.core.internal.runtime;
 
 import java.time.Duration;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 
 import io.blaster.core.internal.measurement.HttpMeasurements;
 import io.blaster.core.run.plan.ScenarioSchedule;
@@ -24,14 +23,13 @@ final class ScenarioMeasurements {
     long lastWorkEnd;
     long cancelledUsers;
 
-    ScenarioMeasurements(ScenarioSchedule schedule, Object lock, BooleanSupplier measuring,
-            OpenMeasurements sharedArrivals) {
+    ScenarioMeasurements(ScenarioSchedule schedule, Object lock, OpenMeasurements sharedArrivals) {
         this.schedule = schedule;
         closed = ClosedTarget.forSchedule(schedule);
         arrivals = sharedArrivals != null || schedule.open() == null
                 ? sharedArrivals
                 : new OpenMeasurements(schedule.arrivals());
-        measurements = new HttpMeasurements(lock, measuring);
+        measurements = new HttpMeasurements(lock);
     }
 
     void started() {

@@ -158,7 +158,7 @@ public final class RunControl {
     public synchronized void configureSchedules(List<ScenarioSchedule> schedules) {
         for (var entry : schedules) {
             scenarioMetrics.put(entry.scenarioId(),
-                    new ScenarioMeasurements(entry, this, this::acceptingMeasurementEvents, open));
+                    new ScenarioMeasurements(entry, this, open));
         }
     }
 
@@ -376,30 +376,7 @@ public final class RunControl {
 
     ActionObserver actionObserver(String id) {
         var row = scenarioMetrics.get(id);
-        if (row == null) {
-            return measurements;
-        }
-        return (kind, name) -> {
-            synchronized (this) {
-                var total = measurements.start(kind, name);
-                var local = row.measurements.start(kind, name);
-                return new ActionObserver.Measurement() {
-                    public void attempt() {
-                        synchronized (RunControl.this) {
-                            total.attempt();
-                            local.attempt();
-                        }
-                    }
-
-                    public void finish(ActionObserver.Status status, String reason, long durationNanos) {
-                        synchronized (RunControl.this) {
-                            total.finish(status, reason, durationNanos);
-                            local.finish(status, reason, durationNanos);
-                        }
-                    }
-                };
-            }
-        };
+        return row == null ? measurements : (kind, name) -> measurements.start(kind, name, row.measurements);
     }
 
     public HistorySettings history() {
