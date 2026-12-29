@@ -1,18 +1,16 @@
 package io.blaster.config;
 
-import java.net.URI;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.ServiceConfigurationError;
 import java.util.function.Function;
 
 import io.blaster.bootstrap.Bootstrap;
 import io.blaster.bootstrap.ClientSpec;
 import io.blaster.bootstrap.DataPlan;
 import io.blaster.bootstrap.DataValidationException;
-import io.blaster.http.client.HttpClient;
-import io.blaster.http.client.HttpClientSettings;
 
 /** Converts the YAML document into a resolved, validated Bootstrap launch. */
 public final class RunConfiguration {
@@ -39,26 +37,7 @@ public final class RunConfiguration {
         var config = RunYaml.read(file, environment, registry, overrides);
 
         var plan = registry.resolvePlan(config);
-        var clients = new ArrayList<ClientSpec<?, ?>>();
-
-        for (var entry : config.clients().entrySet()) {
-            var name = entry.getKey();
-            var client = entry.getValue();
-            var path = "/clients/" + RunYaml.escape(name);
-            if (!client.protocol().equals("http")) {
-                throw config.error(ConfigException.Kind.SEMANTIC, path + "/protocol", "Unsupported protocol");
-            }
-
-            HttpClientSettings settings;
-            try {
-                settings = new HttpClientSettings(URI.create(client.baseUrl()));
-            } catch (IllegalArgumentException invalid) {
-                throw config.error(ConfigException.Kind.SEMANTIC, path + "/baseUrl",
-                        "Invalid HTTP base URL" + environmentSource(client));
-            }
-
-            clients.add(new ClientSpec<>(name, client.protocol(), HttpClient.class, settings));
-        }
+        var clients = clients(config);
 
         try {
             var pools = PoolOverride.apply(config, List.copyOf(poolOverrides));
@@ -76,15 +55,19 @@ public final class RunConfiguration {
                 path += "/protocol";
             }
             var client = config.clients().get(invalid.client());
-            if (client.environmentVariable() != null && invalid.field() == Bootstrap.Field.SETTINGS) {
-                path += "/baseUrl";
+            if (invalid.field() == Bootstrap.Field.SETTINGS) {
+                if (client.baseUrl() == null) {
+                    path += "/settings";
+                } else if (client.environmentVariable() != null) {
+                    path += "/baseUrl";
+                }
             }
 
             var cause = invalid.getCause();
             boolean rejected = cause instanceof IllegalArgumentException;
             var kind = rejected ? ConfigException.Kind.SEMANTIC : ConfigException.Kind.PREFLIGHT;
             boolean containsEnvironment = config.clients().values().stream()
-                    .anyMatch(settings -> settings.environmentVariable() != null);
+                    .anyMatch(settings -> !settings.environmentVariables().isEmpty());
             var detail = rejected && !containsEnvironment
                     ? ": " + invalid.getMessage()
                     : " (" + cause.getClass().getName() + ")" + environmentSource(client);
@@ -92,9 +75,60 @@ public final class RunConfiguration {
         }
     }
 
+    private static List<ClientSpec<?, ?>> clients(ClosedConfig config) {
+        if (config.clients().isEmpty()) {
+            return List.of();
+        }
+
+        ClientSettingsMappers mappings;
+        try {
+            mappings = new ClientSettingsMappers();
+        } catch (ServiceConfigurationError | RuntimeException | LinkageError | AssertionError failure) {
+            throw config.error(ConfigException.Kind.PREFLIGHT, "/clients", "Cannot load client settings mappers");
+        }
+
+        var clients = new ArrayList<ClientSpec<?, ?>>();
+        for (var entry : config.clients().entrySet()) {
+            var name = entry.getKey();
+            var client = entry.getValue();
+            var path = "/clients/" + RunYaml.escape(name);
+            var mapper = mappings.find(client.protocol());
+            if (mapper == null) {
+                throw config.error(ConfigException.Kind.SEMANTIC, path + "/protocol", "Unsupported protocol");
+            }
+
+            try {
+                var spec = mapper.decode(name, client.settings(), client.environmentVariables().keySet());
+                if (!name.equals(spec.name()) || !client.protocol().equals(spec.providerId())) {
+                    throw new IllegalStateException("Client settings mapper returned a different client");
+                }
+
+                clients.add(spec);
+            } catch (ClientSettingsMapper.InvalidSetting invalid) {
+                throw invalidSetting(config, client, path, invalid);
+            } catch (RuntimeException | LinkageError | AssertionError failure) {
+                throw config.error(ConfigException.Kind.SEMANTIC, path + "/settings", "Invalid client settings");
+            }
+        }
+
+        return List.copyOf(clients);
+    }
+
     private static String environmentSource(ClosedConfig.Client client) {
         return client.environmentVariable() == null
                 ? ""
                 : " from environment variable '" + client.environmentVariable() + "'";
+    }
+
+    private static ConfigException invalidSetting(ClosedConfig config, ClosedConfig.Client client, String path,
+            ClientSettingsMapper.InvalidSetting invalid) {
+        var field = invalid.field();
+        var knownField = field != null && client.settings().containsKey(field);
+        var fieldPath = client.baseUrl() != null
+                ? path + "/baseUrl"
+                : path + "/settings" + (knownField ? "/" + RunYaml.escape(field) : "");
+        var variable = knownField ? client.environmentVariables().get(field) : null;
+        var detail = variable == null ? "" : " from environment variable '" + variable + "'";
+        return config.error(ConfigException.Kind.SEMANTIC, fieldPath, "Invalid client setting" + detail);
     }
 }

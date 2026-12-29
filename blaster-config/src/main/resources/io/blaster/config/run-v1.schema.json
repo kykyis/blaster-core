@@ -142,19 +142,15 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "protocol",
-          "baseUrl"
+        "required": ["protocol"],
+        "oneOf": [
+          {"required": ["baseUrl"]},
+          {"required": ["settings"]}
         ],
         "properties": {
-          "protocol": {
-            "type": "string",
-            "minLength": 1
-          },
-          "baseUrl": {
-            "type": "string",
-            "minLength": 1
-          }
+          "protocol": {"type": "string", "minLength": 1},
+          "baseUrl": {"type": "string", "minLength": 1},
+          "settings": {"type": "object"}
         }
       }
     },

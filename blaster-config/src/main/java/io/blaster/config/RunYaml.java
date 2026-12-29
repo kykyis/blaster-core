@@ -495,19 +495,69 @@ public final class RunYaml {
 
     private ClosedConfig.Client client(Map<String, Node> fields, String path) {
         var protocol = string(fields.get("protocol"), path + "/protocol");
-        var urlPath = path + "/baseUrl";
-        var value = string(fields.get("baseUrl"), urlPath);
-        var reference = ENVIRONMENT.matcher(value);
-        if (!reference.matches()) {
-            return new ClosedConfig.Client(protocol, value);
+        if (fields.containsKey("baseUrl") == fields.containsKey("settings")) {
+            throw error(Kind.STRUCTURE, path + "/settings", "Expected exactly one of baseUrl or settings");
         }
 
-        var variable = reference.group(1);
+        if (fields.containsKey("baseUrl")) {
+            var urlPath = path + "/baseUrl";
+            var value = string(fields.get("baseUrl"), urlPath);
+            var reference = ENVIRONMENT.matcher(value);
+            if (!reference.matches()) {
+                return new ClosedConfig.Client(protocol, value);
+            }
+
+            var variable = reference.group(1);
+            return new ClosedConfig.Client(protocol, environmentValue(variable, urlPath), variable);
+        }
+
+        return clientSettings(protocol, fields.get("settings"), path + "/settings");
+    }
+
+    private ClosedConfig.Client clientSettings(String protocol, Node settings, String path) {
+        var values = new LinkedHashMap<String, Object>();
+        var variables = new LinkedHashMap<String, String>();
+        for (var entry : mapping(settings, path).entrySet()) {
+            var key = entry.getKey();
+            var field = path + "/" + escape(key);
+            var value = entry.getValue();
+            if (!(value instanceof ScalarNode scalar)) {
+                throw error(Kind.STRUCTURE, field, "Expected a scalar setting");
+            }
+
+            if (Tag.STR.equals(value.getTag())) {
+                var text = scalar.getValue();
+                var reference = ENVIRONMENT.matcher(text);
+                if (reference.matches()) {
+                    var variable = reference.group(1);
+                    text = environmentValue(variable, field);
+                    variables.put(key, variable);
+                }
+                values.put(key, text);
+            } else if (Tag.INT.equals(value.getTag())) {
+                try {
+                    values.put(key, Long.valueOf(scalar.getValue()));
+                } catch (NumberFormatException invalid) {
+                    throw error(Kind.STRUCTURE, field, "Invalid integer setting");
+                }
+            } else if (Tag.BOOL.equals(value.getTag())) {
+                values.put(key, bool(value, field));
+            } else if (Tag.FLOAT.equals(value.getTag())) {
+                values.put(key, decimal(value, field));
+            } else {
+                throw error(Kind.STRUCTURE, field, "Expected a scalar setting");
+            }
+        }
+
+        return new ClosedConfig.Client(protocol, null, null, values, variables);
+    }
+
+    private String environmentValue(String variable, String path) {
         var resolved = environment.apply(variable);
         if (resolved == null) {
-            throw error(Kind.SEMANTIC, urlPath, "Environment variable '" + variable + "' is undefined");
+            throw error(Kind.SEMANTIC, path, "Environment variable '" + variable + "' is undefined");
         }
-        return new ClosedConfig.Client(protocol, resolved, variable);
+        return resolved;
     }
 
     private List<ClosedConfig.Group> groups(Node node, List<ClosedConfig.Entry> entries, int cap) {
