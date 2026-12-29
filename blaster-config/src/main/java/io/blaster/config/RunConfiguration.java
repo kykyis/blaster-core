@@ -120,7 +120,9 @@ public final class RunConfiguration {
     private static ConfigException invalidSetting(ClosedConfig config, ClosedConfig.Client client, String path,
             ClientSettingsMapper.InvalidSetting invalid) {
         var field = invalid.field();
-        var knownField = field != null && client.settings().containsKey(field);
+        // Only a built-in schema can supply a diagnostic key absent from the source.
+        var requiredHttpField = "http".equals(client.protocol()) && "baseUrl".equals(field);
+        var knownField = requiredHttpField || field != null && client.settings().containsKey(field);
         var fieldPath = client.baseUrl() != null
                 ? path + "/baseUrl"
                 : path + "/settings" + (knownField ? "/" + RunYaml.escape(field) : "");

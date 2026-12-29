@@ -57,6 +57,19 @@ class RunConfigurationTest {
     }
 
     @Test
+    void reportsTheMissingRequiredHttpSettingAtItsFullPath(@TempDir Path temp) throws Exception {
+        var registry = new ScenarioRegistry(List.of(new ScenarioPlan("create-and-confirm", context -> fail())));
+        var file = Files.writeString(temp.resolve("run.yaml"),
+                RunYamlTest.VALID + "clients: {orders: {protocol: http, settings: {}}}\n");
+        var bootstrap = new Bootstrap(new Runner(), ProviderCatalog.of());
+
+        var failure = assertThrows(ConfigException.class, () -> RunConfiguration.prepare(file, registry, bootstrap));
+
+        assertEquals("/clients/orders/settings/baseUrl", failure.pointer());
+        assertEquals(ConfigException.Kind.SEMANTIC, failure.kind());
+    }
+
+    @Test
     void mapsSettingsAndRejectsUnknownOrMistypedFieldsWithoutOpening(@TempDir Path temp) throws Exception {
         var registry = new ScenarioRegistry(List.of(new ScenarioPlan("create-and-confirm", context -> fail())));
         var provider = new ProtocolProvider<String, Integer>() {
