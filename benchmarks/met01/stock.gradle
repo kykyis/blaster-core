@@ -1,0 +1,11 @@
+// Use with -I against the selected stock checkout, including earlier revisions.
+gradle.projectsEvaluated {
+    def core = gradle.rootProject.project(':blaster-core')
+    def runtime = core.sourceSets.main.runtimeClasspath
+    core.tasks.register('met01StockClasspath') {
+        dependsOn runtime
+        doLast {
+            println runtime.asPath
+        }
+    }
+}

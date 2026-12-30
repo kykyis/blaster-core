@@ -63,7 +63,7 @@ rootProject.tasks.named('verifyJavaFormatCoverage') {
 }
 
 tasks.register('metricsDiagnosticClasspath') {
-    dependsOn tasks.named('metricsDiagnosticClasses')
+    dependsOn sourceSets.metricsDiagnostic.runtimeClasspath
     doLast {
         println "METRICS_CLASSPATH=${sourceSets.metricsDiagnostic.runtimeClasspath.asPath}"
     }
