@@ -1,6 +1,6 @@
 # Metrics scalability experiments
 
-Use JDK 25 via `JAVA_HOME` and Python 3.9 or later. Run the measurement series sequentially on an idle host. Store raw results outside the checkout. The matrix collects native host counters on macOS and Linux. The mass cancellation RSS probe uses macOS.
+Use JDK 25 via `JAVA_HOME` and Python 3.9 or later. Set `OUT` to a new absolute results directory and create it before running these commands. Run the measurement series sequentially on an idle host. Store raw results outside the checkout. The matrix collects native host counters on macOS and Linux. The mass cancellation RSS probe uses macOS.
 
 ## Runner
 
@@ -28,3 +28,17 @@ Action and admission percentiles come from per-thread bounded histograms. They h
 | [Concurrent HTTP p99](http/README.md) | Counterbalanced revision comparison and matched A/A control |
 
 For the historical and cancellation probes, build the selected revision and obtain its **stock** runtime classpath. The HTTP comparison uses the classpaths of two independent revision builds. The Netty script resolves the current Core and Netty classpath. Run Netty measurements after the Runner series.
+
+To prepare a fresh stock checkout for the historical and cancellation probes, run the following from the diagnostic repository. Choose a trusted revision and a new path for `BASE`. The commands use the selected checkout's own Wrapper and build files.
+
+```sh
+export PATH="$JAVA_HOME/bin:$PATH"
+BASE="$OUT/stock"
+mkdir "$BASE"
+git archive 607873164b456361b64a664ac27e54ff87cba119 | tar -xf - -C "$BASE"
+"$BASE/gradlew" -p "$BASE" -I "$PWD/benchmarks/met01/stock.gradle" -q \
+  :blaster-core:met01StockClasspath > "$BASE/classpath.txt"
+CORE_CP=$(cat "$BASE/classpath.txt")
+benchmarks/met01/historical/run.sh "$BASE" "$OUT/historical"
+bash benchmarks/met01/cancel/run.sh "$BASE" "$CORE_CP" "$OUT/cancel"
+```
