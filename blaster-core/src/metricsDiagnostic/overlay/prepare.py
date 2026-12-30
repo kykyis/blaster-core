@@ -30,7 +30,9 @@ def prepare(root, patch, destination):
             cursor = start
             position += 1
             while position < len(lines) and not lines[position].startswith(("diff --git ", "@@ ")):
-                prefix, content = lines[position][0], lines[position][1:]
+                # Unified diffs may omit the context prefix on empty lines.
+                line = lines[position]
+                prefix, content = (" ", line) if line == "\n" else (line[0], line[1:])
                 if prefix in " -":
                     if cursor >= len(original) or original[cursor] != content:
                         raise ValueError(f"Patch does not match {source}:{cursor + 1}")
