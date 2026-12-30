@@ -53,6 +53,28 @@ class StandaloneCliTest {
         }
     }
 
+    @Test
+    void runsThePackagedProfileAgainstBothNamedClients(@TempDir Path temp) throws Exception {
+        var installation = unpack(Path.of(System.getProperty("blaster.cli.archive")), temp.resolve("installation"));
+        var outside = Files.createDirectory(temp.resolve("outside"));
+        var profile = Files.readString(installation.resolve("examples/http-pair/run.yaml"));
+
+        try (var primary = new OrderServer(OrderServer.Mode.SUCCESS);
+                var secondary = new OrderServer(OrderServer.Mode.SUCCESS)) {
+            var yaml = Files.writeString(outside.resolve("pair.yaml"),
+                    profile.replace("${PRIMARY_URL}", primary.baseUrl().toString())
+                            .replace("${SECONDARY_URL}", secondary.baseUrl().toString()));
+            var run = launch(installation, outside, "run", yaml);
+            retain("named-clients", run);
+
+            assertEquals(0, run.exit(), run.output());
+            assertTrue(run.output().contains("Run status=COMPLETED"), run.output());
+            var confirm = new OrderServer.Request("POST", "/orders/demo-order/confirm");
+            assertTrue(primary.requests().contains(confirm));
+            assertTrue(secondary.requests().contains(confirm));
+        }
+    }
+
     private static void assertRejectedConfiguration(Path installation, Path outside, Path yaml, OrderServer server)
             throws Exception {
         int requests = server.requests().size();

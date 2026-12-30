@@ -88,15 +88,25 @@ public record ClosedConfig(Path source, int maxActiveUsers, List<Entry> entries,
         return entries.getFirst().model().open();
     }
 
-    public record Client(String protocol, String baseUrl, String environmentVariable) {
+    public record Client(String protocol, String baseUrl, String environmentVariable,
+            Map<String, Object> settings, Map<String, String> environmentVariables) {
+        public Client {
+            settings = Map.copyOf(settings);
+            environmentVariables = Map.copyOf(environmentVariables);
+        }
+
         public Client(String protocol, String baseUrl) {
             this(protocol, baseUrl, null);
         }
 
+        public Client(String protocol, String baseUrl, String environmentVariable) {
+            this(protocol, baseUrl, environmentVariable, Map.of("baseUrl", baseUrl),
+                    environmentVariable == null ? Map.of() : Map.of("baseUrl", environmentVariable));
+        }
+
         @Override
         public String toString() {
-            return "Client[protocol=" + protocol + ", baseUrl="
-                    + (environmentVariable == null ? baseUrl : "${" + environmentVariable + "}") + "]";
+            return "Client[protocol=" + protocol + "]";
         }
     }
 

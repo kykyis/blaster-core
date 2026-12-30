@@ -21,7 +21,6 @@ import io.blaster.core.run.plan.OpenProfile;
 import io.blaster.core.run.plan.RunPlan;
 import io.blaster.core.run.plan.ScenarioPlan;
 import io.blaster.core.run.plan.ScenarioSchedule;
-import io.blaster.core.run.result.ActionResult;
 import io.blaster.core.run.result.VuResult;
 
 import static io.blaster.api.failure.Failure.Phase.BODY;
@@ -282,8 +281,8 @@ public final class UserDrive {
         control.register(user.vuId(), user.scenarioId(), state);
 
         var actions = new ActionExecutor(clock, state.lock(), state::currentCancellation,
-                result -> control.record(result.inScenario(user.scenarioId()), ActionResult::summary),
-                control.actionObserver(scenario.id()));
+                control.actionObserver(scenario.id()),
+                (measurement, result) -> control.record(measurement, result.inScenario(user.scenarioId())));
         var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
                 policy, clock, origin, control, state, dueAt);
         var vu = new VirtualUser<>(user, work::run, () -> notifications.offer(user.vuId()));

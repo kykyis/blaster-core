@@ -13,7 +13,6 @@ import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
 
 import io.blaster.api.context.NamedClients;
 import io.blaster.api.data.NamedDataPools;
@@ -158,7 +157,7 @@ public final class RunControl {
     public synchronized void configureSchedules(List<ScenarioSchedule> schedules) {
         for (var entry : schedules) {
             scenarioMetrics.put(entry.scenarioId(),
-                    new ScenarioMeasurements(entry, this, this::acceptingMeasurementEvents, open));
+                    new ScenarioMeasurements(entry, this, open));
         }
     }
 
@@ -376,30 +375,7 @@ public final class RunControl {
 
     ActionObserver actionObserver(String id) {
         var row = scenarioMetrics.get(id);
-        if (row == null) {
-            return measurements;
-        }
-        return (kind, name) -> {
-            synchronized (this) {
-                var total = measurements.start(kind, name);
-                var local = row.measurements.start(kind, name);
-                return new ActionObserver.Measurement() {
-                    public void attempt() {
-                        synchronized (RunControl.this) {
-                            total.attempt();
-                            local.attempt();
-                        }
-                    }
-
-                    public void finish(ActionObserver.Status status, String reason, long durationNanos) {
-                        synchronized (RunControl.this) {
-                            total.finish(status, reason, durationNanos);
-                            local.finish(status, reason, durationNanos);
-                        }
-                    }
-                };
-            }
-        };
+        return row == null ? measurements : (kind, name) -> measurements.start(kind, name, row.measurements);
     }
 
     public HistorySettings history() {
@@ -681,13 +657,20 @@ public final class RunControl {
         }
     }
 
-    public synchronized void record(ActionResult<?> action, UnaryOperator<ActionResult<?>> summarize) {
-        freezeIfDue();
+    synchronized void record(ActionObserver.Measurement measurement, ActionResult<?> action) {
+        // A measured finish has already decided admission. Do not sample the clock again before recording it.
+        if (measurement == ActionObserver.Measurement.NONE) {
+            freezeIfDue();
+        } else if (!measurement.finish(action)) {
+            freezeIfDue();
+            return;
+        }
+
         if (snapshot == null) {
             actionCounts.record(action.outcome().failure() == null, action.cancelled());
 
             if (actions.size() < history.actionSamples()) {
-                actions.add(history.retainPayloads() ? action : summarize.apply(action));
+                actions.add(history.retainPayloads() ? action : action.summary());
             }
         }
     }

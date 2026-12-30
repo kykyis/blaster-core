@@ -9,6 +9,8 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import io.blaster.bootstrap.Bootstrap;
+import io.blaster.config.ConfigException;
+import io.blaster.config.RunConfiguration;
 import io.blaster.config.ScenarioRegistry;
 import io.blaster.core.run.Runner;
 import io.blaster.core.run.plan.ScenarioPlan;
@@ -121,6 +123,46 @@ class LauncherTest {
         }
 
         assertEquals(4, validations.get());
+        assertEquals(0, opens.get());
+    }
+
+    @Test
+    void hidesProviderMessagesAfterDecodingLiteralAndEnvironmentSettings() throws Exception {
+        var url = "https://example.invalid/dummy-canary/";
+        var validations = new AtomicInteger();
+        var opens = new AtomicInteger();
+        var provider = new FailingProvider(url, true, validations, opens);
+        var registry = new ScenarioRegistry(List.of(new ScenarioPlan("work", user -> fail())));
+        var bootstrap = new Bootstrap(new Runner(), ProviderCatalog.of(provider));
+        var launcher = new Launcher(registry, bootstrap, key -> url);
+
+        for (var value : List.of("${ORDERS_URL}", url)) {
+            var path = Files.writeString(temp.resolve("launch.yaml"), """
+                    schemaVersion: 1
+                    maxActiveUsers: 1
+                    scenarios:
+                      - name: orders
+                        scenario: work
+                        model: {type: closed, vus: 1, duration: 10ms}
+                    clients: {orders: {protocol: http, settings: {baseUrl: '%s'}}}
+                    """.formatted(value));
+
+            var failure = assertThrows(ConfigException.class,
+                    () -> RunConfiguration.prepare(path, registry, bootstrap, key -> url));
+            var validation = invoke(launcher, "validate", path.toString());
+            assertEquals(validation, invoke(launcher, "run", path.toString()));
+
+            assertEquals(ConfigException.Kind.SEMANTIC, failure.kind());
+            assertEquals("/clients/orders/settings", failure.pointer());
+            assertNull(failure.getCause());
+            assertEquals(2, validation.code());
+            assertTrue(validation.out().isEmpty());
+            assertEquals(failure.getMessage(), validation.err().strip());
+            assertFalse(validation.err().contains("dummy-canary"));
+            assertFalse(failure.getMessage().contains("Provider failed for"));
+        }
+
+        assertEquals(6, validations.get());
         assertEquals(0, opens.get());
     }
 

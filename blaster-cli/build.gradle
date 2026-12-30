@@ -21,6 +21,9 @@ application {
 distributions {
     main {
         contents {
+            from(rootProject.file('examples/http-pair')) {
+                into 'examples/http-pair'
+            }
             from(rootProject.file('examples/shared-state')) {
                 into 'examples/shared-state'
             }

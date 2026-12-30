@@ -17,7 +17,7 @@ class ScenarioMeasurementsTest {
     @Test
     void reportsArrivalsWithoutQueryingAnOpenScheduleForItsPeak() {
         var schedule = ScenarioSchedule.open("orders", new OpenProfile(BigDecimal.ONE, Duration.ofSeconds(1)));
-        var measurements = new ScenarioMeasurements(schedule, new Object(), () -> true, null);
+        var measurements = new ScenarioMeasurements(schedule, new Object(), null);
 
         var snapshot = measurements.snapshot(0, 0, false);
 
@@ -32,7 +32,7 @@ class ScenarioMeasurementsTest {
         weights.put("payments", 1);
         var duration = Duration.ofSeconds(1);
         var schedule = ScenarioSchedule.closedGroup(weights, new ClosedProfile(6, 6, duration)).getFirst();
-        var measurements = new ScenarioMeasurements(schedule, new Object(), () -> true, null);
+        var measurements = new ScenarioMeasurements(schedule, new Object(), null);
 
         long end = duration.toNanos();
         var active = measurements.snapshot(end - 1, end - 1, false);

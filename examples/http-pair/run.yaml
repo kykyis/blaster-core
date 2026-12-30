@@ -1,0 +1,12 @@
+schemaVersion: 1
+maxActiveUsers: 2
+clients:
+  orders: {protocol: http, baseUrl: '${PRIMARY_URL}'}
+  secondary: {protocol: http, settings: {baseUrl: '${SECONDARY_URL}'}}
+scenarios:
+  - name: primary
+    scenario: create-and-confirm
+    model: {type: closed, vus: 1, duration: 1s}
+  - name: secondary
+    scenario: create-and-confirm-secondary
+    model: {type: closed, vus: 1, duration: 1s}
