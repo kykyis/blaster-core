@@ -1,0 +1,12 @@
+gradle.projectsEvaluated {
+    def core = gradle.rootProject.project(':blaster-core')
+    def netty = gradle.rootProject.project(':blaster-http-netty')
+    def runtime = core.sourceSets.main.runtimeClasspath + netty.sourceSets.main.runtimeClasspath
+
+    gradle.rootProject.tasks.register('met01NettyClasspath') {
+        dependsOn runtime
+        doLast {
+            println "MET01_NETTY_CLASSPATH=${runtime.asPath}"
+        }
+    }
+}
