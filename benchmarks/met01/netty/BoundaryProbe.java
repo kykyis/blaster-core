@@ -15,12 +15,17 @@ import io.blaster.http.transport.ExchangeResult;
 import io.blaster.http.transport.TransportFailure;
 
 public final class BoundaryProbe {
+    private static final Duration BUDGET = Duration.ofSeconds(3);
+
     private BoundaryProbe() {
     }
 
     public static void main(String[] args) throws Exception {
-        run(false);
-        run(true);
+        long deadline = BUDGET.toNanos();
+        run("before", deadline - 1, false);
+        run("at", deadline, false);
+        run("after", deadline + 1, false);
+        run("cancel", 0, true);
     }
 
     private static void awaitRelease(CountDownLatch entered, CountDownLatch release) {
@@ -36,7 +41,7 @@ public final class BoundaryProbe {
         }
     }
 
-    private static void run(boolean cancel) throws Exception {
+    private static void run(String label, long now, boolean cancel) throws Exception {
         var clock = new AtomicLong();
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
@@ -48,7 +53,7 @@ public final class BoundaryProbe {
             server.setSoTimeout(5000);
 
             var request = HttpRequestSpec.get(EventLoopProbe.uri(server, "/boundary")).build();
-            var context = new ExchangeContext(Optional.of(Duration.ofSeconds(3)), clock::get, attempts);
+            var context = new ExchangeContext(Optional.of(BUDGET), clock::get, attempts);
             var exchange = client.exchange(request, context);
 
             try (var socket = server.accept()) {
@@ -60,7 +65,7 @@ public final class BoundaryProbe {
                 if (cancel) {
                     exchange.cancel();
                 } else {
-                    clock.set(Duration.ofSeconds(3).toNanos());
+                    clock.set(now);
                 }
                 release.countDown();
 
@@ -71,18 +76,31 @@ public final class BoundaryProbe {
                 }
 
                 var result = exchange.result().toCompletableFuture().get(5, TimeUnit.SECONDS);
-                var expected = cancel ? TransportFailure.Reason.CANCELLED : TransportFailure.Reason.TIMEOUT;
-                if (!(result instanceof ExchangeResult.Failed failed)
-                        || failed.failure().reason() != expected || attempts.count() != 1
-                        || !received.equals("GET /boundary HTTP/1.1")) {
-                    throw new AssertionError("Unexpected boundary result: " + result + ", " + received);
+                if (attempts.count() != 1 || !received.equals("GET /boundary HTTP/1.1")) {
+                    throw new AssertionError("Unexpected attempt count or server request: " + received);
                 }
 
-                System.out.printf("%s attempts=%d server=%s outcome=%s%n", cancel ? "cancel" : "deadline",
-                        attempts.count(), received, expected);
+                String outcome = verifyOutcome(result, now, cancel);
+                System.out.printf("%s clockNs=%d attempts=%d server=%s outcome=%s%n", label, now,
+                        attempts.count(), received, outcome);
             } finally {
                 release.countDown();
             }
         }
+    }
+
+    private static String verifyOutcome(ExchangeResult result, long now, boolean cancel) {
+        if (!cancel && now < BUDGET.toNanos()) {
+            if (!(result instanceof ExchangeResult.Success)) {
+                throw new AssertionError("Expected success before deadline: " + result);
+            }
+            return "SUCCESS";
+        }
+
+        var expected = cancel ? TransportFailure.Reason.CANCELLED : TransportFailure.Reason.TIMEOUT;
+        if (!(result instanceof ExchangeResult.Failed failed) || failed.failure().reason() != expected) {
+            throw new AssertionError("Unexpected boundary result: " + result);
+        }
+        return expected.name();
     }
 }
