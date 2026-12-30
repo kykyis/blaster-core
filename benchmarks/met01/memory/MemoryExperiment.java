@@ -134,25 +134,14 @@ public final class MemoryExperiment {
         experiment.run(ACTIONS, distribution, status, false);
         long offTime = System.nanoTime() - time;
         long offBytes = allocated() - start;
+
         start = allocated();
         time = System.nanoTime();
         experiment.run(ACTIONS, distribution, status, true);
         long onTime = System.nanoTime() - time;
         long onBytes = allocated() - start;
 
-        var peak = new AtomicLong(heap());
-        sampling = true;
-        var sampler = Thread.ofPlatform().daemon().start(() -> {
-            while (sampling) {
-                peak.accumulateAndGet(heap(), Math::max);
-                LockSupport.parkNanos(1_000_000);
-            }
-        });
-        start = allocated();
-        experiment.freeze();
-        long freezeBytes = allocated() - start;
-        sampling = false;
-        sampler.join();
+        var freeze = experiment.measureFreeze();
         long frozenHeap = collectedHeap();
         retained = experiment;
         long cleanedHeap = collectedHeap();
@@ -160,6 +149,36 @@ public final class MemoryExperiment {
         experiment = null;
         long releasedHeap = collectedHeap();
 
+        printResults(keys, distribution, status, lazy, baseline, firstHeap, filledHeap, frozenHeap,
+                cleanedHeap, releasedHeap, firstBytes, offBytes, onBytes, offTime, onTime, freeze);
+    }
+
+    private record FreezeMeasurement(long bytes, long peak) {
+    }
+
+    private FreezeMeasurement measureFreeze() throws InterruptedException {
+        var peak = new AtomicLong(heap());
+        sampling = true;
+        var sampler = Thread.ofPlatform().daemon().start(() -> sampleHeap(peak));
+        long start = allocated();
+        freeze();
+        long freezeBytes = allocated() - start;
+        sampling = false;
+        sampler.join();
+
+        return new FreezeMeasurement(freezeBytes, peak.get());
+    }
+
+    private static void sampleHeap(AtomicLong peak) {
+        while (sampling) {
+            peak.accumulateAndGet(heap(), Math::max);
+            LockSupport.parkNanos(1_000_000);
+        }
+    }
+
+    private static void printResults(int keys, String distribution, Status status, boolean lazy,
+            long baseline, long firstHeap, long filledHeap, long frozenHeap, long cleanedHeap, long releasedHeap,
+            long firstBytes, long offBytes, long onBytes, long offTime, long onTime, FreezeMeasurement freeze) {
         System.out.printf("keys=%d distribution=%s status=%s scenarios=%d actions=%d lazy=%s%n",
                 keys, distribution, status, SCENARIOS, ACTIONS, lazy);
         System.out.printf("histogram_estimate_bytes=%d%n", new Histogram(60_000_000, 3).getEstimatedFootprintInBytes());
@@ -169,6 +188,6 @@ public final class MemoryExperiment {
                 firstBytes, (double) offBytes / ACTIONS, (double) onBytes / ACTIONS);
         System.out.printf("off_ns=%d on_ns=%d off_bytes_per_second=%.0f on_bytes_per_second=%.0f%n",
                 offTime, onTime, offBytes * 1e9 / offTime, onBytes * 1e9 / onTime);
-        System.out.printf("freeze_allocated_bytes=%d sampled_freeze_heap_peak=%d%n", freezeBytes, peak.get());
+        System.out.printf("freeze_allocated_bytes=%d sampled_freeze_heap_peak=%d%n", freeze.bytes(), freeze.peak());
     }
 }

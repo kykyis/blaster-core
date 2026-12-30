@@ -21,3 +21,9 @@ The first allocation measurement covers one action per scenario and filled key. 
 Heap readings follow explicit GC requests and a 250 ms wait. The baseline includes the empty measurement objects and names. The filled reading includes live maps, rows and histograms. Cancellation initially creates no latency histograms, so a separate success fill populates them before the filled reading. Freeze clears the mutable rows and retains the snapshots in the measurement objects. The frozen reading includes those snapshots. The released reading drops the measurement objects and snapshots. GC and JVM housekeeping introduce noise in these differences. A 1 ms sampler estimates peak occupied heap during freeze, including garbage and unrelated JVM allocations. It can miss short peaks. The production implementation freezes once; it has no periodic rotation or publication queue. The freeze allocation counter includes snapshot construction and temporary histogram aggregation.
 
 On the local JDK 25 run, the histogram footprint estimate was 139,776 bytes. Four scenarios with 256 populated keys retained about 171 MiB above baseline after fill, versus about 0.67 MiB for one key. One scenario with 256 keys retained about 68.5 MiB. The four-scenario lazy 256-name hot control retained about 0.67 MiB. These observations agree with one histogram per active scenario/key plus one per active run/key. Frozen four-scenario 256-key snapshots retained about 0.45–0.52 MiB above baseline. After release the residual was around 0.1 MiB or less. Consult the raw files for per-case allocation and occupancy values.
+
+## Diagnostic source revision
+
+The reported matrix was collected before the readability refactor of
+`MemoryExperiment`. A separate one-key success smoke run exercised the
+current probe. Timing and heap values can vary between runs.
