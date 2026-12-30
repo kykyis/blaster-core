@@ -56,25 +56,7 @@ public class CancelProbe {
             recording.enable(Phase.class);
             recording.start();
 
-            var scenario = new ScenarioPlan("cancel", context ->
-                    Action.measuredProtocolAction("controlled", "wait", (user, invocation) -> {
-                        entered.countDown();
-
-                        try {
-                            release.await();
-                        } catch (InterruptedException interrupted) {
-                            CALLBACKS.incrementAndGet();
-                            LAST_CALLBACK.accumulateAndGet(System.nanoTime(), Math::max);
-
-                            if (!late) {
-                                throw interrupted;
-                            }
-
-                            awaitRelease(release);
-                        }
-
-                        return ActionOutcome.success("late");
-                    }));
+            var scenario = new ScenarioPlan("cancel", context -> cancellationAction(entered, release, late));
             var settings = new RunSettings("cancel", users, users, IterationPolicy.ONCE, null,
                     Duration.ZERO, Duration.ofMillis(200), new HistorySettings(0, 0, false));
             var handle = new Runner().start(new RunPlan(List.of(scenario), settings));
@@ -91,6 +73,31 @@ public class CancelProbe {
             sampling = false;
             sampler.join();
         }
+    }
+
+    private static Action<String> cancellationAction(CountDownLatch entered, CountDownLatch release, boolean late) {
+        return Action.measuredProtocolAction("controlled", "wait", (user, invocation) ->
+                waitForCancellation(entered, release, late));
+    }
+
+    private static ActionOutcome<String> waitForCancellation(CountDownLatch entered, CountDownLatch release,
+            boolean late) throws InterruptedException {
+        entered.countDown();
+
+        try {
+            release.await();
+        } catch (InterruptedException interrupted) {
+            CALLBACKS.incrementAndGet();
+            LAST_CALLBACK.accumulateAndGet(System.nanoTime(), Math::max);
+
+            if (!late) {
+                throw interrupted;
+            }
+
+            awaitRelease(release);
+        }
+
+        return ActionOutcome.success("late");
     }
 
     private static void measure(RunHandle handle, int users, boolean late, CountDownLatch entered,
@@ -150,18 +157,20 @@ public class CancelProbe {
     private static Thread startSampler() {
         var memory = ManagementFactory.getMemoryMXBean();
 
-        return Thread.ofPlatform().daemon().start(() -> {
-            while (sampling) {
-                PEAK_HEAP.accumulateAndGet(memory.getHeapMemoryUsage().getUsed(), Math::max);
+        return Thread.ofPlatform().daemon().start(() -> sampleHeap(memory));
+    }
 
-                try {
-                    Thread.sleep(2);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
+    private static void sampleHeap(java.lang.management.MemoryMXBean memory) {
+        while (sampling) {
+            PEAK_HEAP.accumulateAndGet(memory.getHeapMemoryUsage().getUsed(), Math::max);
+
+            try {
+                Thread.sleep(2);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
             }
-        });
+        }
     }
 
     /** macOS getrusage reports peak resident bytes in ru_maxrss at offset 32. */

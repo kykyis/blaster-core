@@ -43,3 +43,10 @@ cleanup.
   Instrumentation adds work inside the lock and per signal. These measurements
   characterize the instrumented run and do not establish an uninstrumented
   latency bound.
+
+## Diagnostic source revision
+
+The existing recordings were collected before the readability refactor of
+`CancelProbe` and `CancelAnalyze`. Reanalysis of the ten instrumented recordings
+produced byte identical summaries with the earlier and current analyzers. A
+separate eight-user late-cancellation smoke run exercised the current probe.
