@@ -1,0 +1,221 @@
+diff --git a/blaster-core/src/main/java/io/blaster/core/internal/runtime/RunControl.java b/blaster-core/src/main/java/io/blaster/core/internal/runtime/RunControl.java
+--- a/blaster-core/src/main/java/io/blaster/core/internal/runtime/RunControl.java
++++ b/blaster-core/src/main/java/io/blaster/core/internal/runtime/RunControl.java
+@@ -63,6 +63,8 @@
+     private RunSharedState sharedState;
+     private NamedDataPools pools = NamedDataPools.empty();
+     private final HttpMeasurements measurements = new HttpMeasurements(this, this::acceptingMeasurementEvents);
++    private final boolean protocolMeasurements;
++    private final DiagnosticMeasurements diagnostics;
+     private final int vuSampleLimit;
+     private final ResultCounter userExits = new ResultCounter();
+     private long vuCleanupFailures;
+@@ -132,7 +134,17 @@
+     public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos,
+             long interruptWaitNanos, HistorySettings history, NamedClients clients, int vuSampleLimit,
+             SessionBindings sessions) {
++        this(runId, maxUsers, clock, timer, graceNanos, interruptWaitNanos, history, clients, vuSampleLimit, sessions,
++                true,
++                null);
++    }
++
++    public RunControl(UUID runId, int maxUsers, NanoClock clock, DeadlineTimer timer, long graceNanos,
++            long interruptWaitNanos, HistorySettings history, NamedClients clients, int vuSampleLimit,
++            SessionBindings sessions, boolean protocolMeasurements, DiagnosticMeasurements diagnostics) {
+         this.sessions = sessions;
++        this.protocolMeasurements = protocolMeasurements;
++        this.diagnostics = diagnostics;
+         if (vuSampleLimit <= 0) {
+             throw new IllegalArgumentException("Expected a positive virtual user sample limit");
+         }
+@@ -374,6 +386,10 @@
+     }
+ 
+     ActionObserver actionObserver(String id) {
++        if (!protocolMeasurements) {
++            return ActionObserver.NONE;
++        }
++
+         var row = scenarioMetrics.get(id);
+         return row == null ? measurements : (kind, name) -> measurements.start(kind, name, row.measurements);
+     }
+@@ -722,8 +738,30 @@
+         poolCancellation.stop();
+     }
+ 
+-    public synchronized boolean admit(BooleanSupplier condition) {
+-        return !stopped && condition.getAsBoolean();
++    public boolean admit(BooleanSupplier condition) {
++        if (diagnostics == null) {
++            synchronized (this) {
++                return !stopped && condition.getAsBoolean();
++            }
++        }
++
++        long start = System.nanoTime();
++        boolean admitted;
++        synchronized (this) {
++            admitted = !stopped && condition.getAsBoolean();
++        }
++        diagnostics.admission(System.nanoTime() - start);
++        return admitted;
++    }
++
++    boolean diagnosticIteration(long userId) throws InterruptedException {
++        return diagnostics == null || diagnostics.beforeIteration(userId, windowStart);
++    }
++
++    void diagnosticAction(ActionResult<?> action) {
++        if (diagnostics != null) {
++            diagnostics.action(action.durationNanos());
++        }
+     }
+ 
+     public synchronized boolean beginPreparation() {
+@@ -799,15 +837,24 @@
+     private synchronized void freezeIfDue() {
+         if (snapshot == null && !finished && resultAt != null && NanoClock.elapsed(resultAt, clock.now()) >= 0) {
+             var status = fatal == null ? RunOutcome.Status.STOP_INCOMPLETE : RunOutcome.Status.ABORTED;
+-            publish(new RunOutcome(runId, status, window, primaryFailure(),
++            long freezeStart = diagnostics == null ? 0 : System.nanoTime();
++            var result = new RunOutcome(runId, status, window, primaryFailure(),
+                     cleanupFailures, confirmed, actions, slots.activeIds(), stage,
+                     actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(resultAt), vuHistory(),
+-                    scheduling(resultAt), scenarioSnapshot(), scenarioMetrics(resultAt), measurements.operations()));
++                    scheduling(resultAt), scenarioSnapshot(), scenarioMetrics(resultAt), measurements.operations());
++            diagnosticFreeze(freezeStart);
++            publish(result);
+         }
+     }
+ 
+     private VuHistory vuHistory() {
+         return new VuHistory(userExits.snapshot(), userExits.total() - confirmed.size(), vuCleanupFailures);
++    }
++
++    private void diagnosticFreeze(long start) {
++        if (diagnostics != null) {
++            diagnostics.freeze(System.nanoTime() - start, System.currentTimeMillis());
++        }
+     }
+ 
+     private void publish(RunOutcome result) {
+@@ -891,10 +938,13 @@
+                             ? RunOutcome.Status.STOPPED
+                             : primary == null ? RunOutcome.Status.COMPLETED : RunOutcome.Status.FAILED;
+             long boundary = clock.now();
+-            publish(new RunOutcome(runId, status, window, primary,
++            long freezeStart = diagnostics == null ? 0 : System.nanoTime();
++            var result = new RunOutcome(runId, status, window, primary,
+                     cleanupFailures, confirmed, actions, List.of(), null,
+                     actionCounts.snapshot(), iterationCounts.snapshot(), httpSnapshot(boundary), vuHistory(),
+-                    scheduling(boundary), scenarioSnapshot(), scenarioMetrics(boundary), measurements.operations()));
++                    scheduling(boundary), scenarioSnapshot(), scenarioMetrics(boundary), measurements.operations());
++            diagnosticFreeze(freezeStart);
++            publish(result);
+         }
+         return List.copyOf(cleanupFailures);
+     }
+diff --git a/blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java b/blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java
+--- a/blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java
++++ b/blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java
+@@ -282,7 +282,10 @@
+ 
+         var actions = new ActionExecutor(clock, state.lock(), state::currentCancellation,
+                 control.actionObserver(scenario.id()),
+-                (measurement, result) -> control.record(measurement, result.inScenario(user.scenarioId())));
++                (measurement, result) -> {
++                    control.record(measurement, result.inScenario(user.scenarioId()));
++                    control.diagnosticAction(result);
++                });
+         var work = new VuWork(new IterationExecutor(actions), scenario.scenario(), user, scenario.users(),
+                 policy, clock, origin, control, state, dueAt);
+         var vu = new VirtualUser<>(user, work::run, () -> notifications.offer(user.vuId()));
+diff --git a/blaster-core/src/main/java/io/blaster/core/internal/runtime/VuWork.java b/blaster-core/src/main/java/io/blaster/core/internal/runtime/VuWork.java
+--- a/blaster-core/src/main/java/io/blaster/core/internal/runtime/VuWork.java
++++ b/blaster-core/src/main/java/io/blaster/core/internal/runtime/VuWork.java
+@@ -178,7 +178,7 @@
+     private VuResult executeIterations(List<IterationResult> iterations, ResultCounter counts) {
+         var history = run.history();
+ 
+-        while (run.admit(() -> {
++        while (diagnosticIteration() && run.admit(() -> {
+             boolean admitted = !control.retiring() && control.currentCancellation() == null
+                     && counts.total() < policy.maxIterations() && (window == null || window.contains(clock.now()));
+             if (admitted) {
+@@ -207,6 +207,15 @@
+                 : new VuResult(VuResult.Status.COMPLETED, null, iterations, List.of(), null, counts.snapshot());
+     }
+ 
++    private boolean diagnosticIteration() {
++        try {
++            return run.diagnosticIteration(identity.vuId());
++        } catch (InterruptedException interrupted) {
++            Thread.currentThread().interrupt();
++            return false;
++        }
++    }
++
+     private static VuResult stoppedBeforeFirstIteration() {
+         return new VuResult(VuResult.Status.COMPLETED, null, List.of(), List.of(), "STOPPED_BEFORE_FIRST_ITERATION");
+     }
+diff --git a/blaster-core/src/main/java/io/blaster/core/run/Runner.java b/blaster-core/src/main/java/io/blaster/core/run/Runner.java
+--- a/blaster-core/src/main/java/io/blaster/core/run/Runner.java
++++ b/blaster-core/src/main/java/io/blaster/core/run/Runner.java
+@@ -19,6 +19,7 @@
+ import io.blaster.core.internal.lifecycle.LifecycleScope;
+ import io.blaster.core.internal.lifecycle.RejectedSubmission;
+ import io.blaster.core.internal.lifecycle.ScenarioScope;
++import io.blaster.core.internal.runtime.DiagnosticMeasurements;
+ import io.blaster.core.internal.runtime.RunControl;
+ import io.blaster.core.internal.runtime.SessionBindings;
+ import io.blaster.core.internal.runtime.UserDrive;
+@@ -40,11 +41,23 @@
+     private final NanoClock clock;
+     private final ThreadFactory coordinators;
+     private final Function<NanoClock, DeadlineTimer> timers;
++    private final boolean protocolMeasurements;
++    private final DiagnosticMeasurements diagnostics;
+ 
+     public Runner() {
+         this(NanoClock.system());
+     }
+ 
++    Runner(boolean protocolMeasurements) {
++        this(NanoClock.system(), Thread.ofVirtual().name("blaster-run-", 1).factory(),
++                DeadlineTimer::scheduled, protocolMeasurements, null);
++    }
++
++    Runner(boolean protocolMeasurements, DiagnosticMeasurements diagnostics) {
++        this(NanoClock.system(), Thread.ofVirtual().name("blaster-run-", 1).factory(),
++                DeadlineTimer::scheduled, protocolMeasurements, diagnostics);
++    }
++
+     Runner(NanoClock clock) {
+         this(clock, Thread.ofVirtual().name("blaster-run-", 1).factory());
+     }
+@@ -54,9 +67,16 @@
+     }
+ 
+     Runner(NanoClock clock, ThreadFactory coordinators, Function<NanoClock, DeadlineTimer> timers) {
++        this(clock, coordinators, timers, true, null);
++    }
++
++    private Runner(NanoClock clock, ThreadFactory coordinators, Function<NanoClock, DeadlineTimer> timers,
++            boolean protocolMeasurements, DiagnosticMeasurements diagnostics) {
+         this.clock = clock;
+         this.coordinators = coordinators;
+         this.timers = timers;
++        this.protocolMeasurements = protocolMeasurements;
++        this.diagnostics = diagnostics;
+     }
+ 
+     public RunHandle start(RunPlan plan) {
+@@ -129,7 +149,7 @@
+         var control = new RunControl(runId, settings.maxActiveUsers(), clock, timer,
+                 settings.stopGracePeriod().toNanos(), settings.stopInterruptWait().toNanos(), settings.history(),
+                 bindings,
+-                plan.profileDuration() != null ? 32 : Integer.MAX_VALUE, sessions);
++                plan.profileDuration() != null ? 32 : Integer.MAX_VALUE, sessions, protocolMeasurements, diagnostics);
+ 
+         if (plan.openProfile() != null) {
+             control.configureOpen(plan.openProfile(), plan.startDelayThreshold());

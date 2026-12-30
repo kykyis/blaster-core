@@ -22,10 +22,73 @@ tasks.named('check') {
 }
 
 sourceSets {
+    metricsDiagnostic {
+        java.srcDir layout.buildDirectory.dir('generated/sources/metricsDiagnostic')
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
     jmh {
         compileClasspath += main.output
         runtimeClasspath += main.output
     }
+}
+
+def diagnosticOverlay = layout.buildDirectory.dir('generated/sources/metricsDiagnostic')
+def prepareMetricsDiagnostic = tasks.register('prepareMetricsDiagnostic', Exec) {
+    def overlay = file('src/metricsDiagnostic/overlay')
+    inputs.dir overlay
+    inputs.files 'src/main/java/io/blaster/core/run/Runner.java',
+            'src/main/java/io/blaster/core/internal/runtime/RunControl.java',
+            'src/main/java/io/blaster/core/internal/runtime/UserDrive.java',
+            'src/main/java/io/blaster/core/internal/runtime/VuWork.java'
+    outputs.dir diagnosticOverlay
+    doFirst {
+        delete diagnosticOverlay
+    }
+    def python = System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3'
+    commandLine python, new File(overlay, 'prepare.py'), rootProject.projectDir,
+            new File(overlay, 'runtime.patch'), diagnosticOverlay.get().asFile
+}
+
+tasks.named('compileMetricsDiagnosticJava') {
+    dependsOn prepareMetricsDiagnostic
+}
+
+rootProject.tasks.named('spotlessJava') {
+    dependsOn prepareMetricsDiagnostic
+}
+
+rootProject.tasks.named('verifyJavaFormatCoverage') {
+    dependsOn prepareMetricsDiagnostic
+}
+
+tasks.register('metricsDiagnosticClasspath') {
+    dependsOn tasks.named('metricsDiagnosticClasses')
+    doLast {
+        println "METRICS_CLASSPATH=${sourceSets.metricsDiagnostic.runtimeClasspath.asPath}"
+    }
+}
+
+def metricsSmoke = tasks.register('metricsDiagnosticSmoke') {
+    group = 'verification'
+    description = 'Run independent MET-01 count and pacing regression cases.'
+}
+
+[
+        [name: 'direct', args: ['A', '8', '300', '16', '2', 'mixed', '1000', '100']],
+        [name: 'disabled', args: ['B', '8', '300', '16', '2', 'mixed', '1000', '100']],
+        [name: 'enabled', args: ['C', '8', '300', '16', '2', 'mixed', '1000', '100']],
+        [name: 'disabledLowRate', args: ['B', '1024', '500', '1', '1', 'success', '1', '0']],
+        [name: 'enabledLowRate', args: ['C', '1024', '500', '1', '1', 'success', '1', '0']]
+].each { fixture ->
+    def smokeCase = tasks.register("metricsDiagnosticSmoke${fixture.name.capitalize()}", JavaExec) {
+        dependsOn tasks.named('metricsDiagnosticClasses')
+        javaLauncher = javaToolchains.launcherFor(java.toolchain)
+        classpath = sourceSets.metricsDiagnostic.runtimeClasspath
+        mainClass = 'io.blaster.core.run.MetricsDiagnostic'
+        args fixture.args
+    }
+    metricsSmoke.configure { dependsOn smokeCase }
 }
 
 configurations {
