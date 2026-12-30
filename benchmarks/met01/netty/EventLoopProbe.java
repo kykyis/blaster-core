@@ -28,6 +28,7 @@ import io.blaster.http.transport.AttemptCounter;
 import io.blaster.http.transport.ExchangeContext;
 import io.blaster.http.transport.ExchangeHandle;
 import io.blaster.http.transport.ExchangeResult;
+import io.blaster.http.transport.TransportFailure;
 import io.netty.channel.EventLoop;
 
 public final class EventLoopProbe {
@@ -35,15 +36,172 @@ public final class EventLoopProbe {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length > 0 && args[0].startsWith("cancel")) {
+            runCancellationCells(args[0].equals("cancel-smoke") ? 1 : 5);
+            return;
+        }
+
+        runSuccessCells(args.length > 0 ? 1 : 5);
+    }
+
+    private static void runSuccessCells(int trials) throws Exception {
         System.out.println("profile,loops,mode,trial,callback_ns,control_ns,timer_lag_ns,neighbor_ns,neighbor_same_loop,trial_start,trial_end");
         for (int loops : new int[] {1, 4}) {
             for (String profile : new String[] {"forced", "natural"}) {
-                for (int trial = 0; trial < (args.length > 0 ? 1 : 5); trial++) {
+                for (int trial = 0; trial < trials; trial++) {
                     for (boolean on : trial % 2 == 0 ? new boolean[] {false, true} : new boolean[] {true, false}) {
                         run(profile, loops, on, trial);
                     }
                 }
             }
+        }
+    }
+
+    private static void runCancellationCells(int trials) throws Exception {
+        System.out.println("profile,loops,mode,trial,callback_ns,control_ns,timer_lag_ns,cancel_ns,neighbor_ns,neighbor_same_loop,attempts,requests,trial_start,trial_end");
+
+        for (int loops : new int[] {1, 4}) {
+            for (String profile : new String[] {"forced", "natural"}) {
+                for (int trial = 0; trial < trials; trial++) {
+                    for (boolean on : trial % 2 == 0 ? new boolean[] {false, true} : new boolean[] {true, false}) {
+                        runCancellation(profile, loops, on, trial);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void runCancellation(String profile, int loops, boolean on, int trial) throws Exception {
+        var start = Instant.now();
+        var control = new RunControl(UUID.randomUUID(), 8);
+        control.openWindow();
+        var observer = on ? control.actionObserver() : ActionObserver.NONE;
+        var measurement = observer.start("http", "probe");
+
+        var received = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var entered = new CountDownLatch(1);
+        var locked = new CountDownLatch(1);
+        var unlock = new CountDownLatch(1);
+
+        var running = new AtomicBoolean(true);
+        var callbackTime = new AtomicLong();
+        var requests = new AtomicLong();
+
+        var loopByPort = new ConcurrentHashMap<Integer, EventLoop>();
+        var servers = new ArrayList<ServerSocket>();
+        var peers = new ArrayList<Thread>();
+
+        try (var resources = new NioResources(loops)) {
+            var settings = new NettyHttpSettings(Duration.ofSeconds(2), Duration.ofSeconds(5), 4, 16);
+            try (var client = new TransportClient(resources, null, (loop, address, handler, timeout) -> {
+                loopByPort.put(address.getPort(), loop);
+                return resources.connect(loop, address, handler, timeout);
+            }, settings, Thread::startVirtualThread, false)) {
+                startCancellationServers(servers, peers, received, release, requests);
+                var state = new CancellationTrial(profile, loops, on, trial, start, control, observer, measurement,
+                        received, release, entered, locked, unlock, running, callbackTime, requests, loopByPort,
+                        servers);
+                executeCancellation(client, state);
+            } finally {
+                release.countDown();
+                closeServers(servers, peers);
+            }
+        }
+    }
+
+    private record CancellationTrial(String profile, int loops, boolean on, int number, Instant start,
+            RunControl control, ActionObserver observer, ActionObserver.Measurement measurement, CountDownLatch received,
+            CountDownLatch release, CountDownLatch entered, CountDownLatch locked, CountDownLatch unlock,
+            AtomicBoolean running, AtomicLong callbackTime, AtomicLong requests,
+            ConcurrentHashMap<Integer, EventLoop> loopsByPort, ArrayList<ServerSocket> servers) {
+    }
+
+    private static void executeCancellation(TransportClient client, CancellationTrial trial) throws Exception {
+        var workers = startWorkers(trial.profile(), trial.control(), trial.observer(), trial.locked(), trial.unlock(),
+                trial.running());
+        try {
+            measureCancellation(client, trial);
+        } finally {
+            trial.release().countDown();
+            stopWorkers(trial.unlock(), trial.running(), workers);
+        }
+    }
+
+    private static void measureCancellation(TransportClient client, CancellationTrial trial) throws Exception {
+        var attempts = new AttemptCounter(() -> {
+            long callbackStart = System.nanoTime();
+            trial.entered().countDown();
+            trial.measurement().attempt();
+            trial.callbackTime().set(System.nanoTime() - callbackStart);
+        });
+
+        var context = new ExchangeContext(Optional.empty(), System::nanoTime, attempts);
+        var first = client.exchange(HttpRequestSpec.get(uri(trial.servers().getFirst(), "/first")).build(), context);
+
+        await(trial.entered());
+        EventLoop firstLoop = trial.loopsByPort().get(trial.servers().getFirst().getLocalPort());
+        if (firstLoop == null) {
+            throw new AssertionError("Missing first loop");
+        }
+
+        var neighbors = startNeighbors(trial.profile(), trial.observer(), client, trial.servers());
+        long cancelStart = System.nanoTime();
+        var settled = first.result().thenApply(result -> new Cancellation(result, System.nanoTime()));
+        first.cancel();
+
+        var timing = measureLoop(firstLoop, trial.profile(), trial.unlock());
+        var cancellation = settled.toCompletableFuture().get(5, TimeUnit.SECONDS);
+        if (!(cancellation.result() instanceof ExchangeResult.Failed failed)
+                || failed.failure().reason() != TransportFailure.Reason.CANCELLED) {
+            throw new AssertionError("Unexpected cancellation result: " + cancellation.result());
+        }
+
+        await(trial.received());
+        trial.measurement().finish(ActionObserver.Status.CANCELLED, null, cancellation.time() - cancelStart);
+        long neighbor = awaitNeighbors(neighbors);
+        int same = countSameLoop(firstLoop, trial.servers(), trial.loopsByPort());
+        if (attempts.count() != 1 || trial.requests().get() != 4) {
+            throw new AssertionError("Unexpected attempts or requests: " + attempts.count() + ", "
+                    + trial.requests().get());
+        }
+
+        System.out.printf("%s,%d,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s%n", trial.profile(), trial.loops(),
+                trial.on() ? "ON" : "OFF", trial.number(), trial.callbackTime().get(), timing.taskDelay(),
+                timing.timerLag(), cancellation.time() - cancelStart, neighbor, same, attempts.count(),
+                trial.requests().get(), trial.start(), Instant.now());
+    }
+
+    private record Cancellation(ExchangeResult result, long time) {
+    }
+
+    private static void startCancellationServers(ArrayList<ServerSocket> servers, ArrayList<Thread> peers,
+            CountDownLatch received, CountDownLatch release, AtomicLong requests) throws Exception {
+        for (int i = 0; i < 4; i++) {
+            var server = listen();
+            server.setSoTimeout(5000);
+            servers.add(server);
+            boolean hold = i == 0;
+            peers.add(Thread.startVirtualThread(() -> serveCancellation(server, hold, received, release, requests)));
+        }
+    }
+
+    private static void serveCancellation(ServerSocket server, boolean hold, CountDownLatch received,
+            CountDownLatch release, AtomicLong requests) {
+        try (var socket = server.accept()) {
+            socket.setSoTimeout(5000);
+            readRequest(socket);
+            requests.incrementAndGet();
+
+            if (hold) {
+                received.countDown();
+                await(release);
+            } else {
+                socket.getOutputStream().write(
+                        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+            }
+        } catch (Exception error) {
+            throw new RuntimeException(error);
         }
     }
 

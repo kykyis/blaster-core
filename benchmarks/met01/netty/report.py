@@ -18,25 +18,28 @@ def timestamp(value):
     return datetime.fromisoformat(re.sub(r"(\.\d{6})\d+", r"\1", value).replace("Z", "+00:00"))
 
 
-def summarize(directory):
+def summarize(directory, name):
     cells = defaultdict(list)
-    with (directory / "event-loop.csv").open(newline="") as source:
+    with (directory / f"{name}.csv").open(newline="") as source:
         for row in csv.DictReader(source):
             key = row["profile"], row["loops"], row["mode"]
             cells[key].append(row)
 
     for key, rows in cells.items():
         print("/".join(key), "n=", len(rows))
-        for metric in ("callback_ns", "control_ns", "timer_lag_ns", "neighbor_ns"):
+        metrics = ["callback_ns", "control_ns", "timer_lag_ns", "neighbor_ns"]
+        if "cancel_ns" in rows[0]:
+            metrics.append("cancel_ns")
+        for metric in metrics:
             values = [int(row[metric]) for row in rows]
             print(f"  {metric}: median={statistics.median(values):g} min={min(values)} max={max(values)}")
         print("  neighbors on first loop:", sorted({int(row["neighbor_same_loop"]) for row in rows}))
 
 
-def monitor_events(directory):
+def monitor_events(directory, name):
     jfr = str(Path(os.environ["JAVA_HOME"]) / "bin" / "jfr") if "JAVA_HOME" in os.environ else "jfr"
     command = [jfr, "print", "--json", "--events", "jdk.JavaMonitorEnter", "--stack-depth", "32",
-               str(directory / "event-loop.jfr")]
+               str(directory / f"{name}.jfr")]
     output = subprocess.run(command, check=True, capture_output=True, text=True).stdout
     events = json.loads(output)["recording"]["events"]
     with (directory / "monitor-events.json").open("w") as target:
@@ -44,7 +47,7 @@ def monitor_events(directory):
         target.write("\n")
     print("JavaMonitorEnter events:", len(events))
 
-    with (directory / "event-loop.csv").open(newline="") as source:
+    with (directory / f"{name}.csv").open(newline="") as source:
         trials = list(csv.DictReader(source))
 
     if not trials or "trial_start" not in trials[0]:
@@ -79,5 +82,6 @@ def monitor_events(directory):
 
 if __name__ == "__main__":
     directory = Path(sys.argv[1])
-    summarize(directory)
-    monitor_events(directory)
+    name = "cancel-event-loop" if (directory / "cancel-event-loop.csv").exists() else "event-loop"
+    summarize(directory, name)
+    monitor_events(directory, name)

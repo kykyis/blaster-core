@@ -26,6 +26,15 @@ mkdir -p "$out/classes"
 
 "$JAVA_HOME/bin/java" -cp "$out/classes:$cp" io.blaster.http.netty.internal.client.BoundaryProbe \
     > "$out/boundary.txt" 2> "$out/boundary.stderr"
-"$JAVA_HOME/bin/java" -Xlog:jfr+startup=off -XX:StartFlightRecording="filename=$out/event-loop.jfr,settings=profile,dumponexit=true" \
+case "${2:-}" in
+    cancel|cancel-smoke)
+        name=cancel-event-loop
+        ;;
+    *)
+        name=event-loop
+        ;;
+esac
+
+"$JAVA_HOME/bin/java" -Xlog:jfr+startup=off -XX:StartFlightRecording="filename=$out/$name.jfr,settings=profile,dumponexit=true" \
     -cp "$out/classes:$cp" io.blaster.http.netty.internal.client.EventLoopProbe "${@:2}" \
-    > "$out/event-loop.csv" 2> "$out/event-loop.stderr"
+    > "$out/$name.csv" 2> "$out/$name.stderr"
