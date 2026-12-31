@@ -1,0 +1,144 @@
+diff --git a/blaster-core/src/main/java/io/blaster/core/internal/measurement/HttpMeasurements.java b/blaster-core/src/main/java/io/blaster/core/internal/measurement/HttpMeasurements.java
+--- a/blaster-core/src/main/java/io/blaster/core/internal/measurement/HttpMeasurements.java
++++ b/blaster-core/src/main/java/io/blaster/core/internal/measurement/HttpMeasurements.java
+@@ -2,8 +2,10 @@
+
+ import java.time.Duration;
+ import java.util.HashMap;
++import java.util.HashSet;
+ import java.util.Map;
+ import java.util.Optional;
++import java.util.Set;
+ import java.util.TreeMap;
+ import java.util.function.BooleanSupplier;
+
+@@ -17,6 +19,9 @@
+ public final class HttpMeasurements implements ActionObserver {
+     private final Object lock;
+     private final BooleanSupplier withinWindow;
++    private final Set<HttpMeasurements> scenarios = new HashSet<>();
++    private boolean scoped;
++    private boolean consumed;
+     private HttpMetricsSnapshot frozen;
+     private Map<OperationKey, OperationCounts> operations;
+     private final Map<String, Map<String, Row>> protocols = new HashMap<>();
+@@ -43,24 +48,34 @@
+                 return Measurement.NONE;
+             }
+
+-            var total = startRow(kind, name);
+-            var local = scenario == null ? null : scenario.startRow(kind, name);
+-            return new Call(total, local);
++            if (scenario != null && !scenario.scoped) {
++                scenarios.add(scenario);
++                scenario.scoped = true;
++            }
++
++            var owner = scenario == null ? this : scenario;
++            return new Call(owner.startRow(kind, name));
+         }
+     }
+
+     private Row startRow(String kind, String name) {
+-        var row = "http".equals(kind)
++        var row = rowFor(kind, name);
++        row.started++;
++        return row;
++    }
++
++    private Row rowFor(String kind, String name) {
++        return "http".equals(kind)
+                 ? rows.computeIfAbsent(name, ignored -> new Row(true))
+                 : protocols.computeIfAbsent(kind, ignored -> new HashMap<>())
+                         .computeIfAbsent(name, ignored -> new Row(false));
+-        row.started++;
+-        return row;
+     }
+
+     public HttpMetricsSnapshot freeze(Optional<Duration> duration) {
+         synchronized (lock) {
+-            if (frozen == null) {
++            if (frozen == null && !scenarios.isEmpty()) {
++                freezeCombined(duration);
++            } else if (frozen == null) {
+                 Map<String, HttpActionCounts> actions = new TreeMap<>();
+                 var total = new Row(true);
+                 rows.forEach((name, row) -> {
+@@ -69,11 +84,41 @@
+                 });
+                 frozen = new HttpMetricsSnapshot(actions, total.counts(), duration);
+                 operations = snapshotOperations();
+-                rows.clear();
+-                protocols.clear();
++                if (!scoped || consumed) {
++                    clearRows();
++                }
+             }
+             return frozen;
+         }
++    }
++
++    private void freezeCombined(Optional<Duration> duration) {
++        var combined = new HttpMeasurements(lock);
++        copyRowsTo(combined);
++
++        for (var scenario : scenarios) {
++            scenario.copyRowsTo(combined);
++            scenario.consumed = true;
++            if (scenario.frozen != null) {
++                scenario.clearRows();
++            }
++        }
++
++        frozen = combined.freeze(duration);
++        operations = combined.operations();
++        scenarios.clear();
++        clearRows();
++    }
++
++    private void copyRowsTo(HttpMeasurements destination) {
++        rows.forEach((name, row) -> destination.rowFor("http", name).add(row));
++        protocols.forEach((kind, actions) -> actions
++                .forEach((name, row) -> destination.rowFor(kind, name).add(row)));
++    }
++
++    private void clearRows() {
++        rows.clear();
++        protocols.clear();
+     }
+
+     public Map<OperationKey, OperationCounts> operations() {
+@@ -103,12 +148,10 @@
+
+     private final class Call implements Measurement {
+         private final Row row;
+-        private final Row scenario;
+         private boolean attempted;
+         private boolean finished;
+
+-        private Call(Row row, Row scenario) {
+-            this.scenario = scenario;
++        private Call(Row row) {
+             this.row = row;
+         }
+
+@@ -118,9 +161,6 @@
+                 if (!attempted && !finished && accepting()) {
+                     attempted = true;
+                     row.attempts++;
+-                    if (scenario != null) {
+-                        scenario.attempts++;
+-                    }
+                 }
+             }
+         }
+@@ -137,9 +177,6 @@
+                 }
+
+                 row.finish(status, reason, durationNanos);
+-                if (scenario != null) {
+-                    scenario.finish(status, reason, durationNanos);
+-                }
+                 return true;
+             }
+         }
