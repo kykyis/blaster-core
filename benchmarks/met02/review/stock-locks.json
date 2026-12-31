@@ -1,0 +1,140 @@
+{
+  "workloadTimings": {
+    "freezeNs": 571083,
+    "reportNs": 3386375,
+    "elapsedNs": 2002300583
+  },
+  "notes": [
+    "Waits are JFR JavaMonitorEnter events at the configured 100 us threshold.",
+    "Body times start after acquisition and include descheduling. Hot sections are sampled at 1/1024; freeze, stop and report are always sampled.",
+    "Nested body times are inclusive. Percentiles use upper histogram bounds.",
+    "Warmup and measurement are pooled. Instrumentation changes contention and timing.",
+    "Publication measures the synchronous publish method, not future delivery."
+  ],
+  "groups": [
+    {
+      "kind": "body",
+      "phase": "actionRecord",
+      "count": 3233,
+      "totalNs": 320515,
+      "maxNs": 6791,
+      "p50Ns": 83,
+      "p95Ns": 166,
+      "p99Ns": 500
+    },
+    {
+      "kind": "body",
+      "phase": "http-attempt",
+      "count": 3261,
+      "totalNs": 228450,
+      "maxNs": 11250,
+      "p50Ns": 42,
+      "p95Ns": 125,
+      "p99Ns": 375
+    },
+    {
+      "kind": "body",
+      "phase": "http-finish",
+      "count": 3278,
+      "totalNs": 287498,
+      "maxNs": 10042,
+      "p50Ns": 83,
+      "p95Ns": 125,
+      "p99Ns": 375
+    },
+    {
+      "kind": "body",
+      "phase": "http-freeze",
+      "count": 10,
+      "totalNs": 6534876,
+      "maxNs": 4748667,
+      "p50Ns": 165248,
+      "p95Ns": 4751360,
+      "p99Ns": 4751360
+    },
+    {
+      "kind": "body",
+      "phase": "http-start",
+      "count": 3179,
+      "totalNs": 296674,
+      "maxNs": 5125,
+      "p50Ns": 83,
+      "p95Ns": 125,
+      "p99Ns": 542
+    },
+    {
+      "kind": "body",
+      "phase": "iterationRecord",
+      "count": 3147,
+      "totalNs": 232582,
+      "maxNs": 6833,
+      "p50Ns": 42,
+      "p95Ns": 125,
+      "p99Ns": 375
+    },
+    {
+      "kind": "body",
+      "phase": "publish",
+      "count": 2,
+      "totalNs": 127416,
+      "maxNs": 121000,
+      "p50Ns": 6416,
+      "p95Ns": 121024,
+      "p99Ns": 121024
+    },
+    {
+      "kind": "body",
+      "phase": "report",
+      "count": 2,
+      "totalNs": 9711209,
+      "maxNs": 9129292,
+      "p50Ns": 582144,
+      "p95Ns": 9134080,
+      "p99Ns": 9134080
+    },
+    {
+      "kind": "wait",
+      "phase": "other",
+      "monitor": "java/lang/Object",
+      "count": 77,
+      "totalNs": 37858789,
+      "maxNs": 861958,
+      "p50Ns": 460288,
+      "p95Ns": 848896,
+      "p99Ns": 862208
+    },
+    {
+      "kind": "wait",
+      "phase": "other",
+      "monitor": "java/lang/ref/ReferenceQueue$Lock",
+      "count": 3,
+      "totalNs": 584916,
+      "maxNs": 296041,
+      "p50Ns": 150784,
+      "p95Ns": 296192,
+      "p99Ns": 296192
+    },
+    {
+      "kind": "wait",
+      "phase": "other",
+      "monitor": "jdk/jfr/internal/PlatformRecorder",
+      "count": 1,
+      "totalNs": 1879250,
+      "maxNs": 1879250,
+      "p50Ns": 1880064,
+      "p95Ns": 1880064,
+      "p99Ns": 1880064
+    },
+    {
+      "kind": "wait",
+      "phase": "run-admit",
+      "monitor": "java/lang/Object",
+      "count": 4,
+      "totalNs": 815708,
+      "maxNs": 309500,
+      "p50Ns": 132480,
+      "p95Ns": 309504,
+      "p99Ns": 309504
+    }
+  ]
+}
