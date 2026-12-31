@@ -1,0 +1,7 @@
+// Prepend the same isolated measurement classes to the standard action profile.
+gradle.projectsEvaluated {
+    def core = gradle.rootProject.project(':blaster-core')
+    core.tasks.withType(JavaExec).matching { it.name.startsWith('jmh') }.configureEach {
+        classpath = core.files(System.getenv('MET02_CLASSES')) + classpath
+    }
+}
