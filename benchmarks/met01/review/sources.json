@@ -1,0 +1,296 @@
+[
+  {
+    "kind": "git",
+    "revision": "607873164b456361b64a664ac27e54ff87cba119",
+    "path": "blaster-core/src/main/java/io/blaster/core/internal/runtime/RunControl.java",
+    "sha256": "c03beeca46c4282bfbb3acb410dfd1e9dc89c372c41b751e86ee49475e42ae1c"
+  },
+  {
+    "kind": "git",
+    "revision": "607873164b456361b64a664ac27e54ff87cba119",
+    "path": "blaster-core/src/main/java/io/blaster/core/internal/runtime/InterruptDelivery.java",
+    "sha256": "18d7d5255608a8abd6ae057435911e83426bc4c356825bdd0455e851f402970c"
+  },
+  {
+    "kind": "git",
+    "revision": "607873164b456361b64a664ac27e54ff87cba119",
+    "path": "blaster-core/src/main/java/io/blaster/core/internal/measurement/HttpMeasurements.java",
+    "sha256": "bf9a3655bceb7c707edfbe556d41058104ecfd6bfa6b4e13a507b0f076d07168"
+  },
+  {
+    "kind": "git",
+    "revision": "607873164b456361b64a664ac27e54ff87cba119",
+    "path": "blaster-core/src/main/java/io/blaster/core/internal/runtime/UserDrive.java",
+    "sha256": "7c371522f5866a42edd45d3ed33948645c95bbf6568fa64d19776e9960c4838a"
+  },
+  {
+    "kind": "git",
+    "revision": "607873164b456361b64a664ac27e54ff87cba119",
+    "path": "blaster-core/src/main/java/io/blaster/core/run/Runner.java",
+    "sha256": "02ce18c901d6c7d8c705ebdb2f63e68c4d3c393eaade7138ab6abec852b3cc0e"
+  },
+  {
+    "kind": "git",
+    "revision": "c89e5ad906ff7afe4c1fe15a7cc84fcaa57e3200",
+    "path": "blaster-core/src/metricsDiagnostic/java/io/blaster/core/run/MetricsDiagnostic.java",
+    "sha256": "1cf92776fb0519e218455eb8775402dfab0a741694b85c18bfb9666df0bff222"
+  },
+  {
+    "kind": "git",
+    "revision": "c89e5ad906ff7afe4c1fe15a7cc84fcaa57e3200",
+    "path": "blaster-core/src/metricsDiagnostic/java/io/blaster/core/internal/runtime/DiagnosticMeasurements.java",
+    "sha256": "dd933c621c048e3f323017e54dc111e11aaaef5ff90f0a0a416781d09e43c09f"
+  },
+  {
+    "kind": "git",
+    "revision": "c89e5ad906ff7afe4c1fe15a7cc84fcaa57e3200",
+    "path": "blaster-core/src/metricsDiagnostic/overlay/runtime.patch",
+    "sha256": "9d528f3d7f2513775ba293e0b1bc5103c28384bc7fec134a3cba92a92994f382"
+  },
+  {
+    "kind": "git",
+    "revision": "c89e5ad906ff7afe4c1fe15a7cc84fcaa57e3200",
+    "path": "blaster-core/src/metricsDiagnostic/overlay/prepare.py",
+    "sha256": "86a072ef334deb4397e93db111e5c7493474ab6ac1bb84c0b1fbbb2103c1487f"
+  },
+  {
+    "kind": "git",
+    "revision": "c89e5ad906ff7afe4c1fe15a7cc84fcaa57e3200",
+    "path": "blaster-core/build.gradle",
+    "sha256": "0a1cff0e8eca98d7b9264bb69f8b56fa1e5f710d21e1d376c8bf237a6161fc2a"
+  },
+  {
+    "kind": "git",
+    "revision": "27300b6c4321fc35b02ba516c883c9b95646feac",
+    "path": "benchmarks/metrics_matrix.py",
+    "sha256": "25820cb3773f89aa9e14430d1a2d1c1bd9d6d0ddcbc60a3b8f025d3d885ba6c0"
+  },
+  {
+    "kind": "git",
+    "revision": "27300b6c4321fc35b02ba516c883c9b95646feac",
+    "path": "benchmarks/metrics_jfr.py",
+    "sha256": "21b7a896fb3fb5642d1c5072380d5d5e37dd332c8fba2f2ff5f66b32314d4802"
+  },
+  {
+    "kind": "git",
+    "revision": "27300b6c4321fc35b02ba516c883c9b95646feac",
+    "path": "benchmarks/test_metrics_matrix.py",
+    "sha256": "d476e8556a8f7cafae844797bb33aaea55db377a2d8dee4cd472dd86f2bd6547"
+  },
+  {
+    "kind": "git",
+    "revision": "3be026746a59b03ce890715cc12b28f748d13090",
+    "path": "blaster-core/src/metricsDiagnostic/overlay/runtime.patch",
+    "sha256": "7768912295d7c0a14aba0d1f1e0f24e0a0d1a57179650f9eded8af18c8cd63a3"
+  },
+  {
+    "kind": "git",
+    "revision": "3be026746a59b03ce890715cc12b28f748d13090",
+    "path": "blaster-core/src/metricsDiagnostic/overlay/prepare.py",
+    "sha256": "64ab34c5931b5f3481e292ef37c2f545e72fb038b741ca0bdcb5d98a069350fe"
+  },
+  {
+    "kind": "git",
+    "revision": "af8365bffb4deed3b5090468622f1143386afe87",
+    "path": "benchmarks/met01/memory/MemoryExperiment.java",
+    "sha256": "703d80de210947cc54b48366437c771f8648f3874429d0b591919b5beb14a494"
+  },
+  {
+    "kind": "git",
+    "revision": "af8365bffb4deed3b5090468622f1143386afe87",
+    "path": "benchmarks/met01/memory/run.sh",
+    "sha256": "176d1aeea6e26d81089b721995f7315057f7c2f430ba628dbd0efc6cebad4b67"
+  },
+  {
+    "kind": "git",
+    "revision": "5b8bed530c2e10f24520fbfa5ca6c7f069456656",
+    "path": "benchmarks/met01/cancel/CancelProbe.java",
+    "sha256": "56437c380e70a7320360d87fe5dfa52defb0e08bf8dc9fe9c377fe449da0e876"
+  },
+  {
+    "kind": "git",
+    "revision": "5b8bed530c2e10f24520fbfa5ca6c7f069456656",
+    "path": "benchmarks/met01/cancel/CancelAnalyze.java",
+    "sha256": "7b77d49009bc8fd458f8aa92cd817a1681c9614b4ae28ed81cd813e45b341f54"
+  },
+  {
+    "kind": "git",
+    "revision": "5b8bed530c2e10f24520fbfa5ca6c7f069456656",
+    "path": "benchmarks/met01/cancel/prepare.py",
+    "sha256": "3761967e3b64ebe8b2394e35951f6a1b2b80097043472e83719ef60edd696fc6"
+  },
+  {
+    "kind": "git",
+    "revision": "5b8bed530c2e10f24520fbfa5ca6c7f069456656",
+    "path": "benchmarks/met01/cancel/CancellationEvents.java",
+    "sha256": "94789b017d7177938122b22df4e1abaf0d64951739734897376cc4fb0515e333"
+  },
+  {
+    "kind": "git",
+    "revision": "5b8bed530c2e10f24520fbfa5ca6c7f069456656",
+    "path": "benchmarks/met01/cancel/run.sh",
+    "sha256": "050044d4bf8e0a8dda8b8ccbb19360ba881a04bb18e9d6c9589d038def750564"
+  },
+  {
+    "kind": "git",
+    "revision": "5b8bed530c2e10f24520fbfa5ca6c7f069456656",
+    "path": "benchmarks/met01/historical/ObserverProbe.java",
+    "sha256": "ccbcb06f4239665f42b24af36cde92094ad972eef8b6c60e0dd69249c5c5c6b7"
+  },
+  {
+    "kind": "git",
+    "revision": "914f1e16b2de9804ecdb3d409ad30913aefdda1b",
+    "path": "benchmarks/met01/netty/EventLoopProbe.java",
+    "sha256": "1c2c751ac60f847cdbcee110fcfc06c849c4cbaa1d994724730a6ba39d355539"
+  },
+  {
+    "kind": "git",
+    "revision": "914f1e16b2de9804ecdb3d409ad30913aefdda1b",
+    "path": "benchmarks/met01/netty/BoundaryProbe.java",
+    "sha256": "f4be0abc039392aa5e4e81895b6fb5cfc16ea773dd40984dee39151450d73f2e"
+  },
+  {
+    "kind": "git",
+    "revision": "914f1e16b2de9804ecdb3d409ad30913aefdda1b",
+    "path": "benchmarks/met01/netty/run.sh",
+    "sha256": "1046e881153d62fdf27669f98657227fd613442ab3f492b6382a6ec3ca3468af"
+  },
+  {
+    "kind": "git",
+    "revision": "b74ed9f0682f9135c828a95c59003d8d00c73820",
+    "path": "benchmarks/met01/netty/EventLoopProbe.java",
+    "sha256": "713c526eaf7e51d1b13c1f87e85b3c713149acdd9ed0ef8009883931ba302ea2"
+  },
+  {
+    "kind": "git",
+    "revision": "b74ed9f0682f9135c828a95c59003d8d00c73820",
+    "path": "benchmarks/met01/netty/BoundaryProbe.java",
+    "sha256": "9aeafadbab8c0adee7eea42f54ff9295195048ff74717600093fa3e374c42a11"
+  },
+  {
+    "kind": "git",
+    "revision": "b74ed9f0682f9135c828a95c59003d8d00c73820",
+    "path": "benchmarks/met01/netty/run.sh",
+    "sha256": "50eddd9393dde138fc098f6d1d63a2f8a074992e119df807559bd224651e96da"
+  },
+  {
+    "kind": "archive",
+    "path": "historical/RunnerProbe.java",
+    "sha256": "fa89c0407f024d0ebc215c659f386078db4ad6c1b6664aa7e9a7aa7e164753c2"
+  },
+  {
+    "kind": "archive",
+    "path": "historical/execute.sh",
+    "sha256": "f55f0c2b6faa908bb926133705ce898050dde4359da759bc5926b8163c21ea22"
+  },
+  {
+    "kind": "archive",
+    "path": "historical-ablation/RunControl.java",
+    "sha256": "e82eabe866cce858feb1b51e03ec96ba84ce206a4f9f7ba8b601bfd3cf953b48"
+  },
+  {
+    "kind": "archive",
+    "path": "historical-balanced/RunControl.java",
+    "sha256": "e82eabe866cce858feb1b51e03ec96ba84ce206a4f9f7ba8b601bfd3cf953b48"
+  },
+  {
+    "kind": "archive",
+    "path": "cancel-overlay/source/io/blaster/core/internal/runtime/RunControl.java",
+    "sha256": "05e12a7c0f22a023e7b3c4808f064e278245aade86eced3e7861ed23cf1b887a"
+  },
+  {
+    "kind": "archive",
+    "path": "cancel-overlay/source/io/blaster/core/internal/runtime/InterruptDelivery.java",
+    "sha256": "3a74e94e369caf8826fef6b9296e2cfaa57339d90233305309d1983b1a796f4a"
+  },
+  {
+    "kind": "archive",
+    "path": "verification/generated/io/blaster/core/internal/runtime/RunControl.java",
+    "sha256": "59fa49ca3ee9301f4db019bf90acd68a66f66bbeab201da7f0a89f23490963f1"
+  },
+  {
+    "kind": "archive",
+    "path": "verification/generated/io/blaster/core/internal/runtime/UserDrive.java",
+    "sha256": "6f4dca1ced68f4898524cbb4f9e6acc9ba0e482c76bded7a0d1b30512343bae9"
+  },
+  {
+    "kind": "archive",
+    "path": "verification/generated/io/blaster/core/internal/runtime/VuWork.java",
+    "sha256": "c54af31214a50880faa7e3ec0552e7429b2d2c135794a412f7e1bdece59be3fb"
+  },
+  {
+    "kind": "archive",
+    "path": "verification/generated/io/blaster/core/run/Runner.java",
+    "sha256": "d94b61f9176f1f16dae355d634626b64ef13f069d8147f7c6789aedc947337b6"
+  },
+  {
+    "kind": "archive",
+    "path": "memory/environment.txt",
+    "sha256": "2b90d15792fc1f475ff5666e9c304bd880a26d3bd091e0da677bf18f143c3c15"
+  },
+  {
+    "kind": "archive",
+    "path": "memory/controls/environment.txt",
+    "sha256": "7ba27d283c6f159ff44e290851bd8d2fffb88271670edfd51628031ced43b8e0"
+  },
+  {
+    "kind": "archive",
+    "path": "cancel-overlay/environment.txt",
+    "sha256": "cbb28dd2fb873fceb7d5f0bd3c05537b3dda2aeefb1dbbfc8a94d8bf9a4474db"
+  },
+  {
+    "kind": "archive",
+    "path": "netty/full/boundary.txt",
+    "sha256": "8e58db23bf38db97b0250d79d983c18fbf132647c92bf99771270a777c0f5d14"
+  },
+  {
+    "kind": "archive",
+    "path": "netty/cancel/boundary.txt",
+    "sha256": "8e58db23bf38db97b0250d79d983c18fbf132647c92bf99771270a777c0f5d14"
+  },
+  {
+    "kind": "archive",
+    "path": "netty/full/classpath.txt",
+    "sha256": "309c7a79584f1b517f2cc6f0d0fe82ae72042b6905e04ced85654ff131c11f8f"
+  },
+  {
+    "kind": "archive",
+    "path": "netty/cancel/classpath.txt",
+    "sha256": "309c7a79584f1b517f2cc6f0d0fe82ae72042b6905e04ced85654ff131c11f8f"
+  },
+  {
+    "kind": "archive",
+    "path": "matrix/run.json",
+    "sha256": "d9bd9796359a4c20747e5ab76f4b2d82c8b1ecace6de8f7d264ba5375983922e"
+  },
+  {
+    "kind": "git",
+    "revision": "0ce348e40f4b890f6cb0e9430c8aad31f6a68dda",
+    "path": "benchmarks/met01/http/HttpProbe.java",
+    "sha256": "779b01e75f4fe8d4aacb5fb6dea2a2cfff40a01c981ea32ed16ecfa6349374ec"
+  },
+  {
+    "kind": "git",
+    "revision": "0ce348e40f4b890f6cb0e9430c8aad31f6a68dda",
+    "path": "benchmarks/met01/http/series.py",
+    "sha256": "6965b7d186434c270c17f5cf163864f83521403a4fa89e17331710607327f619"
+  },
+  {
+    "kind": "git",
+    "revision": "6d6f0de55aa3e7a14feea6e84e3934e2f4d62c5c",
+    "path": "benchmarks/met01/cancel/CancelAnalyze.java",
+    "sha256": "8d746f3c59e304b52a5ffcd8e294235aaf9fac811a6031a280873af1fa25d163"
+  },
+  {
+    "kind": "git",
+    "revision": "6d6f0de55aa3e7a14feea6e84e3934e2f4d62c5c",
+    "path": "benchmarks/met01/cancel/CancelAnalyzeTest.java",
+    "sha256": "420d5951db6b48cd2c5c1454532c5b7f9200a4050f55d9f1ae55634eb9ee58ff"
+  },
+  {
+    "kind": "git",
+    "revision": "b57928f7e10e74a0ec72c090666f4fb4785c9a3d",
+    "path": "benchmarks/met01/http/series.py",
+    "sha256": "b1b8253564747dfd19856b2f266f2c679b474c6bb9734c77f00af5e3371ac417"
+  }
+]
