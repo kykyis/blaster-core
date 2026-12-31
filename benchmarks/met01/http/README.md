@@ -49,3 +49,14 @@ using the same procedure with e17d3c6 and 48019e4 in separate new directories.
 Investigate and report any adverse or inconclusive result under the
 performance verification policy. Do not treat this experiment as a test
 of the fallback publication path.
+
+## Interpretation
+
+The legacy JSON key `stable_adverse` records a follow-up heuristic only.
+Eight correlated groups provide limited information about changes over time.
+Positive estimates after omitting one group cannot exclude order or host effects.
+The flag supplies neither a confidence interval nor a significance or causality
+test. It makes no merge decision under the [performance policy](../../../docs/PERFORMANCE_VERIFICATION.md).
+The verifier accepts the original paired report and signal format and prints
+the same warning for old and new results. Use the exact probe source recorded
+by the series. See the [replay and findings](../review/README.md).

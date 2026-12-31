@@ -24,6 +24,6 @@ On the local JDK 25 run, the histogram footprint estimate was 139,776 bytes. Fou
 
 ## Diagnostic source revision
 
-The reported matrix was collected before the readability refactor of
-`MemoryExperiment`. A separate one-key success smoke run exercised the
-current probe. Timing and heap values can vary between runs.
+The retained controls match the pre-refactor source. The main matrix class
+differs from that source. Its exact revision remains unresolved. See the
+[review and six targeted repeats](../review/README.md) for the comparison.

@@ -32,7 +32,11 @@ cleanup.
   occur in either order.
 - `helperVirtualThreadPeak` is reconstructed from JFR virtual-thread start
   and end events for the thread IDs that executed a signal. `auxiliaryPeak`
-  includes all unnamed virtual threads observed after stop.
+  includes all unnamed virtual threads. Both count overlaps of complete
+  lifetimes with the half-open interval from stop through, but excluding,
+  cleanup. A helper already alive at stop counts. An end at the same instant
+  as another start adds no overlap. Missing or duplicate lifetime events
+  invalidate the analysis. A thread missing both events is invisible to JFR.
   `signalCallPeak` counts overlapping interrupt calls.
 - `lastVuEndNs` uses the last JFR VU thread-end event. Publication, release
   and cleanup are observed by the calling thread. JFR phase times are relative
@@ -46,7 +50,19 @@ cleanup.
 
 ## Diagnostic source revision
 
-The existing recordings were collected before the readability refactor of
-`CancelProbe` and `CancelAnalyze`. Reanalysis of the ten instrumented recordings
-produced byte identical summaries with the earlier and current analyzers. A
-separate eight-user late-cancellation smoke run exercised the current probe.
+The ten recordings predate the readability refactor. The full-lifetime
+analyzer preserved all ten sets of peaks and phase times. To exercise
+boundary cases and replay the original recordings, set ARCHIVE to the
+evidence directory and run from the project root.
+
+```sh
+classes=$(mktemp -d)
+"$JAVA_HOME/bin/javac" -d "$classes" benchmarks/met01/cancel/CancelAnalyze*.java
+"$JAVA_HOME/bin/java" -cp "$classes" CancelAnalyzeTest
+for recording in "$ARCHIVE"/cancel-overlay/*.jfr; do
+  echo "$recording"
+  "$JAVA_HOME/bin/java" -cp "$classes" CancelAnalyze "$recording" || exit 1
+done
+```
+
+See the [review table](../review/README.md) for the comparison.

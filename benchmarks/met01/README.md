@@ -42,3 +42,9 @@ CORE_CP=$(cat "$BASE/classpath.txt")
 benchmarks/met01/historical/run.sh "$BASE" "$OUT/historical"
 bash benchmarks/met01/cancel/run.sh "$BASE" "$CORE_CP" "$OUT/cancel"
 ```
+
+## Review and next experiment
+
+The [evidence review](review/README.md) includes offline replay, source pins,
+limitations and cancellation peaks. The [single-write experiment](review/single-write.md)
+is a proposal awaiting a decision.
