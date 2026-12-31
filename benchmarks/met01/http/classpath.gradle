@@ -1,0 +1,9 @@
+allprojects {
+    afterEvaluate {
+        if (name == 'blaster-http-netty' || name == 'blaster-core') {
+            tasks.register('probeRuntimeClasspath') {
+                doLast { println sourceSets.main.runtimeClasspath.asPath }
+            }
+        }
+    }
+}
