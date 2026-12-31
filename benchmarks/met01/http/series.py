@@ -52,6 +52,11 @@ def percent(ratio):
     return f"{100 * (ratio - 1):+.3f}%"
 
 
+def require(condition, detail):
+    if not condition:
+        raise ValueError(detail)
+
+
 def read_values():
     result = []
     for index, (_, _, _, enabled) in enumerate(design()):
@@ -61,13 +66,13 @@ def read_values():
         with (RUN / (name + ".csv.journal")).open(newline="") as stream:
             journal = [tuple(map(int, row)) for row in csv.reader(stream)]
         expected = WARM_PER_USER + MEASURED // USERS
-        assert journal == [(user, expected, expected) for user in range(USERS)]
-        assert (RUN / (name + ".log")).read_text().count("PASS stock observer") == 1
-        assert len(rows) == MEASURED
-        assert {(r[0], r[1]) for r in rows} == {
+        require(journal == [(user, expected, expected) for user in range(USERS)], name + " journal")
+        require((RUN / (name + ".log")).read_text().count("PASS stock observer") == 1, name + " log")
+        require(len(rows) == MEASURED, name + " count")
+        require(all(len(r) == 4 and min(r[2:]) > 0 for r in rows), name + " timings")
+        require({(r[0], r[1]) for r in rows} == {
             (user, i) for user in range(USERS) for i in range(MEASURED // USERS)
-        }
-        assert all(len(r) == 4 and min(r[2:]) > 0 for r in rows)
+        }, name + " sample IDs")
         result.append(tuple(percentile([r[col] for r in rows], .99) for col in (2, 3)))
     return result
 
@@ -86,7 +91,14 @@ def group_ratios(values, metric):
     return groups
 
 
-def stable_signal(values):
+INTERPRETATION = (
+    "Descriptive, order-sensitive estimates only. The stable_adverse flag is a follow-up "
+    "heuristic across eight correlated groups. It provides no uncertainty interval, "
+    "significance test or causal attribution. The cause remains open."
+)
+
+
+def follow_up_signal(values, legacy=False):
     signals = {}
     for metric, label in enumerate(("success", "cancellation")):
         ratios = [group[2] for group in group_ratios(values, metric)]
@@ -99,11 +111,16 @@ def stable_signal(values):
             "stable_adverse": all(ratio > 1 for ratio in [*orders.values(), *omissions]),
         }
 
-    return {"metrics": signals, "run_conditional_pair": any(
+    result = {"metrics": signals, "run_conditional_pair": any(
         signal["stable_adverse"] for signal in signals.values())}
 
 
-def report(values):
+    if not legacy:
+        result["interpretation"] = INTERPRETATION
+    return result
+
+
+def report(values, legacy=False):
     lines = ["# Concurrent HTTP p99", "",
              "Eight VU, one Netty event loop, closed workload. A/A uses the before revision in all "
              "positions. A/B compares before with after. Both use the stock observer. Each JVM contributes its own pooled "
@@ -111,6 +128,8 @@ def report(values):
              "Warmup is 38 pairs per VU (304 per JVM). Cancel measures cancel-to-result "
              "after server acknowledgement. Expected transport cancellations are recorded "
              "as successful probe actions. No samples are removed.", ""]
+    if not legacy:
+        lines.extend([INTERPRETATION, ""])
     for metric, label in enumerate(("Success", "Cancellation")):
         lines.extend([f"## {label}", "", "| Group | Order | A/A | A/B | Adjusted |",
                       "|---|---|---|---|---|"])
@@ -139,12 +158,20 @@ def report(values):
 def verify():
     hashes = json.loads((RUN / "checksums.json").read_text())
     actual = {str(p.relative_to(RUN)) for p in RUN.rglob("*") if p.is_file()}
-    assert actual == set(hashes) | {"checksums.json"}
+    require(actual == set(hashes) | {"checksums.json"}, "file inventory")
     for name, expected in hashes.items():
-        assert digest(RUN / name) == expected, name
+        require(digest(RUN / name) == expected, name)
+    meta = json.loads((RUN / "run.json").read_text())
+    require(meta["design"] == list(map(list, design())), "fork order")
+    require((meta["users"], meta["warmPerUser"], meta["measured"]) ==
+            (USERS, WARM_PER_USER, MEASURED), "workload")
+    require(meta["sourceSha256"] == digest(ROOT / "HttpProbe.java"), "probe source")
     values = read_values()
-    assert (RUN / "report.md").read_text() == report(values)
-    assert json.loads((RUN / "signal.json").read_text()) == stable_signal(values)
+    saved = json.loads((RUN / "signal.json").read_text())
+    legacy = "interpretation" not in saved
+    require(saved == follow_up_signal(values, legacy), "signal.json")
+    require((RUN / "report.md").read_text() == report(values, legacy), "report.md")
+    print(INTERPRETATION)
     print(f"Verified {len(design())} JVMs")
 
 
@@ -203,7 +230,7 @@ def run(before, after):
         print(name, flush=True)
     values = read_values()
     (RUN / "report.md").write_text(report(values))
-    (RUN / "signal.json").write_text(json.dumps(stable_signal(values), indent=2) + "\n")
+    (RUN / "signal.json").write_text(json.dumps(follow_up_signal(values), indent=2) + "\n")
     hashes = {str(p.relative_to(RUN)): digest(p) for p in RUN.rglob("*") if p.is_file()}
     (RUN / "checksums.json").write_text(json.dumps(hashes, indent=2, sort_keys=True) + "\n")
     verify()
