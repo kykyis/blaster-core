@@ -81,3 +81,5 @@ Hold on inconsistent direction, insufficient precision, or unacceptable
 freeze or memory cost. A favorable result still requires isolated HTTP tail
 measurements and owner review before adoption. The prior MET-01 tail signal
 remains unexplained.
+
+See the [measured results and offline replay](review/README.md).
