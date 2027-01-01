@@ -144,3 +144,37 @@ block sizes. Both traversals accept up to 64 levels and 1,000,000 values per
 datum, counting the root, containers and union branches. These
 limits also cover collections whose elements consume zero wire bytes.
 Treat local schemas and reader defaults as trusted application configuration.
+
+#### Confluent Avro
+
+Use the explicit Java adapter in `io.blaster.codec.registry` from
+`blaster-data-local`. Keep one `SchemaRegistry` per registry endpoint and
+close it after the last dependent operation. Prepare writers before starting
+the workload. A consumer only needs the registry and its local reader schema.
+
+```java
+try (var registry = new SchemaRegistry(endpoint, 65536, 128)) {
+    var writer = registry.prepare("orders-value", 7, Duration.ofSeconds(2));
+    var reader = new ConfluentAvroReader(registry, readerSchema, 4096);
+
+    var order = new GenericData.Record(writer.schema());
+    order.put("id", 42);
+    byte[] frame = writer.encode(order, 4096);
+    GenericRecord decoded = reader.decode(frame, remainingBudget);
+}
+```
+
+The endpoint is an HTTP(S) URI. The second constructor argument limits
+response bytes and the optional third limits cached IDs (default 128).
+Only successful ID lookups enter the per-client LRU cache. Concurrent misses
+may issue independent GETs. Supply the remaining operation duration on each
+lookup or decode. Interrupt the waiting thread to cancel an exchange.
+An oversized response fails as a transport error. Registry exceptions
+expose a reason without the URI, response body or original exception.
+
+Preparation requires a positive version and pins its ID and self-contained
+Avro record schema. Encoding does no I/O. Both wire limits include the
+zero magic byte and four-byte big-endian ID. Decode looks up the writer
+by that ID and applies the local reader schema. Handle null messages before
+decoding. Schema registration, external schema references, redirects and
+automatic selection of the latest version are unsupported.
