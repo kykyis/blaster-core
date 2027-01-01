@@ -7,6 +7,7 @@ import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
 import java.time.Duration;
+import java.util.LinkedHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -17,11 +18,22 @@ import org.apache.avro.Schema;
 
 /** Concurrent read-only Confluent client. Close after all dependent operations finish. */
 public final class SchemaRegistry implements AutoCloseable {
+    private static final int DEFAULT_CAPACITY = 128;
+    private final LinkedHashMap<Integer, Schema> schemas = new LinkedHashMap<>(16, 0.75f, true);
+    private final int capacity;
     private final String base;
     private final int maxResponseBytes;
     private final HttpClient client;
 
     public SchemaRegistry(URI endpoint, int maxResponseBytes) {
+        this(endpoint, maxResponseBytes, DEFAULT_CAPACITY);
+    }
+
+    public SchemaRegistry(URI endpoint, int maxResponseBytes, int capacity) {
+        if (capacity <= 0) {
+            throw new RegistryException(Reason.CONFIGURATION);
+        }
+
         if (endpoint == null || endpoint.getHost() == null || endpoint.getUserInfo() != null
                 || endpoint.getQuery() != null || endpoint.getFragment() != null || maxResponseBytes <= 0
                 || !("http".equalsIgnoreCase(endpoint.getScheme()) || "https".equalsIgnoreCase(endpoint.getScheme()))) {
@@ -30,19 +42,46 @@ public final class SchemaRegistry implements AutoCloseable {
 
         String address = endpoint.toASCIIString();
         base = address.endsWith("/") ? address : address + "/";
+        this.capacity = capacity;
         this.maxResponseBytes = maxResponseBytes;
         client = HttpClient.newHttpClient();
     }
 
     /** The caller supplies the remaining operation budget and can interrupt the waiting thread. */
     public Schema writerSchema(int id, Duration remaining) {
+        var budget = new LookupBudget(remaining);
+        var schema = resolve(id, budget);
+
+        // Avro schemas expose mutable properties and aliases. Never lend out a cached instance.
+        var copy = new Schema.Parser().parse(schema.toString());
+        budget.remaining();
+
+        return copy;
+    }
+
+    Schema resolve(int id, LookupBudget budget) {
         if (id <= 0) {
             throw new RegistryException(Reason.CONFIGURATION);
         }
 
-        var budget = new LookupBudget(remaining);
+        synchronized (schemas) {
+            budget.remaining();
+            var hit = schemas.get(id);
+            if (hit != null) {
+                return hit;
+            }
+        }
+
+        // Independent misses may overlap. No caller waits on another caller's network budget.
         var schema = RegistryResponse.parse(get("schemas/ids/" + id, budget));
-        budget.remaining();
+
+        synchronized (schemas) {
+            budget.remaining();
+            schemas.put(id, schema);
+            if (schemas.size() > capacity) {
+                schemas.pollFirstEntry();
+            }
+        }
 
         return schema;
     }
@@ -93,5 +132,9 @@ public final class SchemaRegistry implements AutoCloseable {
     @Override
     public void close() {
         client.close();
+
+        synchronized (schemas) {
+            schemas.clear();
+        }
     }
 }
