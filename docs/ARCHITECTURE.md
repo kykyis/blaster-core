@@ -65,3 +65,40 @@ and close stay on the owner. Operation.finish returns the first terminal decisio
 including deadline expiry even when timer delivery is late. A remote side effect
 can remain unknown after cancellation. Report that uncertainty through the action
 failure detail, release late results and never automatically replay the operation.
+
+### Payload codecs
+
+A protocol can override `ProtocolProvider.prepare` to resolve a codec from its
+settings. Bootstrap calls this method during preflight and passes the returned
+settings to validation and to the shared client or session factory. Keep the
+resolved codec in those settings. Existing providers inherit identity preparation.
+
+```java
+record Order(String name, int count) {}
+var catalog = CodecCatalog.discover(Thread.currentThread().getContextClassLoader());
+var codec = catalog.require("json", Order.class, 4096, 2048);
+byte[] payload = codec.encode(new Order("pen", 2));
+Order order = codec.decode(payload);
+```
+
+Use `io.blaster.bootstrap.CodecCatalog` for direct Java lookups. The last two
+arguments limit input and output bytes respectively. Both limits are inclusive
+and may be zero. Decode checks size before copying input for the reader. Encode
+checks each write and discards partial output on failure. The limits bound wire
+data, not the memory a provider or a DTO may allocate. CodecException exposes
+a reason without the original exception or body. Use stable, non-sensitive IDs.
+
+The `blaster-data-local` JAR supplies `raw` for byte arrays and `json` for
+concrete Java classes. Raw accepts empty arrays and isolates both directions.
+JSON uses Jackson Databind 3.3.1, aligned with HTTP, and strict UTF-8 input.
+Use a non-null DTO with an explicit class token. Generic root classes, unknown
+properties, missing constructor properties and trailing tokens are rejected.
+Selection checks the declared type. Actual DTO mapping can still fail during
+encode or decode. HTTP response handling is unchanged.
+
+To add a format, implement `io.blaster.spi.CodecProvider` and put its fully
+qualified class name in `META-INF/services/io.blaster.spi.CodecProvider`.
+Discovery rejects duplicate IDs. A provider must reject unsupported classes
+in `format` and return a `Codec.Format` for the exact requested class.
+Keep discovery and preparation free of I/O. Callbacks must be safe for
+concurrent use and stream output through the supplied OutputStream.
