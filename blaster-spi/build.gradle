@@ -9,5 +9,6 @@ dependencies {
 tasks.register('testProviderJar', Jar) {
     archiveClassifier = 'test-provider'
     from sourceSets.test.output
-    include 'io/blaster/spi/Test*Provider*.class', 'META-INF/services/io.blaster.spi.ProtocolProvider'
+    include 'io/blaster/spi/Test*Provider*.class', 'META-INF/services/io.blaster.spi.ProtocolProvider',
+            'META-INF/services/io.blaster.spi.CodecProvider'
 }
