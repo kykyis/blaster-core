@@ -3,6 +3,7 @@
 set -euo pipefail
 out=${1:?new absolute path required}
 [[ $out = /* ]]
+python3 -B benchmarks/met02/checkout.py
 mkdir "$out"
 export PATH="${JAVA_HOME:?JDK 25 required}/bin:$PATH"
 here=benchmarks/met02
