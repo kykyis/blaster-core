@@ -6,22 +6,13 @@ here=benchmarks/met02
 build="$out/build"
 test -f "$out/pilot/complete.txt"
 test -f "$out/pilot.json"
+per_session=$(python3 -B "$here/verify.py" "$out" --size-only)
 mkdir "$out/evaluation"
 dest="$out/evaluation"
 exec > "$dest/progress.log" 2>&1
 trap 'echo "Exit $? at $(date -u)"' EXIT
 set -x
 export PATH="${JAVA_HOME:?JDK 25 required}/bin:$PATH"
-per_session=$(python3 - "$out/pilot.json" <<'PY'
-import json, math, sys
-pilot = json.load(open(sys.argv[1]))
-if pilot["minimumEffect"] != .05 or len(pilot["cases"]) != 1:
-    raise ValueError("Expected the 5% primary pilot")
-metrics = pilot["cases"][0]["metrics"]
-required = max(metrics[key]["suggestedBalancedBlocks"] for key in ("throughput", "cpuPerAction"))
-print(2 * math.ceil(required / 4))
-PY
-)
 echo "$per_session" > "$dest/blocks-per-session.txt"
 for session in 1 2; do
   if [[ $session == 2 ]]; then sleep 30; fi
