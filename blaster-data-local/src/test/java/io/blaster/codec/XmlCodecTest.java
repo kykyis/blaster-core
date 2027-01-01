@@ -34,6 +34,21 @@ class XmlCodecTest {
     }
 
     @Test
+    void acceptsOneLeadingUtf8SignatureAndPreservesItInsideText() {
+        var codec = codecs.require("xml", String.class, 256, 256);
+        var document = "\uFEFF<value>hello</value>".getBytes(StandardCharsets.UTF_8);
+        var declared = "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?><value>\uFEFFhi</value>";
+
+        assertEquals("hello", codec.decode(document));
+        assertEquals("\uFEFFhi", codec.decode(declared.getBytes(StandardCharsets.UTF_8)));
+        assertDecodeFailure("\uFEFF\uFEFF<value>secret</value>");
+        assertDecodeFailure("\uFEFF<!DOCTYPE value><value>secret</value>");
+
+        var limited = codecs.require("xml", String.class, document.length - 1, 256);
+        assertEquals(Reason.INPUT_LIMIT, assertThrows(CodecException.class, () -> limited.decode(document)).reason());
+    }
+
+    @Test
     void rejectsQualifiedRootsEvenWhenThePrefixIsPredefined() {
         assertDecodeFailure("<xml:value>secret</xml:value>");
         assertDecodeFailure("<value xmlns=\"urn:test\">secret</value>");

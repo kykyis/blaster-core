@@ -5,6 +5,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import javax.xml.XMLConstants;
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLInputFactory;
@@ -19,6 +20,7 @@ import io.blaster.spi.CodecProvider;
 public final class XmlCodecProvider implements CodecProvider {
     private static final int MAX_DEPTH = 1;
     private static final QName ROOT = new QName("value");
+    private static final byte[] UTF8_BOM = "\uFEFF".getBytes(StandardCharsets.UTF_8);
 
     @Override
     public String id() {
@@ -58,8 +60,11 @@ public final class XmlCodecProvider implements CodecProvider {
     }
 
     private static String read(byte[] bytes) throws Exception {
-        var decoder = StandardCharsets.UTF_8.newDecoder();
-        try (var input = new InputStreamReader(new ByteArrayInputStream(bytes), decoder)) {
+        boolean hasBom = bytes.length >= UTF8_BOM.length
+                && Arrays.equals(bytes, 0, UTF8_BOM.length, UTF8_BOM, 0, UTF8_BOM.length);
+        int offset = hasBom ? UTF8_BOM.length : 0;
+        var source = new ByteArrayInputStream(bytes, offset, bytes.length - offset);
+        try (var input = new InputStreamReader(source, StandardCharsets.UTF_8.newDecoder())) {
             var reader = secureFactory().createXMLStreamReader(input);
             try {
                 var version = reader.getVersion();
