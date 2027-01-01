@@ -84,9 +84,25 @@ class ConfluentAvroTest {
             server.reply(200, RegistryServer.BODY.replace("int", "boolean"));
             assertRejected(reader, another, Reason.INCOMPATIBLE_SCHEMA);
 
-            server.reply(404, "secret");
+            server.reply(404, "{\"error_code\":40403,\"message\":\"secret\"}");
             assertRejected(reader, REFERENCE, Reason.UNKNOWN_ID);
             assertEquals(3, server.requests.size());
+        }
+    }
+
+    @Test
+    void proxyAndUnrelatedRegistryErrorsDoNotIdentifyUnknownMessages() throws Exception {
+        try (var server = new RegistryServer(); var registry = new SchemaRegistry(server.endpoint(), 4096)) {
+            var reader = new ConfluentAvroReader(registry, READER, 6);
+
+            for (var body : List.of("<html>secret proxy route</html>", "", "{}", "{\"error_code\":40401}",
+                    "{\"error_code\":\"40403\"}", "{\"error_code\":40403.0}", "{\"error_code\":40403} {}")) {
+                server.reply(404, body);
+                assertRejected(reader, REFERENCE, Reason.HTTP_STATUS);
+            }
+
+            server.reply(200, RegistryServer.BODY);
+            assertEquals(42L, reader.decode(REFERENCE, BUDGET).get("id"));
         }
     }
 

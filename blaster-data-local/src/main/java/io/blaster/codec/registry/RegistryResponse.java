@@ -12,12 +12,36 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 final class RegistryResponse {
+    private static final int SUBJECT_NOT_FOUND = 40401;
+    private static final int VERSION_NOT_FOUND = 40402;
+    private static final int SCHEMA_NOT_FOUND = 40403;
+
+    enum Lookup {
+        ID, SUBJECT_VERSION
+    }
+
     private static final JsonMapper JSON = JsonMapper.builder()
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
             .build();
 
     private RegistryResponse() {
+    }
+
+    static Reason classifyNotFound(byte[] bytes, Lookup lookup) {
+        int code;
+        try {
+            code = positiveInt(json(bytes).path("error_code"));
+        } catch (RegistryException invalidBody) {
+            return Reason.HTTP_STATUS;
+        }
+
+        boolean missing = switch (lookup) {
+            case ID -> code == SCHEMA_NOT_FOUND;
+            case SUBJECT_VERSION -> code == SUBJECT_NOT_FOUND || code == VERSION_NOT_FOUND;
+        };
+
+        return missing ? Reason.NOT_FOUND : Reason.HTTP_STATUS;
     }
 
     static RegisteredWriter select(byte[] bytes, String subject, int version) {
@@ -47,11 +71,15 @@ final class RegistryResponse {
     }
 
     private static JsonNode envelope(byte[] bytes) {
+        var response = json(bytes);
+        checkFormat(response);
+        return response;
+    }
+
+    private static JsonNode json(byte[] bytes) {
         try {
             var text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes));
-            var response = JSON.readTree(text.toString());
-            checkFormat(response);
-            return response;
+            return JSON.readTree(text.toString());
         } catch (Exception failure) {
             throw new RegistryException(Reason.INVALID_SCHEMA);
         }

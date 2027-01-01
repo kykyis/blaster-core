@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import io.blaster.codec.registry.RegistryException.Reason;
+import io.blaster.codec.registry.RegistryResponse.Lookup;
 
 import org.apache.avro.Schema;
 
@@ -75,7 +76,7 @@ public final class SchemaRegistry implements AutoCloseable {
         }
 
         // Independent misses may overlap. No caller waits on another caller's network budget.
-        var schema = RegistryResponse.parse(get("schemas/ids/" + id, budget));
+        var schema = RegistryResponse.parse(get(Lookup.ID, "schemas/ids/" + id, budget));
 
         synchronized (schemas) {
             budget.remaining();
@@ -97,14 +98,14 @@ public final class SchemaRegistry implements AutoCloseable {
         }
 
         String segment = URLEncoder.encode(subject, StandardCharsets.UTF_8).replace("+", "%20");
-        byte[] response = get("subjects/" + segment + "/versions/" + version, budget);
+        byte[] response = get(Lookup.SUBJECT_VERSION, "subjects/" + segment + "/versions/" + version, budget);
         var selected = RegistryResponse.select(response, subject, version);
         budget.remaining();
 
         return selected;
     }
 
-    private byte[] get(String path, LookupBudget budget) {
+    private byte[] get(Lookup lookup, String path, LookupBudget budget) {
         try {
             var request = HttpRequest.newBuilder(URI.create(base + path))
                     .header("Accept", "application/vnd.schemaregistry.v1+json")
@@ -116,7 +117,7 @@ public final class SchemaRegistry implements AutoCloseable {
 
             return switch (response.statusCode()) {
                 case 200 -> response.body();
-                case 404 -> throw new RegistryException(Reason.NOT_FOUND);
+                case 404 -> throw new RegistryException(RegistryResponse.classifyNotFound(response.body(), lookup));
                 default -> throw new RegistryException(Reason.HTTP_STATUS);
             };
         } catch (RegistryException failure) {

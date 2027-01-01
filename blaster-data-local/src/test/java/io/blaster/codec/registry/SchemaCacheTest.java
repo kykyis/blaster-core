@@ -37,7 +37,7 @@ class SchemaCacheTest {
             assertEquals("Order", first.writerSchema(1, BUDGET).getName());
             assertEquals("Invoice", second.writerSchema(1, BUDGET).getName());
 
-            server.reply(404, "missing");
+            server.reply(404, "{\"error_code\":40403}");
             assertThrows(RegistryException.class, () -> first.writerSchema(2, BUDGET));
             server.reply(200, "{}");
             assertThrows(RegistryException.class, () -> first.writerSchema(2, BUDGET));

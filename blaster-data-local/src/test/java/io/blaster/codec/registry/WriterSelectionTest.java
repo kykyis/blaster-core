@@ -38,8 +38,15 @@ class WriterSelectionTest {
             assertThrows(RegistryException.class, () -> registry.prepare(SUBJECT, -1, BUDGET));
             assertTrue(server.requests.isEmpty());
 
-            server.reply(404, "secret");
-            assertRejected(registry, Reason.NOT_FOUND);
+            server.reply(404, "<html>secret proxy route</html>");
+            assertRejected(registry, Reason.HTTP_STATUS);
+            server.reply(404, "{\"error_code\":40403}");
+            assertRejected(registry, Reason.HTTP_STATUS);
+
+            for (var body : List.of("{\"error_code\":40401}", "{\"error_code\":40402}")) {
+                server.reply(404, body);
+                assertRejected(registry, Reason.NOT_FOUND);
+            }
 
             for (var body : List.of(RESPONSE.replace("orders", "other"), RESPONSE.replace(":3,", ":4,"),
                     RESPONSE.replace("258", "0"), RESPONSE.replace("258", "2147483648"),
