@@ -1,6 +1,7 @@
 package io.blaster.codec.registry;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Arrays;
 
 import io.blaster.codec.AvroCodecProvider;
@@ -17,6 +18,7 @@ public final class ConfluentAvroReader {
     private final SchemaRegistry registry;
     private final Schema reader;
     private final String readerDefinition;
+    private final boolean plainFields;
     private final int maxInputBytes;
     private volatile Binding last;
 
@@ -30,6 +32,8 @@ public final class ConfluentAvroReader {
         try {
             readerDefinition = reader.toString();
             this.reader = new Schema.Parser().parse(readerDefinition);
+            plainFields = !this.reader.hasProps() && this.reader.getAliases().isEmpty()
+                    && this.reader.getFields().stream().allMatch(ConfluentAvroReader::isPlainField);
         } catch (RuntimeException failure) {
             throw new RegistryException(Reason.CONFIGURATION);
         }
@@ -60,13 +64,46 @@ public final class ConfluentAvroReader {
     }
 
     private GenericRecord isolate(GenericRecord record) {
-        // Nested records, enums and arrays can expose the cached schema graph too.
         try {
+            if (plainFields) {
+                return copyPlainRecord(record);
+            }
+
+            // Nested records, enums and arrays can expose the cached schema graph too.
             var schema = new Schema.Parser().parse(readerDefinition);
             return GenericData.get().deepCopy(schema, record);
         } catch (RuntimeException | StackOverflowError failure) {
             throw new CodecException(ConfluentHeader.FORMAT, CodecException.Reason.DECODE);
         }
+    }
+
+    private static boolean isPlainField(Schema.Field field) {
+        var schema = field.schema();
+        if (schema.hasProps() || schema.getLogicalType() != null || field.hasProps()) {
+            return false;
+        }
+
+        return switch (schema.getType()) {
+            case NULL, BOOLEAN, INT, LONG, FLOAT, DOUBLE, STRING, BYTES -> true;
+            default -> false;
+        };
+    }
+
+    private GenericRecord copyPlainRecord(GenericRecord record) {
+        // Scalar values already belong to this decode. Only the schema and fields need new owners.
+        var fields = new ArrayList<Schema.Field>(reader.getFields().size());
+        for (var field : reader.getFields()) {
+            fields.add(new Schema.Field(field, Schema.create(field.schema().getType())));
+        }
+
+        var schema = Schema.createRecord(reader.getName(), reader.getDoc(), reader.getNamespace(), reader.isError(),
+                fields);
+        var copy = new GenericData.Record(schema);
+        for (var field : fields) {
+            copy.put(field.pos(), record.get(field.pos()));
+        }
+
+        return copy;
     }
 
     private Schema resolve(int id, LookupBudget budget) {

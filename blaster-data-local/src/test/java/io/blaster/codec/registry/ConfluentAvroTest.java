@@ -27,6 +27,30 @@ class ConfluentAvroTest {
             """);
 
     @Test
+    void isolatesScalarSchemasAndRetainsReaderDefaultsAndFieldMetadata() throws Exception {
+        var schema = new Schema.Parser().parse("""
+                {"type":"record","name":"Order","doc":"Purchase","fields":[
+                    {"name":"id","type":"long","aliases":["legacy"],"doc":"Identifier","order":"descending"},
+                    {"name":"currency","type":"string","default":"USD"}]}
+                """);
+
+        try (var server = new RegistryServer(); var registry = new SchemaRegistry(server.endpoint(), 4096)) {
+            var reader = new ConfluentAvroReader(registry, schema, 6);
+            var first = reader.decode(REFERENCE, BUDGET);
+            first.getSchema().addAlias("Modified");
+            first.getSchema().getField("id").addAlias("Modified");
+            first.getSchema().getField("id").schema().addProp("changed", true);
+
+            var next = reader.decode(REFERENCE, BUDGET);
+
+            assertEquals(schema.toString(), next.getSchema().toString());
+            assertEquals(42L, next.get("id"));
+            assertEquals("USD", next.get("currency").toString());
+            assertEquals(1, server.requests.size());
+        }
+    }
+
+    @Test
     void isolatesReturnedSchemasIncludingNestedRecordsAcrossCacheHits() throws Exception {
         var schema = new Schema.Parser().parse("""
                 {"type":"record","name":"Order","fields":[{"name":"id","type":"int"},
