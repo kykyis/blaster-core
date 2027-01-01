@@ -102,3 +102,42 @@ Discovery rejects duplicate IDs. A provider must reject unsupported classes
 in `format` and return a `Codec.Format` for the exact requested class.
 Keep discovery and preparation free of I/O. Callbacks must be safe for
 concurrent use and stream output through the supplied OutputStream.
+
+#### XML, Protobuf and local Avro
+
+The local adapter also registers `xml` and `protobuf` through ServiceLoader.
+The same input and output limits apply to all formats.
+
+- `xml` takes `String.class` and writes XML 1.0 in UTF-8. The document has a
+  single unqualified `<value>` element containing text. The maximum element
+  depth is one. Attributes, child elements, DTDs and external entities are
+  rejected. Preparation checks the JDK StAX protections and each read uses a
+  fresh protected parser.
+- `protobuf` takes the class of a generated Java message. The adapter uses
+  protobuf-java 4.33.5 to bind the generated parser during preparation.
+  The wire representation is a single message without a length prefix.
+  For example, use `catalog.require("protobuf", StringValue.class, 4096, 4096)`
+  with `com.google.protobuf.StringValue`. Use the same message definition at
+  both ends. Protobuf can accept unknown fields and does not carry a type ID.
+
+Avro requires local record schemas, so construct the provider explicitly.
+Use `io.blaster.codec.AvroCodecProvider` from the local adapter and
+`org.apache.avro.generic.GenericRecord` from Apache Avro 1.12.1. Given two
+`org.apache.avro.Schema` instances, prepare a catalog as follows.
+
+```java
+var provider = new AvroCodecProvider(writerSchema, readerSchema);
+var codecs = CodecCatalog.of(provider);
+var codec = codecs.require("avro", GenericRecord.class, 4096, 4096);
+```
+
+The one-argument constructor uses the writer schema for reading too.
+The provider checks reader compatibility before use. Encode a record with
+the writer schema. Decode resolves the record against the reader schema,
+including defaults for new fields. The payload contains one binary datum
+without a container, schema ID or registry lookup. Decode rejects trailing bytes.
+Before allocating records, the decoder scans the writer layout for truncated
+fields and invalid block sizes. It accepts up to 64 levels and 1,000,000
+values per input, counting the root, containers and union branches. These
+limits also cover collections whose elements consume zero wire bytes.
+Treat local schemas and reader defaults as trusted application configuration.
