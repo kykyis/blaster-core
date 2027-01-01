@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 
+import published
 from analyze import analyze, load
 from series import plan as schedule
 
@@ -75,6 +76,8 @@ def check_run(root, size_only=False):
         check_summary(evaluation, name, rows)
     require(primary == (evaluation / "primary.jsonl").read_text().splitlines(), "Primary concatenation")
     check_summary(evaluation, "primary", primary)
+    published.check()
+    print("Published tables PASS (committed evidence)")
 
 
 def check_summary(directory, name, rows):

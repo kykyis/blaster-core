@@ -83,7 +83,7 @@ per distribution. Ranges cover all four JVMs per arm.
 | Warm recording, B/action | 6.99–10.21 | 4.46–6.43 |
 | Freeze allocation, bytes | 2,932,272 | 38,863,704 |
 | Sampled heap growth during freeze, MiB | 3.0–3.5 | 40.0 |
-| Freeze time, ms | 65.8–71.6 | 86.3–89.0 |
+| Freeze time, ms | 65.8–71.6 | 86.3–89.5 |
 
 The initial saving of 35,856,176 allocated bytes is nearly offset by
 35,931,432 extra bytes allocated at freeze. These two measures exclude
@@ -102,7 +102,7 @@ snapshot that retained its identity and contents through cleanup.
 |---|---:|---:|
 | Immediate publication | 75.1–89.8 | 66.1–67.5 |
 | Immediate cleanup | 92.7–108.7 | 84.6–85.1 |
-| Partial publication | 216.3–217.0 | 215.5–221.7 |
+| Partial publication | 216.3–216.9 | 215.5–221.7 |
 | Late cleanup | 263.2–265.0 | 266.7–274.9 |
 
 There were only two observations per mode and arm. The [stock](stock-locks.json)
