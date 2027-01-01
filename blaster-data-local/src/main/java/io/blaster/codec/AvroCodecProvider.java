@@ -9,7 +9,6 @@ import io.blaster.spi.CodecProvider;
 
 import org.apache.avro.Schema;
 import org.apache.avro.SchemaCompatibility;
-import org.apache.avro.generic.GenericData;
 import org.apache.avro.generic.GenericDatumReader;
 import org.apache.avro.generic.GenericDatumWriter;
 import org.apache.avro.generic.GenericRecord;
@@ -64,9 +63,7 @@ public final class AvroCodecProvider implements CodecProvider {
     }
 
     private void write(GenericRecord record, OutputStream output) throws IOException {
-        if (!writer.equals(record.getSchema()) || !GenericData.get().validate(writer, record)) {
-            throw new IllegalArgumentException("Datum does not match the writer schema");
-        }
+        AvroDatum.validate(writer, record);
 
         var encoder = EncoderFactory.get().directBinaryEncoder(output, null);
         new GenericDatumWriter<GenericRecord>(writer).write(record, encoder);
