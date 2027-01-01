@@ -27,35 +27,36 @@ class AvroEncodingTest {
     private static final Schema REVERSED = SchemaBuilder.record("Pair").fields().requiredInt("b").requiredInt("a")
             .endRecord();
 
+    private static final Schema ROOT = SchemaBuilder.record("Root").fields()
+            .name("direct").type(PAIR).noDefault()
+            .name("array").type().array().items(PAIR).noDefault()
+            .name("map").type().map().values(PAIR).noDefault()
+            .name("union").type(Schema.createUnion(Schema.create(Schema.Type.NULL), PAIR)).noDefault()
+            .endRecord();
+
     @Test
-    void requiresWriterFieldOrderAtEveryRecordPosition() {
-        var root = SchemaBuilder.record("Root").fields()
-                .name("direct").type(PAIR).noDefault()
-                .name("array").type().array().items(PAIR).noDefault()
-                .name("map").type().map().values(PAIR).noDefault()
-                .name("union").type(Schema.createUnion(Schema.create(Schema.Type.NULL), PAIR)).noDefault()
-                .endRecord();
-        var codec = codec(root, 128);
-        var record = new GenericData.Record(root);
-        var valid = pair(PAIR);
-        var invalid = pair(REVERSED);
-        var key = new Utf8("key");
-        record.put("direct", valid);
-        record.put("array", List.of(valid));
-        record.put("map", Map.of(key, valid));
-        record.put("union", valid);
+    void preservesValuesAtEveryRecordPosition() {
+        var codec = codec(ROOT, 128);
+        var record = nestedRecord();
 
         var decoded = codec.decode(codec.encode(record));
         assertEquals(record, decoded);
         var nested = (GenericRecord) decoded.get("direct");
         assertEquals(1, nested.get("a"));
         assertEquals(2, nested.get("b"));
+    }
 
-        for (var field : root.getFields()) {
+    @Test
+    void rejectsReorderedFieldsAtEveryRecordPosition() {
+        var codec = codec(ROOT, 128);
+        var record = nestedRecord();
+        var invalid = pair(REVERSED);
+
+        for (var field : ROOT.getFields()) {
             var changed = new GenericData.Record(record, false);
             Object wrong = switch (field.name()) {
                 case "array" -> List.of(invalid);
-                case "map" -> Map.of(key, invalid);
+                case "map" -> Map.of(new Utf8("key"), invalid);
                 default -> invalid;
             };
 
@@ -98,6 +99,17 @@ class AvroEncodingTest {
         }
 
         return tail;
+    }
+
+    private static GenericData.Record nestedRecord() {
+        var record = new GenericData.Record(ROOT);
+        var valid = pair(PAIR);
+
+        record.put("direct", valid);
+        record.put("array", List.of(valid));
+        record.put("map", Map.of(new Utf8("key"), valid));
+        record.put("union", valid);
+        return record;
     }
 
     private static GenericData.Record pair(Schema schema) {
