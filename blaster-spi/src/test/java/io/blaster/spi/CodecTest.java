@@ -55,6 +55,9 @@ class CodecTest {
             throw new IllegalArgumentException("secret");
         }), 8, 8);
 
+        var mismatch = assertThrows(CodecException.class, () -> encodeForeignValue(codec));
+        assertEquals(Reason.TYPE, mismatch.reason());
+
         var write = assertThrows(CodecException.class, () -> codec.encode("secret"));
         var read = assertThrows(CodecException.class, () -> codec.decode(new byte[0]));
         assertEquals("Codec custom: ENCODE", write.getMessage());
