@@ -35,6 +35,8 @@ for variant in stock candidate; do
   export MET02_CLASSES="$build/$variant"
   touch "$dest/$variant-start"
   ./gradlew --offline -I "$here/jmh.gradle" :benchmarks:jmhSmoke :benchmarks:jmh > "$dest/$variant-jmh.log" 2>&1
+  # One smoke fork and three passes with two observers and three forks each.
+  test "$(grep -Fc "MET02_ORIGIN pid=" "$dest/$variant-jmh.log")" -eq 19
   mkdir "$dest/$variant-jmh"
   find benchmarks/build/reports/jmh -name '*.json' -newer "$dest/$variant-start" -exec cp {} "$dest/$variant-jmh/" \;
   for pass in throughput latency allocation; do test -s "$dest/$variant-jmh/$pass.json"; done

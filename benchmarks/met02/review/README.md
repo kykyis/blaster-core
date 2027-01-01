@@ -120,10 +120,17 @@ Use Python 3.9+ from the repository root. The JSONL files contain the
 per-JVM inputs needed for analysis, stripped of host paths and timestamps.
 
 ```sh
+python3 -B benchmarks/met02/published.py
 python3 -B benchmarks/met02/analyze.py benchmarks/met02/review/pilot.jsonl --minimum-effect 0.05
 python3 -B benchmarks/met02/analyze.py benchmarks/met02/review/primary.jsonl
 python3 -B benchmarks/met02/analyze.py benchmarks/met02/review/secondary.jsonl
 ```
+
+The first command checks all five measurement tables against the committed
+JSONL and CSV files. The original archive predates per-fork JMH origin
+checks. Its JMH results cannot establish the loaded class independently.
+The corrected freeze and partial publication ranges use the original CSV
+values. Raw measurements and the original archive are unchanged.
 
 The [protocol](../README.md) defines the seed, intervals, case selection
 and correctness checks. Pilot sizing gave 14 blocks for throughput and

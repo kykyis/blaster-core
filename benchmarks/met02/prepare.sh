@@ -33,6 +33,13 @@ javac -cp "$stock" -d "$out/cancel" "$out"/cancel-source/io/blaster/core/interna
   "$cancel/CancellationEvents.java" "$cancel/CancelProbe.java" "$cancel/CancelAnalyze.java"
 javac -cp "$stock" -d "$out/probes" "$here/memory/MemoryExperiment.java"
 for variant in stock candidate; do
+  python3 -B - "$out/$variant" <<'PYTHON'
+import hashlib, sys
+from pathlib import Path
+root = Path(sys.argv[1])
+target = root / "io/blaster/core/internal/measurement/HttpMeasurements.class"
+root.with_suffix(".sha256").write_text(hashlib.sha256(target.read_bytes()).hexdigest() + "\n")
+PYTHON
   arm=A
   if [[ $variant == candidate ]]; then arm=B; fi
   cp="$out/probes:$out/$variant:$stock"

@@ -26,15 +26,31 @@ measurement host. Keep build files and classpaths unchanged across sessions.
 
 ```sh
 mkdir "$OUT"
-python3 -B benchmarks/met02/test_series.py
-python3 -B benchmarks/met02/test_analyze.py
+python3 -B -m unittest discover -s benchmarks/met02
 bash benchmarks/met02/prepare.sh "$OUT/build"
+python3 -B benchmarks/met02/test_origin.py "$OUT/build"
 python3 -B benchmarks/met02/series.py "$OUT/build" "$OUT/pilot" \
   --case 64,4,0,success --blocks 4 --session pilot --seed 92026
 python3 -B benchmarks/met02/analyze.py "$OUT/pilot/forks.jsonl" \
   --minimum-effect 0.05 > "$OUT/pilot.json"
 bash benchmarks/met02/evaluate.sh "$OUT"
 ```
+
+Preparation requires the full Git history back to product baseline
+`5c2e80051d5419d30bc78d34a9c12e6e85fdfda9`. It rejects uncommitted changes
+and committed differences outside `benchmarks/met02`. The output directory
+must be outside the repository. Each compiled HttpMeasurements class gets
+a SHA-256 file next to its class directory. In each JMH fork an internal
+profiler checks the actual class origin and digest before warmup and logs
+the PID, digest and path. The smoke regression checks both variants and
+rejects a fallback to product classes and a mismatched digest. Evaluation
+requires 19 origin records per variant including smoke.
+
+Before starting a main session, evaluation verifies the pilot commands,
+raw outputs and seeded schedule. It recomputes pilot.json and the balanced
+session size, then checks the two main schedules and every saved analysis.
+The published tables are independently checked against the committed
+evidence. Fresh runs are not expected to reproduce historical timings.
 
 Preparation checks deterministic outcomes, scope totals, bins and percentiles
 against an independent ledger, including skew, shared names, unscoped work,
