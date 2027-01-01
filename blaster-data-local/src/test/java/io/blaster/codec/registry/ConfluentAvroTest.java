@@ -9,6 +9,7 @@ import io.blaster.spi.CodecException;
 
 import org.apache.avro.Schema;
 import org.apache.avro.generic.GenericData;
+import org.apache.avro.generic.GenericRecord;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -24,6 +25,31 @@ class ConfluentAvroTest {
             {"type":"record","name":"Order","fields":[{"name":"id","type":"long"},
                 {"name":"currency","type":"string","default":"USD"}]}
             """);
+
+    @Test
+    void isolatesReturnedSchemasIncludingNestedRecordsAcrossCacheHits() throws Exception {
+        var schema = new Schema.Parser().parse("""
+                {"type":"record","name":"Order","fields":[{"name":"id","type":"int"},
+                    {"name":"details","type":{"type":"record","name":"Details","fields":[]},"default":{}}]}
+                """);
+
+        try (var server = new RegistryServer(); var registry = new SchemaRegistry(server.endpoint(), 4096)) {
+            var reader = new ConfluentAvroReader(registry, schema, 6);
+            var first = reader.decode(REFERENCE, BUDGET);
+            first.getSchema().addAlias("Modified");
+            first.getSchema().getField("id").addAlias("ChangedField");
+            ((GenericRecord) first.get("details")).getSchema().addAlias("ChangedDetails");
+
+            var next = reader.decode(REFERENCE, BUDGET);
+            var details = (GenericRecord) next.get("details");
+
+            assertTrue(next.getSchema().getAliases().isEmpty());
+            assertTrue(next.getSchema().getField("id").aliases().isEmpty());
+            assertTrue(details.getSchema().getAliases().isEmpty());
+            assertSame(next.getSchema().getField("details").schema(), details.getSchema());
+            assertEquals(1, server.requests.size());
+        }
+    }
 
     @Test
     void writesPinnedHeaderAndRecordEvenAfterRegistryChanges() throws Exception {
