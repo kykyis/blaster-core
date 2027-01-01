@@ -1,0 +1,11 @@
+// Run the existing Core tests separately against a diagnostic classpath.
+gradle.projectsEvaluated {
+    def core = gradle.rootProject.project(':blaster-core')
+    core.tasks.register('singleWriteReplay', Test) {
+        dependsOn core.tasks.named('testClasses')
+        testClassesDirs = core.sourceSets.test.output.classesDirs
+        classpath = core.files(System.getenv('MET02_CLASSES')) + core.sourceSets.test.runtimeClasspath
+        useJUnitPlatform()
+        javaLauncher = core.javaToolchains.launcherFor(core.java.toolchain)
+    }
+}

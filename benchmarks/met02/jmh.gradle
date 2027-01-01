@@ -1,0 +1,15 @@
+// Keep the verifier on the diagnostic classpath only.
+gradle.projectsEvaluated {
+    def core = gradle.rootProject.project(':blaster-core')
+    def verifier = core.tasks.register('compileMet02Profiler', JavaCompile) {
+        source core.rootProject.file('benchmarks/met02/OriginProfiler.java')
+        classpath = core.sourceSets.jmh.compileClasspath
+        destinationDirectory = core.layout.buildDirectory.dir('met02/profiler')
+        javaCompiler = core.javaToolchains.compilerFor(core.java.toolchain)
+        options.compilerArgs.add('-proc:none')
+    }
+    core.tasks.withType(JavaExec).matching { it.name.startsWith('jmh') }.configureEach {
+        classpath = core.files(System.getenv('MET02_CLASSES'), verifier) + classpath
+        args '-prof', 'met02.OriginProfiler'
+    }
+}
