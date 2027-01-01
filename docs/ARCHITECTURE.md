@@ -109,7 +109,8 @@ The local adapter also registers `xml` and `protobuf` through ServiceLoader.
 The same input and output limits apply to all formats.
 
 - `xml` takes `String.class` and writes XML 1.0 in UTF-8. The document has a
-  single unqualified `<value>` element containing text. The maximum element
+  single unqualified `<value>` element containing text. Decode accepts one
+  optional leading UTF-8 BOM, which counts toward the byte limit. The maximum element
   depth is one. Attributes, child elements, DTDs and external entities are
   rejected. Preparation checks the JDK StAX protections and each read uses a
   fresh protected parser.
@@ -136,8 +137,10 @@ The provider checks reader compatibility before use. Encode a record with
 the writer schema. Decode resolves the record against the reader schema,
 including defaults for new fields. The payload contains one binary datum
 without a container, schema ID or registry lookup. Decode rejects trailing bytes.
-Before allocating records, the decoder scans the writer layout for truncated
-fields and invalid block sizes. It accepts up to 64 levels and 1,000,000
-values per input, counting the root, containers and union branches. These
+Before writing, the encoder checks every nested record against its writer
+schema, including field order inside arrays, maps and unions. Before allocating
+records, the decoder scans the writer layout for truncated fields and invalid
+block sizes. Both traversals accept up to 64 levels and 1,000,000 values per
+datum, counting the root, containers and union branches. These
 limits also cover collections whose elements consume zero wire bytes.
 Treat local schemas and reader defaults as trusted application configuration.
