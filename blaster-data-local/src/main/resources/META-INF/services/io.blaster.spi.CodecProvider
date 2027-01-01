@@ -1,2 +1,3 @@
 io.blaster.codec.RawCodecProvider
 io.blaster.codec.JsonCodecProvider
+io.blaster.codec.ProtobufCodecProvider
