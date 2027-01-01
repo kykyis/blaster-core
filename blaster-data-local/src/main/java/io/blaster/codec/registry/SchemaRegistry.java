@@ -1,0 +1,97 @@
+package io.blaster.codec.registry;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpTimeoutException;
+import java.time.Duration;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import io.blaster.codec.registry.RegistryException.Reason;
+
+import org.apache.avro.Schema;
+
+/** Concurrent read-only Confluent client. Close after all dependent operations finish. */
+public final class SchemaRegistry implements AutoCloseable {
+    private final String base;
+    private final int maxResponseBytes;
+    private final HttpClient client;
+
+    public SchemaRegistry(URI endpoint, int maxResponseBytes) {
+        if (endpoint == null || endpoint.getHost() == null || endpoint.getUserInfo() != null
+                || endpoint.getQuery() != null || endpoint.getFragment() != null || maxResponseBytes <= 0
+                || !("http".equalsIgnoreCase(endpoint.getScheme()) || "https".equalsIgnoreCase(endpoint.getScheme()))) {
+            throw new RegistryException(Reason.CONFIGURATION);
+        }
+
+        String address = endpoint.toASCIIString();
+        base = address.endsWith("/") ? address : address + "/";
+        this.maxResponseBytes = maxResponseBytes;
+        client = HttpClient.newHttpClient();
+    }
+
+    /** The caller supplies the remaining operation budget and can interrupt the waiting thread. */
+    public Schema writerSchema(int id, Duration remaining) {
+        if (id <= 0) {
+            throw new RegistryException(Reason.CONFIGURATION);
+        }
+
+        var budget = new LookupBudget(remaining);
+        var schema = RegistryResponse.parse(get("schemas/ids/" + id, budget));
+        budget.remaining();
+
+        return schema;
+    }
+
+    private byte[] get(String path, LookupBudget budget) {
+        try {
+            var request = HttpRequest.newBuilder(URI.create(base + path))
+                    .header("Accept", "application/vnd.schemaregistry.v1+json")
+                    .timeout(Duration.ofNanos(budget.remaining()))
+                    .GET().build();
+
+            var response = exchange(request, budget);
+            budget.remaining();
+
+            return switch (response.statusCode()) {
+                case 200 -> response.body();
+                case 404 -> throw new RegistryException(Reason.NOT_FOUND);
+                default -> throw new RegistryException(Reason.HTTP_STATUS);
+            };
+        } catch (RegistryException failure) {
+            throw failure;
+        } catch (RuntimeException failure) {
+            throw new RegistryException(Reason.TRANSPORT);
+        }
+    }
+
+    private HttpResponse<byte[]> exchange(HttpRequest request, LookupBudget budget) {
+        var pending = client.sendAsync(request, BodyHandlers.limiting(BodyHandlers.ofByteArray(), maxResponseBytes));
+        try {
+            // Cover the complete body even when the server stalls after sending headers.
+            return pending.get(budget.remaining(), TimeUnit.NANOSECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new RegistryException(Reason.CANCELLED);
+        } catch (TimeoutException timeout) {
+            throw new RegistryException(Reason.TIMEOUT);
+        } catch (ExecutionException failure) {
+            throw new RegistryException(failure.getCause() instanceof HttpTimeoutException
+                    ? Reason.TIMEOUT
+                    : Reason.TRANSPORT);
+        } finally {
+            if (!pending.isDone()) {
+                pending.cancel(true);
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        client.close();
+    }
+}
