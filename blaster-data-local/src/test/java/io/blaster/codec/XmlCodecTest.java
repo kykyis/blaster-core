@@ -34,6 +34,12 @@ class XmlCodecTest {
     }
 
     @Test
+    void rejectsQualifiedRootsEvenWhenThePrefixIsPredefined() {
+        assertDecodeFailure("<xml:value>secret</xml:value>");
+        assertDecodeFailure("<value xmlns=\"urn:test\">secret</value>");
+    }
+
+    @Test
     void rejectsMalformedContentAndInvalidCharactersWithoutPublishingPayload() {
         var codec = codecs.require("xml", String.class, 4096, 4096);
 

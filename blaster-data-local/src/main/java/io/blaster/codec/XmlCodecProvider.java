@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import javax.xml.XMLConstants;
+import javax.xml.namespace.QName;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
 import javax.xml.stream.XMLStreamException;
@@ -17,6 +18,7 @@ import io.blaster.spi.CodecProvider;
 /** UTF-8 XML containing one text value in a value element. */
 public final class XmlCodecProvider implements CodecProvider {
     private static final int MAX_DEPTH = 1;
+    private static final QName ROOT = new QName("value");
 
     @Override
     public String id() {
@@ -78,7 +80,7 @@ public final class XmlCodecProvider implements CodecProvider {
     }
 
     private static String readValue(XMLStreamReader reader) throws XMLStreamException {
-        if (reader.next() != XMLStreamConstants.START_ELEMENT || !reader.getLocalName().equals("value")
+        if (reader.next() != XMLStreamConstants.START_ELEMENT || !ROOT.equals(reader.getName())
                 || reader.getAttributeCount() != 0 || reader.getNamespaceCount() != 0) {
             throw new XMLStreamException("Expected a value element");
         }
