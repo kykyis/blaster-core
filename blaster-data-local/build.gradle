@@ -4,12 +4,14 @@ plugins {
 
 dependencies {
     api project(':blaster-spi')
+    api 'org.apache.avro:avro:1.12.1'
 }
 
 dependencies {
     implementation 'org.apache.commons:commons-csv:1.14.1'
     implementation 'tools.jackson.core:jackson-core:3.3.1'
     implementation 'tools.jackson.core:jackson-databind:3.3.1'
+    implementation 'com.google.protobuf:protobuf-java:4.33.5'
 }
 
 configurations {
