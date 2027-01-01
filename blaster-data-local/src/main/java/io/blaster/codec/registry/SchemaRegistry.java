@@ -1,11 +1,13 @@
 package io.blaster.codec.registry;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.concurrent.ExecutionException;
@@ -84,6 +86,22 @@ public final class SchemaRegistry implements AutoCloseable {
         }
 
         return schema;
+    }
+
+    /** Resolve a concrete subject version once, before producing any messages. */
+    public RegisteredWriter prepare(String subject, int version, Duration remaining) {
+        var budget = new LookupBudget(remaining);
+        if (subject == null || subject.isBlank() || subject.equals(".") || subject.equals("..")
+                || !StandardCharsets.UTF_8.newEncoder().canEncode(subject) || version <= 0) {
+            throw new RegistryException(Reason.CONFIGURATION);
+        }
+
+        String segment = URLEncoder.encode(subject, StandardCharsets.UTF_8).replace("+", "%20");
+        byte[] response = get("subjects/" + segment + "/versions/" + version, budget);
+        var selected = RegistryResponse.select(response, subject, version);
+        budget.remaining();
+
+        return selected;
     }
 
     private byte[] get(String path, LookupBudget budget) {

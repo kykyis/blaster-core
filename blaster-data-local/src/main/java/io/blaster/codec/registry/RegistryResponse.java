@@ -20,12 +20,45 @@ final class RegistryResponse {
     private RegistryResponse() {
     }
 
+    static RegisteredWriter select(byte[] bytes, String subject, int version) {
+        var response = envelope(bytes);
+        if (!response.path("subject").isString() || !subject.equals(response.path("subject").stringValue())
+                || positiveInt(response.path("version")) != version) {
+            throw new RegistryException(Reason.INVALID_SCHEMA);
+        }
+
+        try {
+            return new RegisteredWriter(positiveInt(response.path("id")), schema(response));
+        } catch (RuntimeException | StackOverflowError failure) {
+            throw new RegistryException(Reason.INVALID_SCHEMA);
+        }
+    }
+
+    private static int positiveInt(JsonNode value) {
+        if (!value.isIntegralNumber() || !value.canConvertToInt() || value.intValue() <= 0) {
+            throw new RegistryException(Reason.INVALID_SCHEMA);
+        }
+
+        return value.intValue();
+    }
+
     static Schema parse(byte[] bytes) {
+        return schema(envelope(bytes));
+    }
+
+    private static JsonNode envelope(byte[] bytes) {
         try {
             var text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes));
             var response = JSON.readTree(text.toString());
             checkFormat(response);
+            return response;
+        } catch (Exception failure) {
+            throw new RegistryException(Reason.INVALID_SCHEMA);
+        }
+    }
 
+    private static Schema schema(JsonNode response) {
+        try {
             String definition = response.required("schema").stringValue();
             if (!JSON.readTree(definition).isObject()) {
                 throw new RegistryException(Reason.INVALID_SCHEMA);
