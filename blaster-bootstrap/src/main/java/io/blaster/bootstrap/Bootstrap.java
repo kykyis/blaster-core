@@ -24,13 +24,15 @@ public final class Bootstrap {
     private final Runner runner;
     private final ProviderCatalog catalog;
     private final DataProviderCatalog dataProviders;
+    private final CodecCatalog codecs;
 
     public Bootstrap() {
         this(Thread.currentThread().getContextClassLoader());
     }
 
     private Bootstrap(ClassLoader loader) {
-        this(new Runner(), ProviderCatalog.discover(loader), DataProviderCatalog.discover(loader));
+        this(new Runner(), ProviderCatalog.discover(loader), DataProviderCatalog.discover(loader),
+                CodecCatalog.discover(loader));
     }
 
     public Bootstrap(Runner runner, ProviderCatalog catalog) {
@@ -38,6 +40,11 @@ public final class Bootstrap {
     }
 
     public Bootstrap(Runner runner, ProviderCatalog catalog, DataProviderCatalog dataProviders) {
+        this(runner, catalog, dataProviders, CodecCatalog.discover(Thread.currentThread().getContextClassLoader()));
+    }
+
+    public Bootstrap(Runner runner, ProviderCatalog catalog, DataProviderCatalog dataProviders, CodecCatalog codecs) {
+        this.codecs = Objects.requireNonNull(codecs, "codecs");
         this.runner = Objects.requireNonNull(runner, "runner");
         this.catalog = Objects.requireNonNull(catalog, "catalog");
         this.dataProviders = Objects.requireNonNull(dataProviders, "dataProviders");
@@ -175,16 +182,15 @@ public final class Bootstrap {
                 throw new ClientValidationException(spec.name(), Field.PROVIDER, failure);
             }
             try {
-                validate(provider, spec);
+                selections.put(spec.name(), prepare(provider, spec));
             } catch (RuntimeException | LinkageError | AssertionError failure) {
                 throw new ClientValidationException(spec.name(), Field.SETTINGS, failure);
             }
-            selections.put(spec.name(), new Selection(spec, provider));
         }
         return selections;
     }
 
-    private static <S> void validate(ProtocolProvider<?, S> provider, ClientSpec<?, ?> spec) {
+    private <S> Selection prepare(ProtocolProvider<?, S> provider, ClientSpec<?, ?> spec) {
         Class<?> clientType = Objects.requireNonNull(provider.clientType(), "Provider client type");
         Class<S> settingsType = Objects.requireNonNull(provider.settingsType(), "Provider settings type");
         if (!spec.clientType().isAssignableFrom(clientType)) {
@@ -197,7 +203,12 @@ public final class Bootstrap {
                     "Client '" + spec.name() + "' requires settings " + settingsType.getName()
                             + ", got " + spec.settings().getClass().getName());
         }
-        provider.validate(settingsType.cast(spec.settings()));
+
+        var settings = settingsType.cast(provider.prepare(settingsType.cast(spec.settings()), codecs));
+        provider.validate(Objects.requireNonNull(settings, "Prepared settings"));
+
+        var prepared = new ClientSpec<>(spec.name(), spec.providerId(), spec.clientType(), settings);
+        return new Selection(prepared, provider);
     }
 
     private static <C, S> Opened open(ProtocolProvider<C, S> provider, ResourceScope resources) throws Exception {

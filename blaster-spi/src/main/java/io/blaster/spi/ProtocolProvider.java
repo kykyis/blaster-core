@@ -17,6 +17,11 @@ public interface ProtocolProvider<C, S> {
 
     Class<S> settingsType();
 
+    /** Bind codecs offline. The returned settings are validated and passed to the transport. */
+    default S prepare(S settings, CodecResolver codecs) {
+        return settings;
+    }
+
     default void validate(S settings) {
     }
 
