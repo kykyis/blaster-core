@@ -3,6 +3,7 @@ package io.blaster.codec;
 import java.nio.charset.StandardCharsets;
 
 import io.blaster.bootstrap.CodecCatalog;
+import io.blaster.spi.Codec;
 import io.blaster.spi.CodecException;
 import io.blaster.spi.CodecException.Reason;
 
@@ -14,6 +15,25 @@ class JsonCodecTest {
     private final CodecCatalog codecs = CodecCatalog.discover(getClass().getClassLoader());
 
     record Order(String name, int count) {
+    }
+
+    enum State {
+        A, B
+    }
+
+    record Shipment(State state, double cost) {
+    }
+
+    @Test
+    void roundTripsEnumNamesAndRejectsNumericOrdinals() {
+        var codec = codecs.require("json", Shipment.class, 256, 256);
+        var shipment = new Shipment(State.B, 20);
+        var named = "{\"state\":\"B\",\"cost\":20}".getBytes(StandardCharsets.UTF_8);
+        var ordinal = "{\"state\":1,\"cost\":20}".getBytes(StandardCharsets.UTF_8);
+
+        assertEquals(shipment, codec.decode(codec.encode(shipment)));
+        assertEquals(shipment, codec.decode(named));
+        assertInvalid(codec, ordinal);
     }
 
     @Test
@@ -54,7 +74,10 @@ class JsonCodecTest {
     }
 
     private void assertInvalid(byte[] bytes) {
-        var codec = codecs.require("json", Order.class, 256, 256);
+        assertInvalid(codecs.require("json", Order.class, 256, 256), bytes);
+    }
+
+    private static void assertInvalid(Codec<?> codec, byte[] bytes) {
         var failure = assertThrows(CodecException.class, () -> codec.decode(bytes));
 
         assertEquals(Reason.DECODE, failure.reason());
