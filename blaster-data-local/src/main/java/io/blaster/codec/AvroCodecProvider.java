@@ -74,6 +74,8 @@ public final class AvroCodecProvider implements CodecProvider {
     }
 
     private GenericRecord read(byte[] bytes) throws IOException {
+        AvroInput.validate(writer, bytes);
+
         var decoder = DecoderFactory.get().binaryDecoder(bytes, null);
         var record = new GenericDatumReader<GenericRecord>(writer, reader).read(null, decoder);
 
