@@ -12,12 +12,9 @@ import org.apache.avro.io.DecoderFactory;
  * a declared length before checking whether the bytes are actually present.
  */
 final class AvroInput {
-    private static final int MAX_DEPTH = 64;
-    private static final int MAX_VALUES = 1_000_000;
-
+    private final AvroLimits limits = new AvroLimits();
     private final ByteArrayInputStream input;
     private final BinaryDecoder decoder;
-    private int remainingValues = MAX_VALUES;
 
     private AvroInput(byte[] bytes) {
         input = new ByteArrayInputStream(bytes);
@@ -34,11 +31,7 @@ final class AvroInput {
     }
 
     private void value(Schema schema, int depth) throws IOException {
-        if (depth > MAX_DEPTH || remainingValues == 0) {
-            throw new IOException("Avro structure limit exceeded");
-        }
-
-        remainingValues--;
+        limits.visit(depth);
         switch (schema.getType()) {
             case RECORD -> {
                 for (var field : schema.getFields()) {
@@ -70,10 +63,7 @@ final class AvroInput {
                 expectedRemaining = input.available() - size;
             }
 
-            if (count > remainingValues) {
-                throw new IOException("Avro collection limit exceeded");
-            }
-
+            limits.checkBlock(count);
             for (long index = 0; index < count; index++) {
                 if (map) {
                     decoder.skipFixed(length());

@@ -1,5 +1,6 @@
 package io.blaster.codec;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +19,9 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class AvroEncodingTest {
+    private static final Schema RECURSIVE = new Schema.Parser().parse("""
+                {"type":"record","name":"Root","fields":[{"name":"next","type":["null","Root"]}]}
+                """);
     private static final Schema PAIR = SchemaBuilder.record("Pair").fields().requiredInt("a").requiredInt("b")
             .endRecord();
     private static final Schema REVERSED = SchemaBuilder.record("Pair").fields().requiredInt("b").requiredInt("a")
@@ -58,6 +62,42 @@ class AvroEncodingTest {
             changed.put(field.pos(), wrong);
             assertEncodeFailure(codec, changed);
         }
+    }
+
+    @Test
+    void boundsDeepAndCyclicRecordsBeforeWritingAnyBytes() {
+        var codec = codec(RECURSIVE, 1);
+        var cycle = new GenericData.Record(RECURSIVE);
+        cycle.put("next", cycle);
+
+        assertEncodeFailure(codec, chain(RECURSIVE, 4096));
+        assertEncodeFailure(codec, cycle);
+
+        var wrongBranch = new GenericData.Record(RECURSIVE);
+        var recursiveList = new ArrayList<Object>();
+        recursiveList.add(List.of(recursiveList));
+        wrongBranch.put("next", recursiveList);
+        assertEncodeFailure(codec, wrongBranch);
+    }
+
+    @Test
+    void countsRecordsAndUnionBranchesAtTheSameDepthAsDecode() {
+        var codec = codec(RECURSIVE, 128);
+        var accepted = chain(RECURSIVE, 31);
+
+        assertEquals(accepted, codec.decode(codec.encode(accepted)));
+        assertEncodeFailure(codec, chain(RECURSIVE, 32));
+    }
+
+    private static GenericRecord chain(Schema schema, int length) {
+        GenericRecord tail = null;
+        for (int index = 0; index < length; index++) {
+            var record = new GenericData.Record(schema);
+            record.put("next", tail);
+            tail = record;
+        }
+
+        return tail;
     }
 
     private static GenericData.Record pair(Schema schema) {
